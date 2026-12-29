@@ -167,6 +167,7 @@ function CameraRig({ target }: { target: Place | undefined }) {
   const { camera, gl, size } = useThree();
   const controls = useRef<OrbitControls>(null);
   const flight = useRef<{ from: THREE.Vector3; to: THREE.Vector3; angle: number; axis: THREE.Vector3; t: number; seconds: number } | null>(null);
+  const arrived = useRef(false);
   const reducedMotion = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, []);
 
   // The globe leaves room for the city's name on the left, or above the cards on a phone
@@ -191,8 +192,12 @@ function CameraRig({ target }: { target: Place | undefined }) {
 
   useEffect(() => {
     if (!target) return;
-    const from = camera.position.clone();
     const to = toVector(target.lat, target.lon).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.12).setLength(NEAR);
+    if (!arrived.current) { // opens over the selected city, also on the way back from it
+      arrived.current = true;
+      camera.position.copy(to).setLength(NEAR * 1.25);
+    }
+    const from = camera.position.clone();
     const angle = from.angleTo(to);
     const axis = from.clone().cross(to).normalize();
     if (axis.lengthSq() < 0.5) axis.set(0, 1, 0);
