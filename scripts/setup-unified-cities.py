@@ -14,8 +14,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SHARED_DIR = ROOT / "public" / "engine" / "shared"
-CITIES_DIR = ROOT / "public" / "cities"
+SHARED_DIR = ROOT / "engine" / "shared"
+CITIES_DIR = ROOT / "cities"
 
 CTX = ssl.create_default_context()
 CTX.check_hostname = False
@@ -136,10 +136,12 @@ def main():
         if name in SHARED_MODULES or name in REPLACED_BY_UNIFIED_ENGINE:
             continue
         if name == "nyc-geodata.js":
-            # Dynamically stream 1.1MB geodata from mrdoob.github.io/slop-newyork
+            # Dynamically streamed from mrdoob/slop-newyork at runtime (bundler-opaque)
             src = (
-                "// Dynamically streamed from mrdoob/slop-newyork\n"
-                f'export * from "{NY_BASE}js/nyc-geodata.js";\n'
+                "// Dynamically streamed from mrdoob/slop-newyork at runtime (never bundled into static output)\n"
+                "const loadRemote = new Function('u', 'return import(u)');\n"
+                f"const mod = await loadRemote('{NY_BASE}js/nyc-geodata.js');\n"
+                "export const GEO = mod.GEO;\n"
             )
         elif name == "building-geodata.js":
             src = src.replace(
@@ -171,13 +173,17 @@ def main():
             continue
         if name == "bcn-geodata.js":
             src = (
-                "// Dynamically streamed from biko8/slop-barcelona\n"
-                f'export * from "{BCN_BASE}js/bcn-geodata.js";\n'
+                "// Dynamically streamed from biko8/slop-barcelona at runtime (never bundled into static output)\n"
+                "const loadRemote = new Function('u', 'return import(u)');\n"
+                f"const mod = await loadRemote('{BCN_BASE}js/bcn-geodata.js');\n"
+                "export const GEO = mod.GEO;\n"
             )
         elif name == "bcn-metro.js":
             src = (
-                "// Dynamically streamed from biko8/slop-barcelona\n"
-                f'export * from "{BCN_BASE}js/bcn-metro.js";\n'
+                "// Dynamically streamed from biko8/slop-barcelona at runtime (never bundled into static output)\n"
+                "const loadRemote = new Function('u', 'return import(u)');\n"
+                f"const mod = await loadRemote('{BCN_BASE}js/bcn-metro.js');\n"
+                "export const METRO_BUILDINGS = mod.METRO_BUILDINGS;\n"
             )
         else:
             src = rewrite_shared_imports(src, SHARED_MODULES)

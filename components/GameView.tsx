@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { UnifiedCityCallbacks, UnifiedCityController } from '@/engine/core/types';
 import {
   allTakes,
-  BASE_PATH,
   getUnifiedCityPack,
   normalize,
   playable,
@@ -12,6 +13,10 @@ import {
   type UnifiedEngineState,
   type UnifiedGraphicsSettings,
 } from '@/lib/data';
+
+const UnifiedCityCanvas = dynamic(() => import('@/components/UnifiedCityCanvas'), {
+  ssr: false,
+});
 
 type Props = {
   place: Place;
@@ -43,7 +48,7 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
   const externalUrl = take.links.play!;
   const isBlocked = !unifiedPack && blocked.has(normalize(externalUrl));
 
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const cityCtrlRef = useRef<UnifiedCityController | null>(null);
   const stage = useRef<HTMLDivElement>(null);
 
   const [loaded, setLoaded] = useState(false);
@@ -56,20 +61,7 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
   const [engineState, setEngineState] = useState<UnifiedEngineState | null>(null);
   const [engineError, setEngineError] = useState<{ title: string; detail: string } | null>(null);
 
-  const iframeSrc = unifiedPack
-    ? `${BASE_PATH}/engine/runner.html?city=${encodeURIComponent(unifiedPack.cityId)}`
-    : externalUrl;
-
-  const sendEngine = useCallback((cmd: string, value?: unknown) => {
-    try {
-      iframeRef.current?.contentWindow?.postMessage(
-        { target: 'SLOP_UNIFIED_ENGINE', cmd, value },
-        '*',
-      );
-    } catch {
-      /* ignore */
-    }
-  }, []);
+  const sessionKey = unifiedPack ? `unified:${unifiedPack.cityId}` : externalUrl;
 
   useEffect(() => {
     setLoaded(false);
@@ -81,31 +73,30 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
     setScenicOpen(false);
     const t = setTimeout(() => setSlow(true), 18000);
     return () => clearTimeout(t);
-  }, [iframeSrc, nonce]);
+  }, [sessionKey, nonce]);
 
-  useEffect(() => {
-    const onMessage = (ev: MessageEvent) => {
-      const msg = ev.data;
-      if (!msg || msg.source !== 'SLOP_UNIFIED_ENGINE') return;
-      if (msg.type === 'state') {
-        setEngineState(msg as UnifiedEngineState);
-      } else if (msg.type === 'ready') {
+  const callbacks = useMemo<UnifiedCityCallbacks>(
+    () => ({
+      onProgress: () => {},
+      onState: (next) => setEngineState(next),
+      onReady: (next) => {
+        setEngineState(next);
         setLoaded(true);
-      } else if (msg.type === 'error') {
-        setEngineError({ title: msg.title || 'Engine Error', detail: msg.detail || '' });
-      } else if (msg.type === 'toggle-graphics-panel') {
+      },
+      onError: (title, detail) => setEngineError({ title, detail }),
+      onToggleGraphicsPanel: () => {
         setGraphicsOpen((o) => !o);
         setTeleportsOpen(false);
-      } else if (msg.type === 'toggle-hud') {
-        setHideHud((h) => !h);
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
+        setScenicOpen(false);
+      },
+      onToggleHud: () => setHideHud((h) => !h),
+    }),
+    [],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
         if (graphicsOpen || teleportsOpen || scenicOpen) {
           setGraphicsOpen(false);
@@ -114,25 +105,20 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
           return;
         }
         if (!document.fullscreenElement && !engineState?.fullMapOpen) onExit();
-      } else if (unifiedPack && e.key.toLowerCase() === 'g' && !e.metaKey && !e.ctrlKey) {
-        setGraphicsOpen((o) => !o);
-        setTeleportsOpen(false);
-      } else if (unifiedPack && e.key.toLowerCase() === 'h' && !e.metaKey && !e.ctrlKey) {
-        setHideHud((h) => !h);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onExit, unifiedPack, graphicsOpen, teleportsOpen, scenicOpen, engineState?.fullMapOpen]);
+  }, [onExit, graphicsOpen, teleportsOpen, scenicOpen, engineState?.fullMapOpen]);
 
   const toggleFs = () =>
     document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen();
 
   const patchGraphics = (patch: Partial<UnifiedGraphicsSettings>) => {
-    sendEngine('update-graphics', patch);
+    cityCtrlRef.current?.updateGraphics(patch);
   };
 
-  // Unified r188 Engine View + Recreated Control HUD
+  // Native React Three Fiber Unified r188 Engine View + Recreated Control HUD
   if (unifiedPack) {
     const g = engineState?.graphics;
     const tel = engineState?.telemetry;
@@ -144,16 +130,12 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
 
     return (
       <div className="game unified-stage" ref={stage}>
-        <iframe
-          ref={iframeRef}
-          key={`${iframeSrc}-${nonce}`}
-          src={iframeSrc}
-          title={`${place.city} — Unified Three.js r188 Engine`}
-          allow="fullscreen; autoplay; gamepad; accelerometer; gyroscope"
-          onLoad={() => {
-            setLoaded(true);
-            iframeRef.current?.focus();
-          }}
+        <UnifiedCityCanvas
+          ref={cityCtrlRef}
+          key={`${unifiedPack.cityId}-${nonce}`}
+          cityId={unifiedPack.cityId}
+          cityLabel={unifiedPack.label}
+          callbacks={callbacks}
         />
 
         {/* Top Unified HUD Bar */}
@@ -165,7 +147,7 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
             <div className="uhud-city">
               <div className="uhud-city-row">
                 <strong>{unifiedPack.label}</strong>
-                <span className="uhud-badge">⚡ r188 {engineState?.backend || 'WebGPU'}</span>
+                <span className="uhud-badge">⚡ R3F · r188 {engineState?.backend || 'WebGPU'}</span>
               </div>
               <span className="uhud-loc">{engineState?.location || unifiedPack.subtitle}</span>
             </div>
@@ -214,14 +196,14 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
             </button>
             <button
               className={`uhud-btn ${engineState?.fullMapOpen ? 'active' : ''}`}
-              onClick={() => sendEngine('toggle-map')}
+              onClick={() => cityCtrlRef.current?.toggleMap()}
               title="Interactive Street Atlas [M]"
             >
               🗺 Atlas
             </button>
             <button
               className={`uhud-btn ${!engineState?.muted ? 'active' : ''}`}
-              onClick={() => sendEngine('toggle-audio')}
+              onClick={() => cityCtrlRef.current?.toggleAudio()}
               title="Toggle Spatial City Audio [N]"
             >
               {engineState?.muted ? '🔇' : '🔊'}
@@ -256,7 +238,7 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
             <div className="drawer-head">
               <div>
                 <h3>✨ Three.js r188 Render Engine</h3>
-                <p>Unified WebGPU/TSL Pipeline · iGPU Optimized</p>
+                <p>Unified R3F WebGPU/TSL Pipeline · iGPU Optimized</p>
               </div>
               <button className="uhud-btn" onClick={() => setGraphicsOpen(false)}>✕</button>
             </div>
@@ -268,7 +250,7 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
                   <button
                     key={p.id}
                     className={`preset-chip ${g.id === p.id ? 'active' : ''}`}
-                    onClick={() => sendEngine('set-graphics-preset', p.id)}
+                    onClick={() => cityCtrlRef.current?.setGraphicsPreset(p.id)}
                   >
                     {p.label}
                   </button>
@@ -407,7 +389,7 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
                 <span>Tris: {(tel.triangles / 1000).toFixed(0)}k</span>
                 <button
                   className="uhud-mini-btn"
-                  onClick={() => sendEngine('set-minimap', !engineState?.minimapVisible)}
+                  onClick={() => cityCtrlRef.current?.setMinimapVisible(!engineState?.minimapVisible)}
                 >
                   {engineState?.minimapVisible ? 'Hide Minimap' : 'Show Minimap'}
                 </button>
@@ -432,9 +414,9 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
                   key={tp.name}
                   className="teleport-item"
                   onClick={() => {
-                    sendEngine('teleport', idx);
+                    cityCtrlRef.current?.teleport(idx);
                     setTeleportsOpen(false);
-                    iframeRef.current?.focus();
+                    cityCtrlRef.current?.focusCanvas();
                   }}
                 >
                   <span>{tp.name}</span>
@@ -448,7 +430,6 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
         {/* Bottom Unified Control Dock */}
         {engineState && !hideHud && (
           <div className="uhud-bottom">
-            {/* Speed / Altitude Telemetry */}
             <div className="uhud-pill uhud-speed">
               <div>
                 <strong>{engineState.speedKmh}</strong>
@@ -462,15 +443,14 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
               )}
             </div>
 
-            {/* Vehicle / Mode Switcher */}
             <div className="uhud-pill uhud-modes" role="group" aria-label="Control Mode">
               {engineState.modes.map((m) => (
                 <button
                   key={m.id}
                   className={engineState.mode === m.id ? 'active' : ''}
                   onClick={() => {
-                    sendEngine('set-mode', m.id);
-                    iframeRef.current?.focus();
+                    cityCtrlRef.current?.setMode(m.id);
+                    cityCtrlRef.current?.focusCanvas();
                   }}
                 >
                   <span>{MODE_ICON[m.id] || '●'}</span>
@@ -480,16 +460,15 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
               ))}
             </div>
 
-            {/* Camera Switcher + Scenic Popover */}
             <div className="uhud-pill uhud-cams">
               {followCams.map((c) => (
                 <button
                   key={c.id}
                   className={engineState.camera === c.id ? 'active' : ''}
                   onClick={() => {
-                    sendEngine('set-camera', c.id);
+                    cityCtrlRef.current?.setCamera(c.id);
                     setScenicOpen(false);
-                    iframeRef.current?.focus();
+                    cityCtrlRef.current?.focusCanvas();
                   }}
                   title={c.name}
                 >
@@ -511,9 +490,9 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
                         key={c.id}
                         className={engineState.camera === c.id ? 'active' : ''}
                         onClick={() => {
-                          sendEngine('set-camera', c.id);
+                          cityCtrlRef.current?.setCamera(c.id);
                           setScenicOpen(false);
-                          iframeRef.current?.focus();
+                          cityCtrlRef.current?.focusCanvas();
                         }}
                       >
                         {c.name}
@@ -524,7 +503,6 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
               </div>
             </div>
 
-            {/* Time of Day */}
             <div className="uhud-pill uhud-times" role="group" aria-label="Time of Day">
               {engineState.times.map((t) => {
                 const meta = TIME_META[t] || { icon: '☀', label: t };
@@ -533,8 +511,8 @@ export default function GameView({ place, takeIndex, blocked, onTake, onExit }: 
                     key={t}
                     className={engineState.time === t ? 'active' : ''}
                     onClick={() => {
-                      sendEngine('set-time', t);
-                      iframeRef.current?.focus();
+                      cityCtrlRef.current?.setTime(t);
+                      cityCtrlRef.current?.focusCanvas();
                     }}
                     title={meta.label}
                   >

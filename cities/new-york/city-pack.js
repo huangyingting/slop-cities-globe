@@ -1,7 +1,6 @@
 import { registerCityContext } from '../../engine/shared/city-context.js';
 import {
   TELEPORT_LOCATIONS,
-  SPAWN,
   getLocationLabel,
   isTypingInField,
   signalPhase,
@@ -17,29 +16,30 @@ import { buildRoadPaint } from './js/road-paint.js';
 import { ThirdPersonControllerManager } from './js/controllers.js';
 import { CameraSystem, CAMERA_PRESETS } from './js/cameras.js';
 import { LightingSystem } from './js/lighting.js';
+import { createStreetLight } from './js/street-light.js';
+import { createHeightMap, setupDistantShadows, createScreenLight } from './js/city-light.js';
 import { setupSceneCulling, updateSceneCulling } from './js/scene-culling.js';
+import { setupOcclusionCulling, updateOcclusionCulling, hideOccludedFromGBuffer } from './js/occlusion-culling.js';
 import { CityAudioSystem } from '../../engine/shared/audio-system.js';
-import { CityMapSystem } from './js/city-map.js';
+import { NYCMapSystem } from './js/nyc-map.js';
 
 const MODE_LIST = [
   { id: 'person', label: 'Walk', key: '1' },
   { id: 'car', label: 'Drive', key: '2' },
   { id: 'cyclist', label: 'Cycle', key: '3' },
-  { id: 'scooter', label: 'Scooter', key: '4' },
-  { id: 'helicopter', label: 'Fly', key: '5' },
+  { id: 'helicopter', label: 'Fly', key: '4' },
 ];
 
 const TELEPORT_LABELS = {
-  sagrada: 'Sagrada Família',
-  catalunya: 'Plaça de Catalunya',
-  batllo: 'Casa Batlló',
-  pedrera: 'La Pedrera (Casa Milà)',
-  arc: 'Arc de Triomf',
-  rambla: 'La Rambla · Liceu',
-  glories: 'Torre Glòries',
-  colom: 'Mirador de Colom',
-  barceloneta: 'Platja de la Barceloneta',
-  vela: 'W Barcelona (Hotel Vela)',
+  empire: 'Empire State Building',
+  timessq: 'Times Square',
+  chrysler: 'Chrysler Building',
+  grandcentral: 'Grand Central Terminal',
+  bryant: 'Bryant Park & NYPL',
+  flatiron: 'Flatiron Building',
+  centralpark: 'Central Park South',
+  henge: 'Manhattanhenge (34th St)',
+  owtc: 'One World Trade Center',
 };
 
 const TELEPORT_LIST = Object.entries(TELEPORT_LOCATIONS).map(([id, pos]) => ({
@@ -51,10 +51,10 @@ const TELEPORT_LIST = Object.entries(TELEPORT_LOCATIONS).map(([id, pos]) => ({
 }));
 
 export const CITY_PACK = {
-  id: 'barcelona',
-  name: 'Barcelona',
-  subtitle: 'Eixample · Sagrada Família · Barceloneta',
-  upstream: 'https://biko8.github.io/slop-barcelona/',
+  id: 'new-york',
+  name: 'New York City',
+  subtitle: 'Manhattan · Bridges · Boroughs',
+  upstream: 'https://mrdoob.github.io/slop-newyork/',
   modes: MODE_LIST,
   cameras: CAMERA_PRESETS,
   times: ['golden', 'midday', 'twilight', 'midnight'],
@@ -63,20 +63,20 @@ export const CITY_PACK = {
   async init({ renderer, scene, onProgress }) {
     registerCityContext({ signalPhase, walkSignal, isTypingInField });
 
-    onProgress(5, 'Creating Mediterranean sky & sun lighting…');
+    onProgress(5, 'Creating NYC sky & physical sun lighting…');
     const lightingSystem = new LightingSystem(scene, renderer);
 
-    onProgress(16, 'Building Eixample grid, avenues & coastline…');
+    onProgress(16, 'Building Manhattan streets, parks & waterfronts…');
     const cityGrid = buildCityGrid(scene);
 
-    onProgress(28, 'Building Montjuïc, Collserola & surrounding metro…');
+    onProgress(28, 'Building bridges & surrounding boroughs…');
     const boroughs = buildBoroughs(scene, { sidewalks: cityGrid.sidewalks });
 
-    onProgress(42, 'Constructing Sagrada Família, Casa Batlló & landmarks…');
+    onProgress(40, 'Constructing iconic Manhattan landmarks…');
     const { colliders: landmarkColliders } = buildLandmarks(scene);
 
-    onProgress(56, 'Streaming & extruding Barcelona chamfered blocks…');
-    const cityBlocks = buildCityBlocks(scene);
+    onProgress(54, 'Streaming & extruding NYC building footprints…');
+    const cityBlocks = buildCityBlocks(scene, landmarkColliders);
 
     const allColliders = [
       ...landmarkColliders,
@@ -84,11 +84,15 @@ export const CITY_PACK = {
       ...boroughs.colliders,
       ...(cityGrid.colliders || []),
     ];
+    const heightMap = createHeightMap(allColliders);
+    const shade = setupDistantShadows(heightMap);
+    const streetLight = createStreetLight(heightMap, shade);
+    createScreenLight(scene, heightMap);
 
-    onProgress(68, 'Placing plane trees, streetlamps & signals…');
-    const streetDetails = buildStreetDetails(scene);
+    onProgress(68, 'Placing trees, signals & street furniture…');
+    const streetDetails = buildStreetDetails(scene, allColliders);
 
-    onProgress(78, 'Creating live Barcelona traffic & pedestrians…');
+    onProgress(78, 'Creating live traffic & pedestrian crowds…');
     const trafficSystem = createTrafficSystem(
       scene,
       cityGrid.sidewalks,
@@ -100,14 +104,20 @@ export const CITY_PACK = {
       streetDetails.signalIntersections,
     );
     const highwayTraffic = createHighwayTraffic(scene, cityGrid.highwayLanes);
-    buildRoadPaint(scene, trafficSystem.network);
+    buildRoadPaint(scene, trafficSystem.network, cityGrid.roadPaint);
 
-    onProgress(88, 'Preparing taxi, scooter, cameras & street atlas…');
+    onProgress(88, 'Preparing vehicles, cameras, audio & street atlas…');
     const controllerManager = new ThirdPersonControllerManager(scene, allColliders);
+    trafficSystem.setWorld({
+      ground: (x, z) => controllerManager.getGroundHeight(x, z, 'person'),
+      colliders: (x, z, r) => controllerManager.nearColliders(x, z, r),
+      contact: (c, x, y, z, r, out) => controllerManager.sphereContact(c, x, y, z, r, out),
+    });
 
-    let restored = false;
+    const STORAGE_KEY = 'slop-unified:new-york:player-state';
+    // Restore per-city player state
     try {
-      const saved = JSON.parse(localStorage.getItem('player-state'));
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
       if (saved?.version === 1) {
         for (const mode of Object.keys(controllerManager.entities)) {
           const p = saved.entities?.[mode];
@@ -116,17 +126,8 @@ export const CITY_PACK = {
           controllerManager.teleportActiveTo(p.x, p.z, p.heading, p.y);
         }
         controllerManager.setMode(Object.hasOwn(controllerManager.entities, saved.activeMode) ? saved.activeMode : 'car');
-        restored = true;
       }
     } catch { /* ignore */ }
-
-    if (!restored && SPAWN) {
-      for (const mode of Object.keys(controllerManager.entities)) {
-        controllerManager.setMode(mode);
-        controllerManager.teleportActiveTo(SPAWN.x, SPAWN.z, SPAWN.heading ?? 0);
-      }
-      controllerManager.setMode('car');
-    }
 
     const savePlayerState = () => {
       try {
@@ -136,16 +137,15 @@ export const CITY_PACK = {
             { x: entity.position.x, y: entity.position.y, z: entity.position.z, heading: entity.heading },
           ]),
         );
-        localStorage.setItem('player-state', JSON.stringify({ version: 1, activeMode: controllerManager.activeMode, entities }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, activeMode: controllerManager.activeMode, entities }));
       } catch { /* ignore */ }
     };
 
     const cameraSystem = new CameraSystem(renderer.domElement, controllerManager);
     const audioSystem = new CityAudioSystem({ controllerManager, trafficSystem, highwayTraffic, streetDetails });
-    const mapSystem = new CityMapSystem({
+    const mapSystem = new NYCMapSystem({
       controllerManager,
       cameraSystem,
-      trafficSystem,
       allBlocks: cityBlocks.allBlocks,
       onTeleport: (x, z) => {
         controllerManager.teleportActiveTo(x, z);
@@ -153,10 +153,18 @@ export const CITY_PACK = {
       },
     });
 
-    const cullingRoots = ['CityGrid', 'CityBlocks', 'StreetDetails', 'Landmarks', 'Boroughs']
+    const cullingRoots = [
+      'ManhattanCityGrid',
+      'ManhattanCityBlocks',
+      'ManhattanStreetDetails',
+      'ManhattanLandmarks',
+      'Boroughs',
+      'RoadMarkings',
+    ]
       .map((name) => scene.getObjectByName(name))
       .filter(Boolean);
-    setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow);
+    const occludable = setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow);
+    setupOcclusionCulling(scene, occludable);
 
     const dynamicRoots = [
       trafficSystem.group,
@@ -165,7 +173,6 @@ export const CITY_PACK = {
       scene.getObjectByName('StreetClusteredLights'),
       ...Object.values(controllerManager.entities).map((entity) => entity.mesh),
       controllerManager.entities.cyclist?.helmet,
-      controllerManager.entities.scooter?.helmet,
     ].filter(Boolean);
 
     scene.updateMatrixWorld(true);
@@ -207,11 +214,14 @@ export const CITY_PACK = {
         if (cityBlocks.updateLights) cityBlocks.updateLights(cameraSystem.camera);
         if (streetDetails.update) streetDetails.update(cameraSystem.camera);
         lightingSystem.update(cameraSystem.currentPos);
+        if (streetLight?.update) streetLight.update(renderer, cameraSystem.currentPos, lightingSystem.sunLight);
         audioSystem.update(dt, elapsed, cameraSystem.camera, lightingSystem.activePresetId === 'midnight');
         mapSystem.update();
 
         if (frameIndex > 0) {
+          updateOcclusionCulling(cameraSystem.camera);
           updateSceneCulling(cameraSystem.camera.position);
+          hideOccludedFromGBuffer();
         }
         frameIndex++;
 
