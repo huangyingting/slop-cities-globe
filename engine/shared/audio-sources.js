@@ -156,7 +156,7 @@ class CityAudioSources {
       }
       const green = !v.edge.to.signal || signalPhase(elapsed, v.edge.axisIndex === 0) === 'green';
       const blocked = v.wait > 2 && v.speed < 0.5 && v.gap < 8 && v.leaderSpeed < 0.5 && green && !v.conn && !v.yielding;
-      const item = this.motor(v, v.bus ? 'bus' : v.engine, v.x, 0.7, v.z,
+      const item = this.motor(v, v.bus ? 'bus' : v.engine ?? (v.isSUV ? 'suv' : 'sedan'), v.x, 0.7, v.z,
         v.speed, roadLoad(v.speed, v.acc, v.driver.a), v.yaw + v.yawOffset, !!v.isPolice, false, seedAt(seedOffset + i), blocked);
       // (a driver dodging the player, see traffic.js react)
       if (item) item.warning = !!v.warning;
@@ -182,9 +182,10 @@ class CityAudioSources {
         const grounded = y <= ground + 0.03 && Math.abs(entity.verticalVel) < 0.1;
         this.person(entity, x, y, z, entity.rig.speed, grounded, entity.rig, true, player);
       } else {
-        // Inactive bicycles stop updating and are silent, even if their stored speed is left over from riding.
-        if (!player && entity.type === 'cyclist') continue;
-        const kind = entity.type === 'car' ? 'sedan' : entity.type;
+        // Inactive bicycles & scooters stop updating and are silent, even if their stored speed is left over from riding.
+        if (!player && (entity.type === 'cyclist' || entity.type === 'scooter')) continue;
+        // A scooter's hub motor is near silent: it rolls like a bicycle
+        const kind = entity.type === 'car' ? 'sedan' : entity.type === 'scooter' ? 'cyclist' : entity.type;
         const helicopter = kind === 'helicopter';
         const verticalSpeed = player && helicopter ? helicopterVerticalSpeed(entity) : 0;
         const load = player ? helicopter ? helicopterLoad(entity, keys, verticalSpeed) : driveLoad(keys, entity.speed, kind === 'cyclist') : 0;
@@ -204,7 +205,7 @@ class CityAudioSources {
       const d2 = this.distanceSq(car.x, car.y + 0.7, car.z);
       if (!Number.isFinite(d2) || d2 > MOTOR_RANGE * MOTOR_RANGE) continue;
       this.snapshot.traffic += (1 - d2 / (MOTOR_RANGE * MOTOR_RANGE)) * (0.2 + 0.8 * unit(car.v / 12));
-      this.motor(car, car.engine, car.x, car.y + 0.7, car.z,
+      this.motor(car, car.engine ?? (car.kind === 'suv' ? 'suv' : 'sedan'), car.x, car.y + 0.7, car.z,
         car.v, roadLoad(car.v, car.acc, 1.6), car.yaw, false, false, seedAt(2000 + i), car.v < 0.5);
     }
     this.snapshot.traffic = unit(this.snapshot.traffic / 16);

@@ -1,326 +1,241 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Canvas, useFrame, useLoader, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { isUnifiedPlace, type Place } from '@/lib/data';
+import { isNativePlace, type Place } from '@/lib/data';
 
-const TEXTURE_CDN = 'https://cdn.jsdelivr.net/npm/three-globe@2.31.0/example/img';
-const R = 1;
+const TEXTURES = 'https://cdn.jsdelivr.net/npm/three-globe@2.31.0/example/img';
+const TEXTURE_URLS = [`${TEXTURES}/earth-blue-marble.jpg`, `${TEXTURES}/earth-water.png`, `${TEXTURES}/earth-topology.png`];
+const NEAR = 2.35;
+const YELLOW = '#ffc81e';
 
-type Props = {
-  places: Place[];
-  selectedId: string | null;
-  paused: boolean;
-  onSelect: (id: string) => void;
+type Hover = { x: number; y: number; name: string } | null;
+
+function toVector(lat: number, lon: number, r = 1) {
+  const phi = THREE.MathUtils.degToRad(90 - lat);
+  const theta = THREE.MathUtils.degToRad(lon + 180);
+  return new THREE.Vector3(-r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(theta));
+}
+
+// A toy globe: the satellite picture's land, brightened, in a flat sea, always lit from over the viewer's shoulder
+const earthShader = {
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    varying vec3 vNormal;
+    varying vec3 vView;
+    void main() {
+      vUv = uv;
+      vNormal = normalize(normalMatrix * normal);
+      vec4 p = modelViewMatrix * vec4(position, 1.0);
+      vView = normalize(-p.xyz);
+      gl_Position = projectionMatrix * p;
+    }`,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D day;
+    uniform sampler2D water;
+    uniform sampler2D relief;
+    varying vec2 vUv;
+    varying vec3 vNormal;
+    varying vec3 vView;
+    void main() {
+      vec3 land = texture2D(day, vUv).rgb;
+      float sea = smoothstep(0.3, 0.7, texture2D(water, vUv).r);
+      vec2 texel = vec2(1.0 / 2048.0, 1.0 / 1024.0);
+      float height = texture2D(relief, vUv).r;
+      float slope = height - texture2D(relief, vUv + texel * vec2(1.5, -1.5)).r;
+      float bright = dot(land, vec3(0.3, 0.59, 0.11));
+      vec3 meadow = vec3(0.23, 0.56, 0.24), sand = vec3(0.90, 0.74, 0.44), snow = vec3(0.97, 0.98, 1.0);
+      float dry = smoothstep(0.02, 0.16, land.r - land.b) * smoothstep(0.1, 0.36, bright);
+      vec3 ground = mix(meadow, sand, dry);
+      ground = mix(ground, snow, smoothstep(0.42, 0.7, bright) * (1.0 - smoothstep(0.02, 0.12, land.r - land.b)));
+      ground *= 0.92 + slope * 3.2;
+      float shallow = smoothstep(0.02, 0.16, bright);
+      vec3 ocean = mix(vec3(0.03, 0.22, 0.56), vec3(0.09, 0.42, 0.76), shallow);
+      vec3 color = mix(ground, ocean, sea);
+      vec3 n = normalize(vNormal);
+      float light = 0.62 + 0.5 * max(dot(n, normalize(vec3(-0.45, 0.6, 0.75))), 0.0);
+      float glint = pow(max(dot(reflect(-normalize(vec3(-0.45, 0.6, 0.75)), n), vView), 0.0), 40.0) * sea * 0.22;
+      float rim = pow(1.0 - max(dot(n, vView), 0.0), 3.0);
+      color = color * light + glint;
+      color = mix(color, vec3(0.72, 0.90, 1.0), rim * 0.75);
+      gl_FragColor = vec4(color, 1.0);
+    }`,
+};
+const airShader = {
+  vertexShader: /* glsl */ `
+    varying vec3 vNormal;
+    varying vec3 vView;
+    void main() {
+      vNormal = normalize(normalMatrix * normal);
+      vec4 p = modelViewMatrix * vec4(position, 1.0);
+      vView = normalize(-p.xyz);
+      gl_Position = projectionMatrix * p;
+    }`,
+  fragmentShader: /* glsl */ `
+    varying vec3 vNormal;
+    varying vec3 vView;
+    void main() {
+      float edge = max(dot(normalize(vNormal), -vView), 0.0);
+      gl_FragColor = vec4(0.86, 0.95, 1.0, pow(edge, 2.2) * 1.5);
+    }`,
 };
 
-type HoverTip = { x: number; y: number; label: string } | null;
-
-function latLonToVec3(lat: number, lon: number, r = R): THREE.Vector3 {
-  const phi = ((90 - lat) * Math.PI) / 180;
-  const theta = ((lon + 180) * Math.PI) / 180;
-  return new THREE.Vector3(
-    -r * Math.sin(phi) * Math.cos(theta),
-    r * Math.cos(phi),
-    r * Math.sin(phi) * Math.sin(theta),
-  );
-}
-
-function EarthMesh({ onLoaded }: { onLoaded: () => void }) {
-  const { earthTex, bumpTex } = useMemo(() => {
-    const loader = new THREE.TextureLoader();
-    loader.setCrossOrigin('anonymous');
-    const eTex = loader.load(`${TEXTURE_CDN}/earth-blue-marble.jpg`, onLoaded, undefined, onLoaded);
-    eTex.colorSpace = THREE.SRGBColorSpace;
-    const bTex = loader.load(`${TEXTURE_CDN}/earth-topology.png`);
-    return { earthTex: eTex, bumpTex: bTex };
-  }, [onLoaded]);
-
-  useEffect(() => {
-    return () => {
-      earthTex.dispose();
-      bumpTex.dispose();
-    };
-  }, [earthTex, bumpTex]);
-
+function Earth() {
+  const [day, water, relief] = useLoader(THREE.TextureLoader, TEXTURE_URLS, (loader) => loader.setCrossOrigin('anonymous'));
+  const uniforms = useMemo(() => {
+    for (const map of [day, water, relief]) map.anisotropy = 8;
+    return { day: { value: day }, water: { value: water }, relief: { value: relief } };
+  }, [day, water, relief]);
   return (
     <mesh>
-      <sphereGeometry args={[R, 96, 64]} />
-      <meshPhongMaterial
-        map={earthTex}
-        bumpMap={bumpTex}
-        bumpScale={0.015}
-        color={0x8899aa}
-        shininess={6}
-      />
+      <sphereGeometry args={[1, 128, 96]} />
+      <shaderMaterial args={[{ ...earthShader, uniforms }]} />
     </mesh>
   );
 }
 
-function AtmosphereHalo() {
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        transparent: true,
-        side: THREE.BackSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        vertexShader:
-          'varying vec3 n; void main(){ n = normalize(normalMatrix*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader:
-          'varying vec3 n; void main(){ float i = pow(0.62 - dot(n, vec3(0.,0.,1.)), 3.0); gl_FragColor = vec4(0.35,0.65,1.0,1.0)*i; }',
-      }),
-    [],
-  );
+const pinGeometry = new THREE.SphereGeometry(1, 20, 14);
+const ringGeometry = new THREE.RingGeometry(1.75, 2.25, 40);
+const hitGeometry = new THREE.SphereGeometry(1, 8, 6);
+const Z = new THREE.Vector3(0, 0, 1);
 
-  useEffect(() => () => material.dispose(), [material]);
+type PinsProps = { places: Place[]; selectedId: string; onSelect: (id: string) => void; onHover: (hover: Hover) => void };
 
-  return (
-    <mesh material={material}>
-      <sphereGeometry args={[R * 1.12, 64, 48]} />
-    </mesh>
-  );
-}
-
-function StarField() {
-  const geometry = useMemo(() => {
-    const geo = new THREE.BufferGeometry();
-    const sp = new Float32Array(1500 * 3);
-    const v = new THREE.Vector3();
-    for (let i = 0; i < 1500; i++) {
-      v.randomDirection().multiplyScalar(30 + Math.random() * 20);
-      sp.set([v.x, v.y, v.z], i * 3);
-    }
-    geo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-    return geo;
-  }, []);
-
-  useEffect(() => () => geometry.dispose(), [geometry]);
-
-  return (
-    <points geometry={geometry}>
-      <pointsMaterial color={0xffffff} size={0.12} sizeAttenuation />
-    </points>
-  );
-}
-
-function CityPins({
-  places,
-  onSelect,
-  onHover,
-}: {
-  places: Place[];
-  onSelect: (id: string) => void;
-  onHover: (tip: HoverTip) => void;
-}) {
-  const { camera, gl } = useThree();
-  const ringRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const downPos = useRef<{ x: number; y: number } | null>(null);
-
-  const pinGeo = useMemo(() => new THREE.SphereGeometry(0.009, 12, 8), []);
-  const ringGeo = useMemo(() => new THREE.RingGeometry(0.013, 0.017, 32), []);
-
-  useEffect(() => {
-    return () => {
-      pinGeo.dispose();
-      ringGeo.dispose();
-    };
-  }, [pinGeo, ringGeo]);
-
-  const items = useMemo(
-    () =>
-      places.map((place) => {
-        const n = place.entries.length + place.remixes.length;
-        const unified = isUnifiedPlace(place.id);
-        const color = unified ? 0x38bdf8 : place.original ? 0xffc83d : 0xff4d6d;
-        const ringColor = unified ? 0x7dd3fc : color;
-        const baseScale = (unified ? 1.55 : 1) + Math.min(n, 8) * 0.12;
-        const pos = latLonToVec3(place.lat, place.lon, R + (unified ? 0.008 : 0.005));
-        const quat = new THREE.Quaternion().setFromUnitVectors(
-          new THREE.Vector3(0, 0, 1),
-          pos.clone().normalize(),
-        );
-        return { place, unified, color, ringColor, baseScale, pos, quat };
-      }),
-    [places],
-  );
+function Pins({ places, selectedId, onSelect, onHover }: PinsProps) {
+  const camera = useThree((state) => state.camera);
+  const ring = useRef<THREE.Mesh>(null);
+  const pins = useMemo(() => places.map((place) => {
+    const position = toVector(place.lat, place.lon, 1.004);
+    return { place, position, native: isNativePlace(place.id), facing: new THREE.Quaternion().setFromUnitVectors(Z, position.clone().normalize()) };
+  }), [places]);
+  const isVisible = (p: THREE.Vector3) => p.dot(camera.position) > 1; // not beyond the horizon
 
   useFrame(({ clock }) => {
-    const t = clock.getElapsedTime();
-    for (let i = 0; i < items.length; i++) {
-      const ring = ringRefs.current[i];
-      if (!ring) continue;
-      const pulse = 1 + 0.25 * Math.sin(t * 2 + i);
-      ring.scale.setScalar(pulse * items[i].baseScale);
-    }
+    if (!ring.current) return;
+    const wave = (clock.elapsedTime * 0.7) % 1;
+    ring.current.scale.setScalar(1 + wave * 1.6);
+    (ring.current.material as THREE.MeshBasicMaterial).opacity = 1 - wave;
   });
 
-  const isFacingCamera = (pos: THREE.Vector3) => pos.dot(camera.position) > 0;
-
-  return (
-    <group>
-      {items.map((item, idx) => (
-        <group key={item.place.id} position={item.pos}>
-          <mesh
-            geometry={pinGeo}
-            scale={item.baseScale}
-            onPointerOver={(e: ThreeEvent<PointerEvent>) => {
-              if (e.buttons || !isFacingCamera(item.pos)) return;
-              e.stopPropagation();
-              gl.domElement.style.cursor = 'pointer';
-              onHover({
-                x: e.clientX,
-                y: e.clientY,
-                label: `${item.place.city}, ${item.place.country}${item.unified ? ' · ⚡ Unified r188' : ''}`,
-              });
-            }}
-            onPointerMove={(e: ThreeEvent<PointerEvent>) => {
-              if (e.buttons || !isFacingCamera(item.pos)) return;
-              e.stopPropagation();
-              onHover({
-                x: e.clientX,
-                y: e.clientY,
-                label: `${item.place.city}, ${item.place.country}${item.unified ? ' · ⚡ Unified r188' : ''}`,
-              });
-            }}
-            onPointerOut={() => {
-              gl.domElement.style.cursor = 'grab';
-              onHover(null);
-            }}
-            onPointerDown={(e: ThreeEvent<PointerEvent>) => {
-              downPos.current = { x: e.clientX, y: e.clientY };
-            }}
-            onClick={(e: ThreeEvent<MouseEvent>) => {
-              if (!isFacingCamera(item.pos)) return;
-              if (
-                downPos.current &&
-                Math.hypot(e.clientX - downPos.current.x, e.clientY - downPos.current.y) > 6
-              ) {
-                return;
-              }
-              e.stopPropagation();
-              onSelect(item.place.id);
-            }}
-          >
-            <meshBasicMaterial color={item.color} />
+  return pins.map(({ place, position, native, facing }) => {
+    const chosen = place.id === selectedId;
+    const size = chosen ? 0.0165 : native ? 0.013 : 0.0085;
+    const hover = (e: ThreeEvent<PointerEvent>) => {
+      if (e.buttons || !isVisible(position)) return;
+      e.stopPropagation();
+      document.body.style.cursor = 'pointer';
+      onHover({ x: e.clientX, y: e.clientY, name: place.city });
+    };
+    return (
+      <group key={place.id} position={position} quaternion={facing} scale={size}>
+        <mesh geometry={pinGeometry} renderOrder={1}>
+          <meshBasicMaterial color={native || chosen ? YELLOW : '#ffffff'} toneMapped={false} />
+        </mesh>
+        <mesh geometry={pinGeometry} scale={1.32} >
+          <meshBasicMaterial color="#12161c" side={THREE.BackSide} toneMapped={false} />
+        </mesh>
+        {chosen && (
+          <mesh ref={ring} geometry={ringGeometry}>
+            <meshBasicMaterial color={YELLOW} transparent depthWrite={false} toneMapped={false} />
           </mesh>
-          <mesh
-            ref={(el) => {
-              ringRefs.current[idx] = el;
-            }}
-            geometry={ringGeo}
-            quaternion={item.quat}
-            scale={item.baseScale}
-          >
-            <meshBasicMaterial
-              color={item.ringColor}
-              transparent
-              opacity={item.unified ? 0.92 : 0.65}
-              side={THREE.DoubleSide}
-            />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
+        )}
+        <mesh
+          geometry={hitGeometry}
+          scale={0.026 / size}
+          onPointerOver={hover}
+          onPointerMove={hover}
+          onPointerOut={() => {
+            document.body.style.cursor = '';
+            onHover(null);
+          }}
+          onClick={(e) => {
+            if (e.delta > 6 || !isVisible(position)) return;
+            e.stopPropagation();
+            onSelect(place.id);
+          }}
+        >
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      </group>
+    );
+  });
 }
 
-function GlobeCameraRig({
-  places,
-  selectedId,
-  paused,
-}: {
-  places: Place[];
-  selectedId: string | null;
-  paused: boolean;
-}) {
-  const { camera, gl } = useThree();
-  const controlsRef = useRef<OrbitControls | null>(null);
-  const flyRef = useRef<{ from: THREE.Vector3; to: THREE.Vector3; t: number } | null>(null);
+function CameraRig({ target }: { target: Place | undefined }) {
+  const { camera, gl, size } = useThree();
+  const controls = useRef<OrbitControls>(null);
+  const flight = useRef<{ from: THREE.Vector3; to: THREE.Vector3; angle: number; axis: THREE.Vector3; t: number; seconds: number } | null>(null);
+  const reducedMotion = useMemo(() => matchMedia('(prefers-reduced-motion: reduce)').matches, []);
+
+  // The globe leaves room for the city's name on the left, or above the cards on a phone
+  useEffect(() => {
+    const { width, height } = size;
+    const wide = width > 820;
+    (camera as THREE.PerspectiveCamera).setViewOffset(width, height, wide ? -width * 0.21 : 0, wide ? height * 0.1 : height * 0.2, width, height);
+    return () => (camera as THREE.PerspectiveCamera).clearViewOffset();
+  }, [camera, size]);
 
   useEffect(() => {
-    const controls = new OrbitControls(camera, gl.domElement);
-    controls.enablePan = false;
-    controls.enableDamping = true;
-    controls.minDistance = 1.35;
-    controls.maxDistance = 6;
-    controls.autoRotate = !paused && !selectedId;
-    controls.autoRotateSpeed = 0.4;
-    gl.domElement.style.cursor = 'grab';
-    controlsRef.current = controls;
-    return () => {
-      controls.dispose();
-      controlsRef.current = null;
-    };
+    const orbit = new OrbitControls(camera, gl.domElement);
+    orbit.enablePan = false;
+    orbit.enableDamping = true;
+    orbit.minDistance = 1.5;
+    orbit.maxDistance = 5;
+    orbit.rotateSpeed = 0.5;
+    orbit.addEventListener('start', () => { flight.current = null; });
+    controls.current = orbit;
+    return () => orbit.dispose();
   }, [camera, gl]);
 
   useEffect(() => {
-    if (controlsRef.current) {
-      controlsRef.current.autoRotate = !paused && !selectedId;
-    }
-  }, [paused, selectedId]);
+    if (!target) return;
+    const from = camera.position.clone();
+    const to = toVector(target.lat, target.lon).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.12).setLength(NEAR);
+    const angle = from.angleTo(to);
+    const axis = from.clone().cross(to).normalize();
+    if (axis.lengthSq() < 0.5) axis.set(0, 1, 0);
+    flight.current = { from, to, angle, axis, t: 0, seconds: reducedMotion ? 0 : 0.7 + angle * 0.5 };
+  }, [target, camera, reducedMotion]);
 
-  useEffect(() => {
-    if (!selectedId) {
-      flyRef.current = {
-        from: camera.position.clone(),
-        to: camera.position.clone().setLength(3.2),
-        t: 0,
-      };
-      return;
+  // Around the globe, never through it, a little further out on the way
+  useFrame((_, delta) => {
+    const f = flight.current;
+    if (f) {
+      f.t = f.seconds ? Math.min(1, f.t + Math.min(delta, 0.05) / f.seconds) : 1;
+      const k = f.t * f.t * (3 - 2 * f.t);
+      const distance = THREE.MathUtils.lerp(f.from.length(), f.to.length(), k) + Math.sin(Math.PI * k) * f.angle * 0.22;
+      camera.position.copy(f.from).applyAxisAngle(f.axis, f.angle * k).setLength(distance);
+      if (f.t >= 1) flight.current = null;
     }
-    const p = places.find((x) => x.id === selectedId);
-    if (!p) return;
-    const targetDir = latLonToVec3(p.lat, p.lon).normalize();
-    flyRef.current = {
-      from: camera.position.clone(),
-      to: targetDir.multiplyScalar(2.3),
-      t: 0,
-    };
-  }, [selectedId, places, camera]);
-
-  useFrame(() => {
-    const fly = flyRef.current;
-    if (fly) {
-      fly.t = Math.min(1, fly.t + 0.025);
-      const k = 1 - Math.pow(1 - fly.t, 3);
-      camera.position.lerpVectors(fly.from, fly.to, k);
-      if (fly.t >= 1) flyRef.current = null;
-    }
-    controlsRef.current?.update();
+    controls.current?.update();
   });
-
   return null;
 }
 
-export default function Globe({ places, selectedId, paused, onSelect }: Props) {
-  const [status, setStatus] = useState<'loading' | 'ready'>('loading');
-  const [hover, setHover] = useState<HoverTip>(null);
+type Props = { places: Place[]; selectedId: string; onSelect: (id: string) => void };
+
+export default function Globe({ places, selectedId, onSelect }: Props) {
+  const [hover, setHover] = useState<Hover>(null);
+  const select = useCallback((id: string) => {
+    setHover(null);
+    onSelect(id);
+  }, [onSelect]);
+  useEffect(() => () => { document.body.style.cursor = ''; }, []);
 
   return (
     <div className="globe">
-      <Canvas
-        camera={{ position: [0, 0.6, 3.2], fov: 45, near: 0.01, far: 100 }}
-        dpr={[1, 2]}
-        gl={{ antialias: true, alpha: true }}
-        onPointerMissed={() => setHover(null)}
-      >
-        <ambientLight color={0xffffff} intensity={1.8} />
-        <directionalLight color={0xffffff} intensity={1.6} position={[5, 2, 5]} />
-        <StarField />
-        <EarthMesh onLoaded={() => setStatus('ready')} />
-        <AtmosphereHalo />
-        <CityPins places={places} onSelect={onSelect} onHover={setHover} />
-        <GlobeCameraRig places={places} selectedId={selectedId} paused={paused} />
+      <Canvas flat camera={{ position: [0.2, 1.2, 3.1], fov: 45, near: 0.05, far: 20 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }}>
+        <Suspense fallback={null}><Earth /></Suspense>
+        <mesh>
+          <sphereGeometry args={[1.13, 64, 48]} />
+          <shaderMaterial args={[{ ...airShader, side: THREE.BackSide, transparent: true, depthWrite: false }]} />
+        </mesh>
+        <Pins places={places} selectedId={selectedId} onSelect={select} onHover={setHover} />
+        <CameraRig target={places.find((p) => p.id === selectedId)} />
       </Canvas>
-      {status === 'loading' && <div className="globe-msg">Loading Earth textures…</div>}
-      {hover && (
-        <div className="tooltip" style={{ left: hover.x + 12, top: hover.y + 12 }}>
-          {hover.label}
-        </div>
-      )}
+      {hover && <div className="tip tip-follow" style={{ left: hover.x, top: hover.y }}>{hover.name}</div>}
     </div>
   );
 }

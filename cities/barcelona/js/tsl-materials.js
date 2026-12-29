@@ -11,6 +11,7 @@ import {
   varying,
   positionGeometry,
   positionLocal,
+  positionPrevious,
   positionWorld,
   positionView,
   positionViewDirection,
@@ -49,7 +50,6 @@ import {
   fwidth,
   texture,
   rotateUV,
-  mrt,
   If,
   sqrt,
   specularColor,
@@ -68,7 +68,7 @@ const cityUniforms = {
   uSkySunDir: uniform(new THREE.Vector3(-0.66, 0.34, -0.67).normalize()),
   uInteriorGlow: uniform(0.78),
   uRoadWetness: uniform(0.38),
-  uCanyonBounce: uniform(0.52)
+  uMipBias: uniform(0) // for lettering: picks its mipmaps for the full resolution instead of the scene's lower one
 };
 
 // Fast deterministic 2D -> 1D hash in TSL
@@ -146,8 +146,8 @@ const filteredPulse = Fn(([x, a, b, w]) => {
 });
 
 /**
- * Occlusion-Aware Urban Canyon Sky Visibility (aoNode)
- * Models how Manhattan street canyons occlude overhead sky irradiance near the street floor (y = 0..65m),
+ * How much of the sky a place sees past the reach of engine/render/street-light.js, which traces it closer by:
+ * street canyons occlude overhead sky irradiance near the street floor (y = 0..65m),
  * while opening up in Central Park and on upper tower shafts.
  */
 const canyonSkyAONode = Fn(() => {
@@ -506,9 +506,6 @@ function createCurtainWallMaterial(opts = {}) {
   const uReflectivity = uniform(reflectivity);
   const uSeed = uniform(seed);
   const cWarmLight = color(0xffe1a6);
-  const cCanyonBounce = color(0xe89c68);
-
-  mat.aoNode = canyonSkyAONode();
 
   // The facade cell and the apartment behind each pane are built once and shared by every output below, so the
   // shader carries a single copy of them (and evaluates the interior mapping once per pixel)
@@ -585,13 +582,11 @@ function createCurtainWallMaterial(opts = {}) {
     const spandrelDark = cFrame.mul(0.52);
     const frameBase = mix(cFrame, spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y));
 
-    const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
-    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.16));
 
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
     const roofColor = mix(color(0x202429), color(0x3b4149), roofNoise);
 
-    const facadeCol = mix(frameBase, glassColor, isGlassPane.mul(float(1.0).sub(isMechFloor))).add(canyonGlow);
+    const facadeCol = mix(frameBase, glassColor, isGlassPane.mul(float(1.0).sub(isMechFloor)));
     const mechCol = mix(cFrame.mul(0.36), cFrame.mul(0.76), louverStripes);
     const finalWall = mix(facadeCol, mechCol, isMechFloor.mul(float(1.0).sub(isRoof)));
 
@@ -599,7 +594,7 @@ function createCurtainWallMaterial(opts = {}) {
     const panelJoint = max(filteredPulse(cellUV.x, 0.0, 0.025, fw.x), filteredPulse(cellUV.y, 0.0, 0.03, fw.y));
     const panelStain = noise2D(vec2(uCoord.mul(0.9), vCoord.mul(0.04))).mul(float(1.0).sub(smoothstep(0.4, 1.2, fwidth(uCoord))));
     const panelCol = mix(color(0x8a867e), color(0xaaa59b), tone).mul(panelStain.mul(0.16).add(0.9)).mul(float(1.0).sub(panelJoint.mul(0.3)));
-    const withBlank = mix(finalWall, panelCol.add(canyonGlow), blank);
+    const withBlank = mix(finalWall, panelCol, blank);
     // Brushed-aluminium coping capping every wall
     const withCap = mix(withBlank, mix(cFrame, color(0xc9ced3), 0.45), coping);
 
@@ -711,27 +706,27 @@ function createPreWarBuildingMaterial(opts = {}) {
   const cSoot = color(0x4a4236);
   const cWarmWindow = color(0xffcf86);
   const cCoolWindow = color(0xcfe2ff);
-  const cCanyonBounce = color(0xe89c68);
 
   const halfWinX = (1.0 - windowRatioX) * 0.5;
-  const halfWinY = (1.0 - windowRatioY) * 0.5;
-
-  mat.aoNode = canyonSkyAONode();
+  // French windows stand on the floor
+  const winLow = 0.03;
+  const winHigh = winLow + windowRatioY;
 
   // The facade cell, the window opening and the apartment behind it are built once and shared by every output below,
   // so the shader carries a single copy of them (and evaluates the interior mapping once per pixel)
   const facade = facadeCell(uWindowWidth, uFloorHeight, boxLocal, cornerPier);
-  const { isRoof, uCoord, vCoord, gridV, cellId, cellUV, fw, bayWidth, isGroundFloor, solid, back, blank, door, tone } = facade;
+  const { isRoof, uCoord, vCoord, cellId, cellUV, fw, bayWidth, isGroundFloor, floor0, solid, back, blank, door, tone } = facade;
   const { wallS, wallW, wallH, fromTop, boxSeed, coping } = facade;
   const open = float(1.0).sub(solid).mul(float(1.0).sub(door)); // 0 in the corner piers, blank walls & doorways
   const front = float(1.0).sub(back).sub(blank).max(0.0); // street fronts (band courses, sills under the band...)
   const effHalfX = mix(float(halfWinX), float(0.11), isGroundFloor);
-  const effHalfY = mix(float(halfWinY), float(0.10), isGroundFloor);
+  const effLow = mix(float(winLow), float(0.10), isGroundFloor);
+  const effHigh = mix(float(winHigh), float(0.90), isGroundFloor);
   // Glazing UV inside the window opening, the 3D apartment behind it and the storefront lighting
   const winUV = clamp(
     vec2(
       cellUV.x.sub(effHalfX).div(max(0.01, float(1.0).sub(effHalfX.mul(2.0)))),
-      cellUV.y.sub(effHalfY).div(max(0.01, float(1.0).sub(effHalfY.mul(2.0))))
+      cellUV.y.sub(effLow).div(max(0.01, effHigh.sub(effLow)))
     ),
     vec2(0.0),
     vec2(1.0)
@@ -739,28 +734,23 @@ function createPreWarBuildingMaterial(opts = {}) {
   const aptRoom = evaluateApartmentInterior(uCoord, vCoord, winUV, cellId, bayWidth, uFloorHeight, uSeed, uWarmth, uLitProbability.mul(0.62), fw);
   const shopLit = step(0.24, hash2D(cellId.add(vec2(uSeed, 19.4))));
   const bulbCol = mix(cCoolWindow, cWarmWindow, step(float(1.0).sub(uWarmth), hash2D(cellId.add(vec2(uSeed.mul(1.9), 83.1)))));
-  // Window AC units (~4% of upper-floor windows), none in the floor the band course covers
-  const beltFloor = step(5.0, mod(floor(gridV), 6.0)).mul(front);
+  // Air conditioners in a few of the rear windows
   const acRand = hash2D(cellId.add(vec2(uSeed.mul(1.3).add(7.1), 91.7)));
-  const hasAC = step(0.96, acRand).mul(float(1.0).sub(isGroundFloor)).mul(float(1.0).sub(isRoof)).mul(open).mul(float(1.0).sub(beltFloor));
+  const hasAC = step(0.96, acRand).mul(float(1.0).sub(isGroundFloor)).mul(float(1.0).sub(isRoof)).mul(open).mul(back);
 
   mat.colorNode = Fn(() => {
     const oneMinusEffX = float(1.0).sub(effHalfX);
-    const oneMinusEffY = float(1.0).sub(effHalfY);
 
     const inX = filteredPulse(cellUV.x, effHalfX, oneMinusEffX, fw.x).mul(open);
-    const inY = filteredPulse(cellUV.y, effHalfY, oneMinusEffY, fw.y);
+    const inY = filteredPulse(cellUV.y, effLow, effHigh, fw.y);
 
-    // Horizontal cornice belt every 6 floors (street fronts only) + ground floor storefront fascia at top of floor 0
-    const cornicePhase = fract(gridV.div(6.0));
-    const isCornice = max(
-      filteredPulse(cornicePhase, 0.86, 1.0, fw.y.div(6.0)).mul(front),
-      isGroundFloor.mul(filteredPulse(cellUV.y, 0.86, 1.0, fw.y))
-    );
+    // The fascia over the shops, and a thin string course at every floor of the street fronts
+    const isCornice = isGroundFloor.mul(filteredPulse(cellUV.y, 0.9, 1.0, fw.y));
+    const stringCourse = filteredPulse(cellUV.y, 0.965, 1.0, fw.y).mul(front).mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(isGroundFloor));
 
     // French windows on the upper floors (a fanlight bar near the head, the leaves' meeting stile) + storefront
     // transom & mullions on the ground floor
-    const sashBarY = lineAA(cellUV.y.sub(oneMinusEffY.sub(0.1)), 0.012).mul(float(1.0).sub(isGroundFloor));
+    const sashBarY = lineAA(cellUV.y.sub(effHigh.sub(0.13)), 0.012).mul(float(1.0).sub(isGroundFloor));
     const sashBarX = lineAA(cellUV.x.sub(0.50), 0.009).mul(float(1.0).sub(isGroundFloor)).mul(0.55);
     const storeTransom = lineAA(cellUV.y.sub(0.70), 0.015).mul(isGroundFloor);
     const storeMullion = lineAA(fract(cellUV.x.mul(2.0)).sub(0.5), 0.018).mul(isGroundFloor);
@@ -769,8 +759,8 @@ function createPreWarBuildingMaterial(opts = {}) {
     // Protruding Window Air-Conditioner Unit, sitting on the sill (see hasAC)
     const acMinX = float(0.31);
     const acMaxX = float(0.69);
-    const acMinY = effHalfY;
-    const acMaxY = effHalfY.add(0.22);
+    const acMinY = effLow.add(0.3);
+    const acMaxY = effLow.add(0.5);
     const inACBox = filteredPulse(cellUV.x, acMinX, acMaxX, fw.x)
       .mul(filteredPulse(cellUV.y, acMinY, acMaxY, fw.y))
       .mul(hasAC);
@@ -785,7 +775,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     const acPlastic = mix(color(0xf0eee8), color(0xcac6bc), fract(acRand.mul(7.3)));
     const acColor = acPlastic.mul(mix(float(1.0), mix(float(0.38), float(0.75), acSlats), acGrille));
     const acUnderShadow = filteredPulse(cellUV.x, acMinX.sub(0.02), acMaxX.add(0.02), fw.x)
-      .mul(filteredPulse(cellUV.y, effHalfY.sub(0.09), effHalfY, fw.y))
+      .mul(filteredPulse(cellUV.y, acMinY.sub(0.07), acMinY, fw.y))
       .mul(hasAC).mul(0.42);
 
     const isWindowOpening = inX.mul(inY).mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(isCornice));
@@ -824,22 +814,15 @@ function createPreWarBuildingMaterial(opts = {}) {
     const brickShiftVec = vec3(float(1.0).add(brickWarmShift), float(1.0), float(1.0).sub(brickWarmShift));
 
     const streakNoise = mix(float(0.5), noise2D(vec2(uCoord.mul(1.4), vCoord.mul(0.05))), float(1.0).sub(smoothstep(0.5, 1.0, uFw.mul(1.4))));
-    const sootDirt = smoothstep(0.25, 0.78, streakNoise).mul(float(1.0).sub(smoothstep(0.0, 180.0, vCoord))).mul(0.36);
+    const sootDirt = smoothstep(0.25, 0.78, streakNoise).mul(float(1.0).sub(smoothstep(0.0, 180.0, vCoord))).mul(0.2);
 
-    const lintelShadow = smoothstep(oneMinusEffY.sub(0.14), oneMinusEffY, cellUV.y).mul(0.58);
+    const lintelShadow = smoothstep(effHigh.sub(0.12), effHigh, cellUV.y).mul(0.58);
     const jambShadow = float(1.0).sub(smoothstep(effHalfX, effHalfX.add(0.08), cellUV.x)).mul(0.42);
-    // No sills in the floor the band course covers
-    // (on the upper floors the sill is a balcony's stone slab, wider than the window & casting a deeper shadow)
-    const slab = float(1.0).sub(isGroundFloor);
-    const sillSpan = filteredPulse(cellUV.x, effHalfX.sub(mix(float(0.045), float(0.13), slab)), oneMinusEffX.add(mix(float(0.045), float(0.13), slab)), fw.x)
-      .mul(open).mul(float(1.0).sub(beltFloor));
-    const isSillTop = filteredPulse(cellUV.y, effHalfY.sub(mix(float(0.032), float(0.05), slab)), effHalfY, fw.y).mul(sillSpan);
-    const isSillUnderShadow = filteredPulse(cellUV.y, effHalfY.sub(mix(float(0.075), float(0.16), slab)), effHalfY.sub(mix(float(0.032), float(0.05), slab)), fw.y).mul(sillSpan);
-
-    const corniceShadow = smoothstep(0.76, 0.86, cornicePhase).mul(0.32).mul(front);
-
-    const canyonBand = smoothstep(0.0, 14.0, vCoord).mul(float(1.0).sub(smoothstep(22.0, 75.0, vCoord)));
-    const canyonGlow = cCanyonBounce.mul(canyonBand.mul(cityUniforms.uCanyonBounce).mul(0.22));
+    // A stone surround frames every window, with a deeper lintel (street fronts)
+    const surroundX = filteredPulse(cellUV.x, effHalfX.sub(0.075), oneMinusEffX.add(0.075), fw.x);
+    const surround = surroundX.mul(filteredPulse(cellUV.y, float(0.0), effHigh.add(0.075), fw.y))
+      .mul(open).mul(front).mul(float(1.0).sub(isGroundFloor)).mul(float(1.0).sub(isRoof));
+    const lintelLine = surroundX.mul(filteredPulse(cellUV.y, effHigh.add(0.075), effHigh.add(0.1), fw.y)).mul(open).mul(front).mul(float(1.0).sub(isGroundFloor));
 
     // Faded painted advertisement ("ghost sign") high on some lot-line walls: a panel with a line of tall block letters
     // over a smaller one, flaking off the brick. The lettering is only worked out inside the panel.
@@ -885,21 +868,31 @@ function createPreWarBuildingMaterial(opts = {}) {
       signPaint.assign(vec4(mix(ground, ink, max(letters, border)), cover));
     });
 
-    const wallTint = mix(mix(cStone, backTint, back), signPaint.xyz, signPaint.w);
+    // Every house has a colour of its own: cream, sand, ochre, rose, sage or grey render
+    const paint = fract(tone.mul(53.7).add(0.13)).mul(7.0);
+    const painted = mix(color(0xd9c8a4), color(0xe4d9c2), step(1.0, paint)).toVar();
+    painted.assign(mix(painted, color(0xd3a868), step(2.0, paint)));
+    painted.assign(mix(painted, color(0xcf9f86), step(3.0, paint)));
+    painted.assign(mix(painted, color(0xa9ad92), step(4.0, paint)));
+    painted.assign(mix(painted, color(0xbdb6a8), step(5.0, paint)));
+    painted.assign(mix(painted, color(0xc78a5e), step(6.0, paint)));
+    const render = mix(cStone, painted, uStucco.mul(0.78));
+    // The ground floor is dressed stone, in deep courses
+    const ashlar = mix(color(0xc9bda3), color(0xa89c86), fract(tone.mul(19.1)));
+    const streetWall = mix(render, ashlar, floor0.mul(front));
+    const ashlarJoint = gridLine(vCoord, 0.46, 0.018).mul(floor0).mul(front);
+    const wallTint = mix(mix(streetWall, backTint, back), signPaint.xyz, signPaint.w);
     // Trim stone on the band courses, the storefront fascia and the coping capping every wall
-    const trimMix = max(isCornice.mul(0.62).add(isGroundFloor.mul(0.28)), coping.mul(0.8));
+    const trimMix = max(max(isCornice.mul(0.62), coping.mul(0.8)), max(surround.mul(0.72), stringCourse.mul(0.6)));
     // (a rendered street front loses the joints & the per-brick tint; rear & lot-line walls stay brick)
     const coursing = float(1.0).sub(uStucco.mul(front));
-    const masonryTint = mix(wallTint, cTrim, trimMix)
+    const masonryTint = mix(wallTint, mix(cTrim, color(0xe9e0cc), 0.72), trimMix)
       .mul(brickRnd.mul(0.14).mul(coursing).add(1.0))
       .mul(mix(vec3(1.0), brickShiftVec, coursing));
     const masonryWithMortar = mix(masonryTint, masonryTint.mul(0.62), mortarJoint.mul(coursing));
     const masonryWeathered = mix(masonryWithMortar, cSoot, sootDirt)
-      .mul(float(1.0).sub(corniceShadow))
-      .mul(float(1.0).sub(isSillUnderShadow.mul(0.42)))
-      .mul(float(1.0).sub(acUnderShadow))
-      .add(cityUniforms.uSunColor.mul(isSillTop.mul(0.24)))
-      .add(canyonGlow);
+      .mul(float(1.0).sub(max(lintelLine.mul(0.4), ashlarJoint.mul(0.42))))
+      .mul(float(1.0).sub(acUnderShadow));
 
     // Upper apartment floors use 3D interior mapping behind grimy soda-lime glazing;
     // ground-floor shops use 2D reflective storefront glass
@@ -920,7 +913,7 @@ function createPreWarBuildingMaterial(opts = {}) {
 
     const frameCol = masonryTint.mul(0.46).mul(recessShade);
     const roofNoise = noise2D(positionWorld.xz.mul(0.35));
-    const roofCol = mix(cTrim.mul(0.42), cTrim.mul(0.62), roofNoise);
+    const roofCol = mix(color(0x9c5f45), color(0xb37a5b), roofNoise); // terrats of rasilla tiles
 
     const wallOrRoof = mix(masonryWeathered, roofCol, isRoof);
     const withFrames = mix(wallOrRoof, frameCol, isWindowOpening.mul(sashMask));
@@ -941,7 +934,8 @@ function createPreWarBuildingMaterial(opts = {}) {
     const rails = max(filteredPulse(winUV.y, 0.31, 0.36, fw.y.mul(2.0)), filteredPulse(winUV.y, 0.0, 0.04, fw.y.mul(2.0)));
     const iron = max(bars, rails).mul(railBand).mul(upperWin);
     const withShutters = mix(withGlass, shutterCol, shutter);
-    const withRailing = mix(withShutters, color(0x1b1a19), iron.mul(0.92));
+    const farOff = smoothstep(150.0, 230.0, length(positionWorld.sub(cameraPosition))); // closer by they are real (facade-details.js)
+    const withRailing = mix(withShutters, color(0x1b1a19), iron.mul(0.92).mul(farOff));
     const withAC = mix(withRailing, acColor, inACBox);
 
     // Entrance of a residential front: painted panel door under a glazed transom, in a stone surround (door bay only)
@@ -965,12 +959,11 @@ function createPreWarBuildingMaterial(opts = {}) {
   })();
 
   mat.roughnessNode = Fn(() => {
-    const belt = filteredPulse(gridV.div(6.0), 0.86, 1.0, fw.y.div(6.0)).mul(front);
-    const inX = filteredPulse(cellUV.x, halfWinX, 1.0 - halfWinX, fw.x).mul(open).mul(float(1.0).sub(belt));
-    const inY = filteredPulse(cellUV.y, halfWinY, 1.0 - halfWinY, fw.y);
+    const inX = filteredPulse(cellUV.x, halfWinX, 1.0 - halfWinX, fw.x).mul(open);
+    const inY = filteredPulse(cellUV.y, winLow, winHigh, fw.y);
     const isWindow = inX.mul(inY).mul(float(1.0).sub(isRoof));
 
-    const winY = clamp(cellUV.y.sub(halfWinY).div(max(0.01, 1.0 - 2.0 * halfWinY)), 0.0, 1.0);
+    const winY = clamp(cellUV.y.sub(winLow).div(winHigh - winLow), 0.0, 1.0);
     const pooledRough = float(1.0).sub(smoothstep(0.0, 0.32, winY)).mul(0.38);
     const glassRough = float(0.14).add(pooledRough);
 
@@ -988,10 +981,8 @@ function createPreWarBuildingMaterial(opts = {}) {
     const ramp = fw.mul(2.0);
     const footprint = max(fwidth(uCoord), fwidth(vCoord)); // Meters per pixel
 
-    // Stone band course every 6 floors on street fronts: no window recesses, sills or AC units in it
-    const belt = filteredPulse(gridV.div(6.0), 0.86, 1.0, ramp.y.div(6.0)).mul(front);
-    const inX = filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), ramp.x).mul(open).mul(float(1.0).sub(belt));
-    const inY = filteredPulse(cellUV.y, effHalfY, float(1.0).sub(effHalfY), ramp.y);
+    const inX = filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), ramp.x).mul(open);
+    const inY = filteredPulse(cellUV.y, effLow, effHigh, ramp.y);
     const isWindow = inX.mul(inY);
 
     const brickH = 0.24;
@@ -1004,16 +995,18 @@ function createPreWarBuildingMaterial(opts = {}) {
     const brickDome = smoothstep(0.0, 0.018, distU).mul(smoothstep(0.0, 0.018, distV)).mul(0.0045)
       .mul(float(1.0).sub(smoothstep(0.006, 0.012, footprint)));
 
-    const sillLedge = filteredPulse(cellUV.y, effHalfY.sub(0.032), effHalfY, ramp.y).mul(inX).mul(0.016);
-    const corniceLedge = belt.mul(0.022);
+    const surround = filteredPulse(cellUV.x, effHalfX.sub(0.075), float(1.0).sub(effHalfX).add(0.075), ramp.x)
+      .mul(filteredPulse(cellUV.y, float(0.0), effHigh.add(0.075), ramp.y)).mul(open).mul(front).mul(0.03);
+    const course = filteredPulse(cellUV.y, 0.965, 1.0, ramp.y).mul(front).mul(0.024);
+    const joints = gridLine(vCoord, 0.46, 0.02).mul(floor0).mul(front).mul(-0.014);
 
     const inACBox = filteredPulse(cellUV.x, 0.31, 0.69, ramp.x)
-      .mul(filteredPulse(cellUV.y, effHalfY, effHalfY.add(0.22), ramp.y))
+      .mul(filteredPulse(cellUV.y, effLow.add(0.3), effLow.add(0.5), ramp.y))
       .mul(hasAC);
-    const acLouverHeight = fract(cellUV.y.sub(effHalfY).div(0.22).mul(6.0)).mul(0.012)
+    const acLouverHeight = fract(cellUV.y.sub(effLow.add(0.3)).div(0.2).mul(6.0)).mul(0.012)
       .mul(float(1.0).sub(smoothstep(0.012, 0.025, footprint)));
 
-    const wallHeight = brickDome.mul(float(1.0).sub(coping)).add(sillLedge).add(corniceLedge).add(coping.mul(0.024));
+    const wallHeight = brickDome.mul(float(1.0).sub(coping)).mul(float(1.0).sub(uStucco.mul(front))).add(surround).add(course).add(joints).add(coping.mul(0.024));
     const totalHeight = mix(wallHeight, acLouverHeight.mul(inACBox), isWindow);
 
     return bumpNormal(totalHeight.mul(detailFade));
@@ -1022,23 +1015,21 @@ function createPreWarBuildingMaterial(opts = {}) {
   mat.emissiveNode = Fn(() => {
     // The glow stays a hair inside the glazing
     const glowHalfX = mix(float(halfWinX + 0.015), float(0.12), isGroundFloor);
-    const glowHalfY = mix(float(halfWinY + 0.015), float(0.11), isGroundFloor);
+    const glowLow = effLow.add(0.015);
+    const glowHigh = effHigh.sub(0.015);
 
     const inX = filteredPulse(cellUV.x, glowHalfX, float(1.0).sub(glowHalfX), fw.x).mul(open);
-    const inY = filteredPulse(cellUV.y, glowHalfY, float(1.0).sub(glowHalfY), fw.y);
-    const isCornice = max(
-      filteredPulse(fract(gridV.div(6.0)), 0.86, 1.0, fw.y.div(6.0)).mul(front),
-      isGroundFloor.mul(filteredPulse(cellUV.y, 0.86, 1.0, fw.y))
-    );
+    const inY = filteredPulse(cellUV.y, glowLow, glowHigh, fw.y);
+    const isCornice = isGroundFloor.mul(filteredPulse(cellUV.y, 0.9, 1.0, fw.y));
 
-    const sashBarY = lineAA(cellUV.y.sub(0.52), 0.014).mul(float(1.0).sub(isGroundFloor));
+    const sashBarY = lineAA(cellUV.y.sub(effHigh.sub(0.13)), 0.012).mul(float(1.0).sub(isGroundFloor));
     const sashBarX = lineAA(cellUV.x.sub(0.50), 0.010).mul(float(1.0).sub(isGroundFloor)).mul(0.55);
     const storeTransom = lineAA(cellUV.y.sub(0.70), 0.016).mul(isGroundFloor);
     const storeMullion = lineAA(fract(cellUV.x.mul(2.0)).sub(0.5), 0.020).mul(isGroundFloor);
     const sashMask = clamp(max(max(sashBarY, sashBarX), max(storeTransom, storeMullion)), 0.0, 1.0);
 
     const inACBox = filteredPulse(cellUV.x, 0.31, 0.69, fw.x)
-      .mul(filteredPulse(cellUV.y, glowHalfY, glowHalfY.add(0.22), fw.y))
+      .mul(filteredPulse(cellUV.y, effLow.add(0.3), effLow.add(0.5), fw.y))
       .mul(hasAC);
 
     const isWindow = inX.mul(inY)
@@ -1248,6 +1239,12 @@ class TreeNodeMaterial extends THREE.MeshStandardNodeMaterial {
   }
 }
 
+const withPreviousPosition = Fn(([position], builder) => {
+  const moved = position.toVar();
+  if (builder.needsPreviousData()) positionPrevious.assign(moved);
+  return moved;
+});
+
 // Prevailing wind (xz, blowing from the west-north-west across Manhattan)
 const TREE_WIND = vec2(0.86, 0.51);
 
@@ -1269,8 +1266,6 @@ const TREE_WIND = vec2(0.86, 0.51);
  * (shadows follow), branches bob and leaves flutter.
  */
 function createTreeMaterial(leafAtlas) {
-  // Use alpha-test nodes rather than `alphaTest`: switching that property on the shared shadow material
-  // changes its version and forces shader-cache checks for shadow casters.
   const mat = new TreeNodeMaterial({
     side: THREE.DoubleSide,
     alphaToCoverage: true,
@@ -1304,13 +1299,12 @@ function createTreeMaterial(leafAtlas) {
     const bob = sin(time.mul(2.1).add(g.x.mul(0.9)).add(g.z.mul(0.7)).add(phase)).mul(0.05).mul(aTree.z).mul(strength);
     // leaves flutter, every card on its own
     const flutter = sin(time.mul(8.0).add(aTree.w.mul(37.0)).add(g.y.mul(2.0))).mul(0.03).mul(isLeaf).mul(aTree.z).mul(strength.add(0.25));
-    return p.add(sway).add(vec3(0.0, bob, 0.0)).add(normalLocal.mul(flutter));
+    return withPreviousPosition(p.add(sway).add(vec3(0.0, bob, 0.0)).add(normalLocal.mul(flutter)));
   })();
 
   // Coverage: leaf cards from the atlas; bark is opaque from outside (its back faces are dropped)
   const alpha = mix(float(frontFacing), leaf.a, isLeaf);
-  mat.alphaTestNode = float(0.5);
-  mat.maskShadowNode = alpha.greaterThan(0.5);
+  mat.alphaTest = 0.5;
 
   mat.colorNode = Fn(() => {
     // Leaves: per-tree tint x atlas brightness, a share of sun-yellowed and of cooler leaves, brown twigs & stalks,
@@ -1340,7 +1334,7 @@ function createTreeMaterial(leafAtlas) {
   mat.normalNode = normalViewGeometry;
 
   // Sky light: street-canyon occlusion, deep inside the crown far less
-  mat.aoNode = canyonSkyAONode().mul(crownAO.mul(0.75).add(0.25));
+  mat.aoNode = crownAO.mul(0.75).add(0.25);
 
   // Light through the leaves: yellow-green, strongest out on the thin shell
   mat.translucencyNode = aData.xyz.mul(vec3(1.0, 1.2, 0.45)).mul(leaf.r.mul(1.5)).mul(crownAO.mul(0.8).add(0.2)).mul(isLeaf);
@@ -1387,8 +1381,6 @@ function createParkPavingMaterial() {
     roughness: 0.86
   });
 
-  mat.aoNode = canyonSkyAONode();
-
   mat.colorNode = Fn(() => {
     const wx = positionWorld.x;
     const wz = positionWorld.z;
@@ -1401,15 +1393,15 @@ function createParkPavingMaterial() {
 
     // 0: charcoal hex asphalt pavers with per-block tone
     const hexTone = hash2D(hexCell(vec2(wx, wz).div(0.21)).yz);
-    const hexCol = mix(color(0x41413e), color(0x5c5b57), hexTone);
+    const hexCol = mix(color(0x8a7f6e), color(0x9c907d), hexTone);
 
     // 1: granite running bond, 15% darker pavers
     const rowG = floor(wz.div(0.45));
     const idG = vec2(floor(wx.add(mod(rowG, 2.0).mul(0.45)).div(0.9)), rowG);
     const granCol = mix(
-      mix(color(0x9d9c95), color(0xbab9b1), hash2D(idG)),
-      color(0x6a6964),
-      step(0.85, hash2D(idG.add(vec2(17.3, 5.1))))
+      mix(color(0xa5a198), color(0xb4b0a6), hash2D(idG)),
+      color(0x948f86),
+      step(0.95, hash2D(idG.add(vec2(17.3, 5.1))))
     );
 
     // 2: bluestone squares
@@ -1446,8 +1438,6 @@ function createParkWallMaterial() {
     metalness: 0.0,
     roughness: 0.9
   });
-
-  mat.aoNode = canyonSkyAONode();
 
   const wallField = (wp, n) => {
     const u = wp.x.mul(abs(n.z)).add(wp.z.mul(abs(n.x)));
@@ -1545,7 +1535,6 @@ function createParkLampPoolMaterial() {
     return color(0xffc890).mul(falloff.mul(night).mul(0.32));
   })();
   mat.opacityNode = float(1.0);
-  mat.mrtNode = _transparentEffectMRT; // SSR keeps seeing the walks & lawns underneath
   return mat;
 }
 
@@ -1557,7 +1546,6 @@ function createParkLampPoolMaterial() {
 function createTunnelShadeMaterial() {
   const mat = new THREE.MeshBasicNodeMaterial({ color: 0x000000, transparent: true, depthWrite: false });
   mat.opacityNode = Fn(() => float(0.22).add(smoothstep(0.0, 1.0, uv().x).mul(0.76)))();
-  mat.mrtNode = _transparentEffectMRT; // SSR keeps seeing the road underneath
   return mat;
 }
 
@@ -1595,7 +1583,6 @@ function createTktsStepMaterial(baseY = 0.24, riserH = 0.18) {
  */
 function createMarbleAshlarMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.0, roughness: 0.6 });
-  mat.aoNode = canyonSkyAONode();
   mat.colorNode = Fn(() => {
     const wp = positionWorld;
     const n = normalWorldGeometry;
@@ -1623,8 +1610,6 @@ function createTreeGrateMaterial() {
     metalness: 0.45,
     roughness: 0.68
   });
-
-  mat.aoNode = canyonSkyAONode();
 
   mat.colorNode = Fn(() => {
     const r = length(positionLocal.xz);
@@ -1661,7 +1646,7 @@ function roadWetMasks(field, drainage = 0.0) {
 }
 
 /**
- * Unified Manhattan Roadway Asphalt, Footprint-Filtered Aggregate `bumpNormal`, Scattered Manholes
+ * Roadway Asphalt, Footprint-Filtered Aggregate `bumpNormal`, Scattered Manholes
  * & Post-Rain Wetness (upgraded with techniques from CityGenerator.js `createRoadMaterial`).
  * cityUniforms.uRoadWetness drives damp stains, a glossy wet film & standing puddles (roadWetMasks): bone dry at
  * midday, a few small pools at golden hour, slick & mirroring the lights at night. Water's Fresnel rides on metalness
@@ -1674,9 +1659,9 @@ function createRoadSurfaceMaterial() {
     roughness: 0.48
   });
 
-  const cAsphaltDark = color(0x2b2e33);
-  const cAsphaltLight = color(0x464a51);
-  const cManhole = color(0x4a433c);
+  const cAsphaltDark = color(0x5a554d);
+  const cAsphaltLight = color(0x817a6f);
+  const cManhole = color(0x4b4a48);
 
   // Puddle field & wetness masks shared by every channel below (each node is generated once per fragment)
   const puddleField = roadPuddleField(positionWorld.x, positionWorld.z);
@@ -1689,8 +1674,6 @@ function createRoadSurfaceMaterial() {
   const viewDir = normalize(cameraPosition.sub(positionWorld));
   const waterFresnel = pow(float(1.0).sub(clamp(viewDir.y, 0.0, 1.0)), 5.0).mul(0.98).add(0.02);
 
-  mat.aoNode = canyonSkyAONode();
-
   mat.colorNode = Fn(() => {
     const wx = positionWorld.x;
     const wz = positionWorld.z;
@@ -1702,7 +1685,11 @@ function createRoadSurfaceMaterial() {
     const fineGrain = mix(float(0.5), noise2D(vec2(wx.mul(3.2), wz.mul(3.2))), smoothstep(0.4, 0.12, pixelSize));
     const patchNoise = noise2D(vec2(wx.mul(0.18), wz.mul(0.18)));
     const oilyStain = smoothstep(0.52, 0.84, noise2D(vec2(wx.mul(0.42), wz.mul(0.42)))).mul(detail);
-    const tarSeam = float(1.0).sub(smoothstep(0.0, 0.04, abs(patchNoise.sub(0.52)))).mul(0.42).mul(detail);
+    // Repaired trenches: straight-edged patches of newer, darker asphalt along the grid
+    const trenchCell = floor(vec2(wx.div(7.0), wz.div(23.0)));
+    const trenchAt = vec2(fract(wx.div(7.0)), fract(wz.div(23.0)));
+    const trench = step(0.86, hash2D(trenchCell.add(41.3)))
+      .mul(filteredPulse(trenchAt.x, 0.3, 0.62, fwidth(wx).div(7.0))).mul(filteredPulse(trenchAt.y, 0.1, 0.72, fwidth(wz).div(23.0)));
 
     const baseAsphalt = mix(
       cAsphaltDark,
@@ -1710,9 +1697,9 @@ function createRoadSurfaceMaterial() {
       fineGrain.mul(0.36).add(microAggregate.mul(0.22)).add(patchNoise.mul(0.26))
     )
       .mul(float(1.0).sub(oilyStain.mul(0.32)))
-      .mul(float(1.0).sub(tarSeam));
+      .mul(float(1.0).sub(trench.mul(0.3)));
 
-    // Circular cast-iron ConEd / NYC Sewer manhole covers scattered over the roadway (one 14 m cell in three)
+    // Circular cast-iron manhole covers scattered over the roadway (one 14 m cell in three)
     const mhCell = floor(vec2(wx, wz).div(14.0));
     const mhCentre = mhCell.add(vec2(hash2D(mhCell.add(13.7)), hash2D(mhCell.add(29.1))).mul(0.6).add(0.2)).mul(14.0);
     const mhDist = length(vec2(wx, wz).sub(mhCentre));
@@ -1747,19 +1734,11 @@ function createRoadSurfaceMaterial() {
   })();
 
   mat.emissiveNode = Fn(() => {
-    const wx = positionWorld.x;
-    const wz = positionWorld.z;
-
     const roadFresnel = pow(clamp(float(1.0).sub(abs(viewDir.y)), 0.0, 1.0), 2.3);
 
     const skyMirror = mix(cityUniforms.uSkyHorizonColor, cityUniforms.uSkyTopColor, 0.40).mul(0.10);
 
-    const tsDist = clamp(float(1.0).sub(length(vec2(wx.add(212.0), wz.add(45.0))).div(145.0)), 0.0, 1.0);
-    const neonPatch = noise2D(vec2(wx.mul(0.15), wz.mul(0.15)));
-    const neonCol = mix(color(0xff2a85), color(0x2ad4ff), neonPatch).mul(0.32);
-    const reflectCol = mix(skyMirror, neonCol, tsDist.mul(0.65));
-
-    return reflectCol.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(cityUniforms.uInteriorGlow).mul(0.07);
+    return skyMirror.mul(max(puddle, film.mul(0.35))).mul(roadFresnel).mul(cityUniforms.uInteriorGlow).mul(0.07);
   })();
 
   return mat;
@@ -1771,14 +1750,15 @@ function createRoadSurfaceMaterial() {
  * Strips thinner than ~1.5 px are widened on screen and faded to match (phone-wire AA) and dashes are box-filtered,
  * so distant markings fade out smoothly instead of breaking up and flickering. Worn, and dark & glossy in puddles.
  */
+let _roadPaintMaterial = null;
 function createRoadPaintMaterial() {
+  if (_roadPaintMaterial) return _roadPaintMaterial;
   const mat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
     transparent: true,
     depthWrite: false,
     metalness: 0.0
   });
-  mat.mrtNode = _transparentEffectMRT; // SSR keeps seeing the asphalt (and its puddles) underneath
 
   const paint = attribute('paint', 'vec3');
   const side = attribute('side', 'vec2');
@@ -1786,9 +1766,9 @@ function createRoadPaintMaterial() {
 
   // How much to widen the strip so it is at least 1.5 px wide on screen (1 when it already is)
   const widen = Fn(() => {
-    const viewProjection = cameraProjectionMatrix.mul(cameraViewMatrix);
-    const edge = viewProjection.mul(vec4(positionGeometry, 1.0));
-    const centre = viewProjection.mul(vec4(positionGeometry.sub(sideOffset), 1.0));
+    const toClip = (p) => cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1.0)));
+    const edge = toClip(positionGeometry).toVar();
+    const centre = toClip(positionGeometry.sub(sideOffset)).toVar();
     const halfWidthPx = length(edge.xy.div(edge.w).sub(centre.xy.div(centre.w)).mul(screenSize).mul(0.5));
     const inFront = step(0.05, min(edge.w, centre.w));
     return clamp(float(0.75).div(max(halfWidthPx, 0.001)), 1.0, 16.0).mul(inFront).max(1.0);
@@ -1803,32 +1783,61 @@ function createRoadPaintMaterial() {
   const dashes = onSoFar(t.add(footprint.mul(0.5))).sub(onSoFar(t.sub(footprint.mul(0.5)))).div(footprint);
 
   const xz = positionWorld.xz;
-  const detail = smoothstep(70.0, 15.0, length(positionWorld.sub(cameraPosition)));
-  const wear = mix(float(0.5), noise2D(xz.mul(0.8)).mul(0.6).add(noise2D(xz.mul(2.3)).mul(0.4)), detail);
-  mat.opacityNode = dashes.mul(varying(float(1.0).div(widen))).mul(smoothstep(0.1, 0.6, wear).mul(0.4).add(0.55));
+  const camDist = length(positionWorld.sub(cameraPosition));
+  const detail = smoothstep(70.0, 15.0, camDist);
+  const distFade = smoothstep(1650.0, 1300.0, camDist);
+  const wear = Fn(() => {
+    const w = float(0.5).toVar();
+    If(detail.greaterThan(0.001), () => {
+      w.assign(mix(float(0.5), noise2D(xz.mul(0.8)).mul(0.6).add(noise2D(xz.mul(2.3)).mul(0.4)), detail));
+    });
+    return w;
+  })();
+  mat.opacityNode = dashes.mul(varying(float(1.0).div(widen))).mul(smoothstep(0.1, 0.6, wear).mul(0.4).add(0.55)).mul(distFade);
 
-  const wet = roadWetMasks(roadPuddleField(positionWorld.x, positionWorld.z)); // same pools & film as the asphalt
-  mat.colorNode = vec3(mix(float(1.0), float(0.72), wet.y).mul(mix(float(1.0), float(0.86), wet.z)));
-  mat.roughnessNode = mix(mix(float(0.62), float(0.42), wet.z), float(0.2), wet.y);
-  mat.aoNode = canyonSkyAONode();
+  // Standing-water puddle mask is zero when uRoadWetness <= 0.1 (e.g. midday); evaluate once and share across channels
+  const puddle = Fn(() => {
+    const p = float(0.0).toVar();
+    If(cityUniforms.uRoadWetness.greaterThan(0.1), () => {
+      p.assign(roadWetMasks(roadPuddleField(positionWorld.x, positionWorld.z)).y);
+    });
+    return p;
+  })();
+  const film = smoothstep(0.2, 0.8, cityUniforms.uRoadWetness);
+  mat.colorNode = vec3(mix(float(1.0), float(0.72), puddle).mul(mix(float(1.0), float(0.86), film)));
+  mat.roughnessNode = mix(mix(float(0.62), float(0.42), film), float(0.2), puddle);
 
+  _roadPaintMaterial = mat;
   return mat;
 }
 
 /**
- * NYC Concrete Sidewalk Flagstones with Filter-Width Anti-Aliased 1.5m Scored Expansion Joints,
- * -12mm `bumpNormal` Groove Relief, Per-Flag Tone Variation & Post-Rain Damp Patches
- * that follow cityUniforms.uRoadWetness like the roadway (better drained: fewer, smaller pools)
- * (Ported from SidewalkGenerator.js)
+ * Barcelona's panots: 20 cm hydraulic cement tiles pressed with the four-petal flower of Casa Amatller's hall, a relief
+ * that fades to plain joints and then to grey with distance. Damp & pools follow cityUniforms.uRoadWetness.
  */
+const PANOT = 0.2; // m
+// Height of the tile (0 in its grooves .. 1) at world xz
+const panotRelief = Fn(([p]) => {
+  const q = fract(vec2(p).div(PANOT)).sub(0.5).toVar();
+  const joint = max(abs(q.x), abs(q.y));
+  const petals = min(
+    min(length(q.sub(vec2(0.0, 0.2))), length(q.sub(vec2(0.0, -0.2)))),
+    min(length(q.sub(vec2(0.2, 0.0))), length(q.sub(vec2(-0.2, 0.0))))
+  );
+  const outline = smoothstep(0.015, 0.035, abs(petals.sub(0.17)));
+  const heart = smoothstep(0.015, 0.035, abs(length(q).sub(0.07)));
+  const rim = smoothstep(0.015, 0.035, abs(length(q).sub(0.42)));
+  return outline.mul(heart).mul(rim).mul(smoothstep(0.5, 0.47, joint));
+});
+
 function createSidewalkMaterial() {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.0,
     roughness: 0.88
   });
 
-  const cConcreteA = color(0x8e8d85);
-  const cConcreteB = color(0x73726b);
+  const cConcreteA = color(0xa9a59b);
+  const cConcreteB = color(0x8f8b82);
 
   // Damp patches & pools on the flags, shared by every channel below (own field; drains better than the roadway)
   const swField = noise2D(vec2(positionWorld.x.mul(0.14).add(7.4), positionWorld.z.mul(0.14).sub(13.1))).mul(0.65)
@@ -1838,52 +1847,41 @@ function createSidewalkMaterial() {
   const swFresnel = pow(float(1.0).sub(clamp(normalize(cameraPosition.sub(positionWorld)).y, 0.0, 1.0)), 5.0).mul(0.98).add(0.02);
   const pixelSize = length(fwidth(positionWorld.xz));
 
-  mat.aoNode = canyonSkyAONode();
-
   mat.colorNode = Fn(() => {
     const wx = positionWorld.x;
     const wz = positionWorld.z;
     const camDist = length(positionWorld.sub(cameraPosition));
     const detail = smoothstep(190.0, 16.0, camDist);
 
-    const panel = 1.5; // 5 ft NYC concrete sidewalk flags
-    const panelHash = hash2D(floor(vec2(wx.div(panel), wz.div(panel))));
+    const tile = hash2D(floor(vec2(wx, wz).div(PANOT)));
     const tone = noise2D(vec2(wx.mul(0.48), wz.mul(0.48)));
-    const grit = noise2D(vec2(wx.mul(14.0), wz.mul(14.0))).sub(0.5).mul(0.08).mul(detail).mul(smoothstep(0.07, 0.02, pixelSize));
-
-    // Filter-width anti-aliased 1.5m scored joints
-    const joints = max(gridLine(wx, panel, 0.042), gridLine(wz, panel, 0.042)).mul(detail);
+    const grit = noise2D(vec2(wx.mul(14.0), wz.mul(14.0))).sub(0.5).mul(0.05).mul(detail).mul(smoothstep(0.07, 0.02, pixelSize));
+    const near = smoothstep(0.03, 0.008, pixelSize);
+    const groove = mix(float(0.12), panotRelief(vec2(wx, wz)).oneMinus(), near).mul(smoothstep(0.16, 0.06, pixelSize).mul(0.6).add(0.4));
 
     // Post-rain damp patches, pools & the overall wet film darken the flags
     const baseConcrete = mix(cConcreteB, cConcreteA, tone)
-      .mul(panelHash.sub(0.5).mul(0.16).add(1.0))
+      .mul(tile.sub(0.5).mul(0.14).mul(smoothstep(0.14, 0.04, pixelSize)).add(1.0))
       .add(grit)
       .mul(mix(float(1.0), float(0.72), max(swWet.x, swPuddle)))
       .mul(mix(float(1.0), float(0.8), swWet.z));
 
-    return baseConcrete.mul(float(1.0).sub(joints.mul(0.45)));
+    return baseConcrete.mul(float(1.0).sub(groove.mul(0.34)));
   })();
 
   mat.roughnessNode = Fn(() => {
-    const panelHash = hash2D(floor(vec2(positionWorld.x.div(1.5), positionWorld.z.div(1.5))));
-    const wetRough = mix(float(0.90).sub(panelHash.mul(0.06)), float(0.55), max(swWet.z, swWet.x.mul(0.7)));
+    const wetRough = mix(float(0.88), float(0.55), max(swWet.z, swWet.x.mul(0.7)));
     return mix(wetRough, float(0.2), swPuddle);
   })();
 
   // Water's Fresnel (F0 = 0.02) on pools & the wet film, as for the roadway
   mat.metalnessNode = clamp(swFresnel.mul(1.6), 0.0, 0.85).mul(max(swPuddle, swWet.z.mul(0.3)));
 
-  // Physical -12mm scored expansion joints + +3mm concrete aggregate grain via bumpNormal
+  // The flower is pressed 3 mm deep
   mat.normalNode = Fn(() => {
-    const wx = positionWorld.x;
-    const wz = positionWorld.z;
-    const camDist = length(positionWorld.sub(cameraPosition));
-    const detail = smoothstep(140.0, 14.0, camDist);
-
-    const joints = max(gridLine(wx, 1.5, 0.042), gridLine(wz, 1.5, 0.042));
-    const grain = noise2D(vec2(wx.mul(4.5), wz.mul(4.5))).sub(0.5).mul(0.003);
-    const height = grain.sub(joints.mul(0.012)).mul(detail).mul(float(1.0).sub(swPuddle));
-    return bumpNormal(height);
+    const near = smoothstep(0.02, 0.006, pixelSize);
+    const grain = noise2D(positionWorld.xz.mul(4.5)).sub(0.5).mul(0.002);
+    return bumpNormal(panotRelief(positionWorld.xz).mul(0.003).mul(near).add(grain).mul(float(1.0).sub(swPuddle)));
   })();
 
   return mat;
@@ -1899,8 +1897,6 @@ function createCurbMaterial() {
     metalness: 0.06,
     roughness: 0.72
   });
-
-  mat.aoNode = canyonSkyAONode();
 
   mat.colorNode = Fn(() => {
     const wx = positionWorld.x;
@@ -2675,9 +2671,9 @@ function createParkLawnMaterial(isMeadow = false) {
     roughness: 0.86
   });
 
-  const cGrassDeep = color(isMeadow ? 0x2c5c28 : 0x224c20);
-  const cGrassMid = color(isMeadow ? 0x457d36 : 0x36682c);
-  const cGrassSun = color(0x6b9c3e);
+  const cGrassDeep = color(isMeadow ? 0x4c5434 : 0x434c30);
+  const cGrassMid = color(isMeadow ? 0x6a6f45 : 0x5d633e);
+  const cGrassSun = color(0x82844f);
 
   mat.colorNode = Fn(() => {
     const wp = positionWorld.xz;
@@ -2833,12 +2829,6 @@ function getSmokeCloudTexture() {
  *   expands (`scaleNode`), curls downwind (`positionNode`), and rotates (`rotateUV`) with soft
  *   sunlit top rims and cool urban-canyon self-shadowing.
  */
-// Transparent decal/effect planes & sprites preserve the underlying road/scene G-buffer in MRT (zero RGB & zero alpha on normal & metalRough)
-const _transparentEffectMRT = mrt({
-  normal: vec4(0.0, 0.0, 0.0, 0.0),
-  metalRough: vec4(0.0, 0.0, 0.0, 0.0)
-});
-
 function createSteamMaterial() {
   const smokeMap = getSmokeCloudTexture();
 
@@ -2846,7 +2836,6 @@ function createSteamMaterial() {
     transparent: true,
     depthWrite: false
   });
-  mat.mrtNode = _transparentEffectMRT;
 
   const aOrigin = attribute('aSmokeOrigin', 'vec3');
   const aWind = attribute('aSmokeWind', 'vec3');
@@ -2923,7 +2912,6 @@ function createGodRayMaterial() {
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending
   });
-  mat.mrtNode = _transparentEffectMRT;
 
   mat.colorNode = Fn(() => {
     return mix(cityUniforms.uSunColor, cityUniforms.uSkyHorizonColor, 0.35);
@@ -2968,12 +2956,6 @@ function createContactShadowMaterial() {
 
   mat.colorNode = Fn(() => color(0x020305))();
   mat.opacityNode = shadowOpacity;
-  // Smoothly occlude wet-road SSR under the vehicle footprint proportional to shadow opacity (0 at quad edges)
-  mat.mrtNode = mrt({
-    normal: vec4(0.0, 0.0, 0.0, 0.0),
-    metalRough: vec4(0.0, 1.0, 0.0, shadowOpacity.mul(0.88))
-  });
-
   return mat;
 }
 
@@ -2990,7 +2972,6 @@ function createCarFlareMaterial() {
     fog: false,
     blending: THREE.AdditiveBlending
   });
-  mat.mrtNode = _transparentEffectMRT;
   const p = attribute('flarePos', 'vec4');
   mat.positionNode = p.xyz;
   mat.scaleNode = vec2(p.w, p.w);
@@ -3007,6 +2988,7 @@ function createCarFlareMaterial() {
 
 export {
   cityUniforms,
+  canyonSkyAONode,
   WALL_KINDS,
   filteredPulse,
   createCurtainWallMaterial,

@@ -69,6 +69,8 @@ function setupOcclusionCulling(scene, meshes) {
     scene.add(query);
   }
   state.groups = [...groups.values()];
+  state.frame = 0; // cities are entered one after another: the shader warm-up relies on it
+  state.position.set(Infinity, 0, 0);
 }
 
 function setHidden(group, hidden) {

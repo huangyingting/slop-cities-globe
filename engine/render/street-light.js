@@ -4,7 +4,6 @@ import {
   smoothstep, mix, max, renderGroup
 } from 'three/tsl';
 import { createHeightTexture, createLookUp } from './city-light.js';
-import { canyonSkyAONode } from './tsl-materials.js';
 
 // The light of the day in the streets: how much of the sky each place sees, and the sunlight that the buildings and the
 // ground around it reflect. A compute shader traces rays through the height map of the buildings (city-light.js) from the
@@ -28,11 +27,12 @@ const REFLECTED_SKY = 0.16;
 const levelAt = (y) => y.div(TOP).clamp(0, 1).sqrt().mul(LEVELS);
 
 /**
+ * `distantVisibility`: a node for the share of the sky seen beyond the traced volume, per city.
  * `map` and `shade`: the height map, and the texture of the heights up to which each of its cells is in the shade.
  * Returns the share of the ambient light that arrives (`visibility`), the irradiance of the reflected sunlight (`bounce`) and
  * update(), which traces.
  */
-function createStreetLight(map, shade) {
+function createStreetLight(map, shade, distantVisibility) {
   const heights = createHeightTexture(map);
   // Mean (w) and direction (xyz), of the sky in the lower half and of the reflected sunlight in the upper one
   const volume = new THREE.Storage3DTexture(SIZE, LEVELS * 2, SIZE);
@@ -129,7 +129,7 @@ function createStreetLight(map, shade) {
     // Of the light that the same surface would get in the open, which the environment and the hemisphere light hold
     const open = normalWorld.y.mul(0.5).add(0.5);
     const seen = sampleVolume(0).add(0.06).div(open.add(0.06)).clamp();
-    return mix(canyonSkyAONode(), mix(float(REFLECTED_SKY), float(1), seen), inReach);
+    return mix(distantVisibility(), mix(float(REFLECTED_SKY), float(1), seen), inReach);
   })();
   const bounce = Fn(() => sunlight.mul(vec3(...ALBEDO)).mul(sampleVolume(1)).mul(inReach))();
 

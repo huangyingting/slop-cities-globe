@@ -212,6 +212,66 @@ function setPavingStyle(geo, style) {
   return geo;
 }
 
+/** An extruded mesh without its upper face */
+function withoutTop(mesh) {
+  const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+  const { position, normal } = geometry.attributes;
+  const kept = [];
+  for (let i = 0; i < position.count; i += 3) if (normal.getY(i) < 0.9) kept.push(i, i + 1, i + 2);
+  geometry.setIndex(kept);
+  mesh.geometry = geometry.toNonIndexed();
+  return mesh;
+}
+
+/**
+ * The triangles of a flat mesh cut along a grid of `cell` m. Triangles kilometres long, as a whole city's roadway is made
+ * of, interpolate their depth too coarsely for the markings 12 mm above them.
+ */
+function cutIntoCells(mesh, cell) {
+  const { geometry } = mesh;
+  const source = geometry.toNonIndexed().attributes.position;
+  const y = source.getY(0);
+  const cutAt = (a, b, axis, line) => {
+    const [p, q] = a[axis] < b[axis] ? [a, b] : [b, a]; // the same point for both triangles that share an edge
+    const t = (line - p[axis]) / (q[axis] - p[axis]);
+    const point = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    point[axis] = line;
+    return point;
+  };
+  // The part of a convex polygon on one side of a line
+  const clip = (polygon, axis, line, sign) => polygon.flatMap((a, i) => {
+    const b = polygon[(i + 1) % polygon.length];
+    const da = (a[axis] - line) * sign, db = (b[axis] - line) * sign;
+    const out = da >= 0 ? [a] : [];
+    if ((da > 0 && db < 0) || (da < 0 && db > 0)) out.push(cutAt(a, b, axis, line));
+    return out;
+  });
+  const slices = (polygon, axis) => {
+    const values = polygon.map((p) => p[axis]);
+    const from = Math.floor(Math.min(...values) / cell), to = Math.ceil(Math.max(...values) / cell);
+    const out = [];
+    for (let i = from; i < to; i++) {
+      const slice = clip(clip(polygon, axis, i * cell, 1), axis, (i + 1) * cell, -1);
+      if (slice.length > 2) out.push(slice);
+    }
+    return out;
+  };
+  const position = [];
+  for (let i = 0; i < source.count; i += 3) {
+    const triangle = [0, 1, 2].map((k) => [source.getX(i + k), source.getZ(i + k)]);
+    for (const row of slices(triangle, 0)) for (const piece of slices(row, 1)) {
+      for (let k = 1; k + 1 < piece.length; k++) for (const [x, z] of [piece[0], piece[k], piece[k + 1]]) position.push(x, y, z);
+    }
+  }
+  const cut = new THREE.BufferGeometry();
+  cut.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  cut.setAttribute('normal', new THREE.Float32BufferAttribute(position.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  cut.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((position.length / 3) * 2), 2)); // to merge with others
+  mesh.geometry = cut;
+  geometry.dispose();
+  return mesh;
+}
+
 function buildCityGrid(scene) {
   const group = new THREE.Group();
   group.name = 'CityGrid';
@@ -243,9 +303,10 @@ function buildCityGrid(scene) {
   });
   // The moll's stone face a little proud of the deck edge, down to the water
   const seawallPolygon = offsetPolygon(COASTLINE, -1.5) || COASTLINE;
-  group.add(createExtrudedPolygonMesh(seawallPolygon, -2.35, 2.31, seawallMat, true, false));
+  group.add(withoutTop(createExtrudedPolygonMesh(seawallPolygon, -2.35, 2.2, seawallMat, true, false)));
+  group.add(cutIntoCells(createFlatPolygonMesh(seawallPolygon, -0.15, seawallMat, true), 160));
   const roadMat = createRoadSurfaceMaterial();
-  group.add(createFlatPolygonMesh(COASTLINE, 0.0, roadMat, true));
+  group.add(cutIntoCells(createFlatPolygonMesh(COASTLINE, 0.0, roadMat, true), 80));
 
   // =========================================================================
   // 3. PARK LAWN MATERIALS

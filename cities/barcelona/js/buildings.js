@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createFireEscapes } from './fire-escapes.js';
+import { createFacadeDetails } from './facade-details.js';
 import {
   Fn,
   float,
@@ -486,34 +486,28 @@ function buildCityBlocks(scene) {
     });
   }
 
-  // Ground-floor frontage on an avenue: storefront awnings (if it has shops), remembered for scaffolding sheds
-  function avenueFront(blk, side, z0, z1, shops = true) {
-    blk.avenueFronts[side].push([z0, z1]);
-    const len = z1 - z0;
-    const n = Math.max(1, Math.round(len / 12));
-    const seg = len / n;
-    if (seg < 4.5) return;
-    for (let k = 0; k < n; k++) {
-      if (!chance(0.62)) continue;
-      const colorIdx = irange(0, 4);
-      if (!shops) continue;
-      blk.awnings.push({
-        x: side === 'w' ? blk.minX - 0.9 : blk.maxX + 0.9,
-        y: 3.8,
-        z: z0 + seg * (k + 0.5),
-        w: 1.8,
-        d: Math.min(8.5, seg - 1.6),
-        sideDir: side === 'w' ? -1 : 1,
-        colorIdx
+  // The walls of part p along its lot's street lines, for the balconies & shops of facade-details.js: the middle of each
+  // at its foot, and the turn that faces +z out of it
+  function addFronts(blk, b, p, faces, tone) {
+    const cx = (p.x0 + p.x1) * 0.5;
+    const cz = (p.z0 + p.z1) * 0.5;
+    const sides = [
+      ['w', p.x0, b.lot.x0, p.x0, cz, -Math.PI / 2, p.z1 - p.z0], ['e', p.x1, b.lot.x1, p.x1, cz, Math.PI / 2, p.z1 - p.z0],
+      ['n', p.z0, b.lot.z0, cx, p.z0, Math.PI, p.x1 - p.x0], ['s', p.z1, b.lot.z1, cx, p.z1, 0, p.x1 - p.x0]
+    ];
+    sides.forEach(([side, at, line, x, z, yaw, length], i) => {
+      if (!b.street[side] || Math.abs(at - line) > EPS || length < 3 || faces[i] > WALL_KINDS.entry) return;
+      blk.fronts.push({
+        x, z, yaw, length, y0: p.y0, y1: p.y1, tone, mat: b.mat, storey: storeys[b.mat], windowWidth: facades[b.mat][1].windowWidth,
+        shop: faces[i] === WALL_KINDS.shop, corner: blk.illa === 'corner'
       });
-    }
+    });
   }
 
   /**
    * Emits building `b`: facade boxes, map footprints, colliders matching each part, stone cornices
-   * under every masonry roof line, rooftop bulkhead & water tower, fire escapes and avenue storefront awnings.
-   * o: { cornice, corniceH, roof: 'mech' | 'prewar' | 'walkup' | 'none', wtP, hvacH, fireEscapes, rearFireEscapes,
-   *      awnings, shops: 'all' | 'avenue' | 'none' | probability of 'all' (street fronts with storefronts on the
+   * under every masonry roof line, rooftop bulkhead and the fronts that balconies & shops hang on.
+   * o: { cornice, corniceH, roof: 'mech' | 'prewar' | 'walkup' | 'none', hvacH, shops: 'all' | 'avenue' | 'none' | probability of 'all' (street fronts with storefronts on the
    *      ground floor, the others get a residential entrance), freestanding, walls (see wallKinds) }
    */
   function commit(blk, b, o = {}) {
@@ -535,6 +529,7 @@ function buildCityBlocks(scene) {
       blk.facadeBoxes.push(box);
       blk.footprints.push({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, h: p.y1, tone });
       if (p.y1 > blk.maxH) blk.maxH = p.y1;
+      if (mat <= 2 && o.walls === undefined) addFronts(blk, b, p, box.faces, tone);
       pushCollider(p.x0, p.x1, p.z0, p.z1, p.y0, p.y1);
       if (p.y1 > top.y1 + EPS || (p.y1 > top.y1 - EPS && w * d > rectW(top) * rectD(top))) top = p;
     }
@@ -551,7 +546,7 @@ function buildCityBlocks(scene) {
       }
     }
 
-    // 2. Rooftop gear on the highest roof: water tower on one half, bulkhead / mechanical penthouse on the other
+    // 2. Rooftop gear on the highest roof: a stair hut or mechanical penthouse
     const roof = o.roof ?? 'mech';
     if (roof !== 'none') {
       const tw = rectW(top);
@@ -559,22 +554,7 @@ function buildCityBlocks(scene) {
       const halves = tw >= td
         ? [rect(top.x0, top.x0 + tw * 0.5, top.z0, top.z1), rect(top.x0 + tw * 0.5, top.x1, top.z0, top.z1)]
         : [rect(top.x0, top.x1, top.z0, top.z0 + td * 0.5), rect(top.x0, top.x1, top.z0 + td * 0.5, top.z1)];
-      if (chance(0.5)) halves.reverse();
-      let bulkheadArea = top;
-      if (roof !== 'mech' && chance(o.wtP ?? 0.7)) {
-        const fits = (r) => rectW(r) >= 4.6 && rectD(r) >= 4.6;
-        const spot = fits(halves[0]) ? halves[0] : fits(top) ? top : null;
-        if (spot) {
-          const jx = rectW(spot) * 0.5 - 2.3;
-          const jz = rectD(spot) * 0.5 - 2.3;
-          blk.waterTowers.push({
-            x: (spot.x0 + spot.x1) * 0.5 + range(-jx, jx),
-            y: top.y1,
-            z: (spot.z0 + spot.z1) * 0.5 + range(-jz, jz)
-          });
-          bulkheadArea = spot === top ? null : halves[1];
-        }
-      }
+      const bulkheadArea = roof === 'mech' ? top : halves[chance(0.5) ? 0 : 1];
       if (bulkheadArea) {
         const aw = rectW(bulkheadArea);
         const ad = rectD(bulkheadArea);
@@ -593,43 +573,6 @@ function buildCityBlocks(scene) {
             d: hd
           });
         }
-      }
-    }
-
-    // 3. Wrought-iron fire escapes on walk-up street fronts (and over the rear yards)
-    if (o.fireEscapes) {
-      for (const p of parts) {
-        if (p.y0 > EPS) continue;
-        const nf = Math.round(p.y1 / storey);
-        const w = p.x1 - p.x0;
-        if (nf < 3 || w < 4.6) continue;
-        // A landing per floor from the 2nd up, aligned with this facade's floor spacing.
-        const landings = Math.min(nf - 1, 7);
-        const h = (landings - 1) * storey + 1;
-        for (const side of ['n', 's']) {
-          const front = side === 'n' ? p.z0 - blk.minZ < EPS : blk.maxZ - p.z1 < EPS;
-          if (!front) {
-            const gap = side === 'n' ? p.z0 - b.lot.z0 : b.lot.z1 - p.z1;
-            if (!o.rearFireEscapes || gap < 1.2 || corniceReach(b, p, side, 1) <= 0) continue;
-          }
-          const z = side === 'n' ? p.z0 - 0.55 : p.z1 + 0.55;
-          const count = w >= 15 ? 2 : 1;
-          for (let k = 0; k < count; k++) {
-            blk.fireEscapes.push({
-              x: p.x0 + (w * (k + 0.5)) / count, y: storey + 0.1, z, h, storey, landings,
-              facing: side === 'n' ? Math.PI : 0
-            });
-          }
-        }
-      }
-    }
-
-    // 4. Storefront awnings along the avenue frontage (the dice are rolled either way, so the block stays the same)
-    if (o.awnings !== false) {
-      for (const p of parts) {
-        if (p.y0 > EPS) continue;
-        if (p.x0 - blk.minX < EPS) avenueFront(blk, 'w', p.z0, p.z1, shops.w);
-        if (blk.maxX - p.x1 < EPS) avenueFront(blk, 'e', p.z0, p.z1, shops.e);
       }
     }
   }
@@ -712,7 +655,7 @@ function buildCityBlocks(scene) {
       mass(b, carve(foot, holes, axis), fl, c);
       fl = c;
     });
-    commit(blk, b, { roof: 'walkup', wtP: cfg.wtP, fireEscapes: chance(cfg.feP) });
+    commit(blk, b, { roof: 'walkup' });
   }
 
   // Loft block (SoHo, Tribeca, NoHo, Garment District, Chelsea, Flatiron): full lot coverage, corner lofts through to
@@ -789,7 +732,7 @@ function buildCityBlocks(scene) {
       mass(b, last && i > 0 && chance(0.45) ? carve(t, shapeHoles(t, 'notched'), 'x') : [t], fl, fl + tf);
       fl += tf;
     });
-    commit(blk, b, { roof: 'prewar', wtP: 0.15 });
+    commit(blk, b, { roof: 'prewar' });
   }
 
   // International Style slab behind an open avenue plaza (Seagram / Sixth Avenue style), sometimes a low rear wing
@@ -860,7 +803,7 @@ function buildCityBlocks(scene) {
     const f1 = !glass && f >= 12 && chance(0.7) ? f - irange(2, 4) : f;
     mass(b, carve(lot, holes, 'x'), 0, f1);
     if (f1 < f) mass(b, carve(streetInset(b, lot, range(2.4, 3.8)), holes, 'x'), f1, f);
-    commit(blk, b, glass ? { cornice: false, roof: 'mech' } : { roof: 'prewar', wtP: 0.55 });
+    commit(blk, b, glass ? { cornice: false, roof: 'mech' } : { roof: 'prewar' });
   }
 
   function officeFill(blk, a, b, cfg) {
@@ -942,7 +885,7 @@ function buildCityBlocks(scene) {
     }
     mass(b, carve(sideRect(lot, side, 0, L, 0, dep), holes, side === 'n' || side === 's' ? 'z' : 'x'), 0, k.floors);
     if (k.attic && dep > 9) mass(b, [sideRect(lot, side, 0, L, range(2.5, 3.5), dep - range(0, 3))], k.floors, k.floors + 1);
-    commit(blk, b, { roof: 'walkup', wtP: 0, corniceH: 0.6, shops: k.shops ?? 0.75 });
+    commit(blk, b, { roof: 'walkup', corniceH: 0.6, shops: k.shops ?? 0.75 });
   }
 
   // Storeys of a house in the block being built: OpenStreetMap's median for the block when it knows, else the profile's
@@ -984,7 +927,7 @@ function buildCityBlocks(scene) {
       const b = building(blk, pickW(cfg.mats), court);
       const garden = insetAll(court, range(7, 14));
       mass(b, rectW(garden) > 10 && rectD(garden) > 10 ? carve(court, [garden], 'x') : [court], 0, 1);
-      commit(blk, b, { cornice: false, roof: 'none', shops: 'none', awnings: false, walls: WALL_KINDS.rear });
+      commit(blk, b, { cornice: false, roof: 'none', shops: 'none', walls: WALL_KINDS.rear });
     }
   }
 
@@ -999,7 +942,7 @@ function buildCityBlocks(scene) {
       const t = rect((x0 + x1) * 0.5 - 3.5, (x0 + x1) * 0.5 + 3.5, blk.minZ, blk.minZ + 6);
       mass(b, [t], f, f + irange(1, 2));
     }
-    commit(blk, b, { roof: 'walkup', wtP: 0, corniceH: 0.7, shops: 'all' });
+    commit(blk, b, { roof: 'walkup', corniceH: 0.7, shops: 'all' });
   }
 
   // Old-town block (Gòtic, Raval, Born, Barceloneta, Gràcia...): narrow houses along every street, back to back
@@ -1039,7 +982,7 @@ function buildCityBlocks(scene) {
   const SANTS = { ...CASC, floors: [5, 7], lotW: [8, 15], mats: [[1, 5], [0, 4], [2, 2]], atticP: 0.35, shops: 0.65 };
   const EIXAMPLE_IRREGULAR = { ...CASC, floors: [6, 8], lotW: [12, 19], mats: ILLA.mats, atticP: 0.45, shops: 0.85 };
   // Poblenou: old factories & lofts in brick, 22@'s new offices in glass
-  const LOFT = { kind: 'loft', lotW: [12, 28], throughP: 0.55, floors: [3, 7], mats: [[2, 6], [1, 3], [0, 1]], setbackAt: 99, wtP: 0, feP: 0 };
+  const LOFT = { kind: 'loft', lotW: [12, 28], throughP: 0.55, floors: [3, 7], mats: [[2, 6], [1, 3], [0, 1]], setbackAt: 99 };
   const OFFICE = {
     kind: 'office',
     plans: [['pair', 3], ['major', 3], ['full', 2], ['plaza', 1.5]],
@@ -1077,8 +1020,7 @@ function buildCityBlocks(scene) {
 
   /**
    * Populates a single block with lots and buildings for its neighbourhood and registers its high-detail
-   * architectural features (stone cornices, water towers, rooftop bulkheads, fire escapes, awnings, storefront
-   * fascia signs, and scaffolding sheds) into the Quadtree.
+   * architectural features (stone cornices, rooftop bulkheads, street fronts) into the Quadtree.
    */
   function populateBlock(minX, maxX, minZ, maxZ, district = 'eixample', illa = null) {
     const bw = maxX - minX;
@@ -1098,15 +1040,11 @@ function buildCityBlocks(scene) {
       district,
       illa,
       cornices: [],
-      waterTowers: [],
       hvacUnits: [],
-      fireEscapes: [],
-      awnings: [],
-      scaffoldSheds: [],
+      fronts: [], // street walls (see addFronts)
       footprints: [], // { x0, x1, z0, z1, h, tone } per building part, lowest first (maps; + pts: its world corners when turned)
       yards: [], // rear yards, courts & lawns { x0, x1, z0, z1 } (+ ry: turned about their centre)
       maxH: 0,
-      avenueFronts: { w: [], e: [] }, // ground-floor frontage [z0, z1] along each avenue
       facadeBoxes: [] // this block's facade boxes (until it's built)
     };
     const bucketMarks = buckets.map((items) => items.length);
@@ -1118,21 +1056,13 @@ function buildCityBlocks(scene) {
     }
     delete blockDetail.facadeBoxes;
 
-    // Sidewalk scaffolding shed along a stretch of the west avenue frontage
-    const fronts = blockDetail.avenueFronts.w;
-    if (fronts.length && chance(0.2)) {
-      const [z0, z1] = fronts.reduce((a, b) => (b[1] - b[0] > a[1] - a[0] ? b : a));
-      if (z1 - z0 > 8) blockDetail.scaffoldSheds.push({ x: minX - 2.2, y: 0.22, z: (z0 + z1) * 0.5, w: 3.8, d: (z1 - z0) * 0.85 });
-    }
-
     blockDetail.footprints.sort((a, b) => a.h - b.h);
     if (xf) placeInFrame(blockDetail, bucketMarks);
     quadtree.insert(blockDetail);
     allBlocks.push(blockDetail);
   }
 
-  // Turns everything a lot of the current frame emitted into place: facade boxes, roof gear, cornices, fire escapes,
-  // awnings & sheds get the frame's turn (ry) about their own centre, map footprints their world corners, the block
+  // Turns everything a lot of the current frame emitted into place: facade boxes, roof gear & cornices get the frame's turn (ry) about their own centre, map footprints their world corners, the block
   // its world centre (streaming) & bounds
   function placeInFrame(blk, marks) {
     const th = xf.th;
@@ -1143,11 +1073,15 @@ function buildCityBlocks(scene) {
         b.ry = th;
       }
     });
-    for (const list of [blk.cornices, blk.waterTowers, blk.hvacUnits, blk.fireEscapes, blk.awnings, blk.scaffoldSheds]) {
+    for (const list of [blk.cornices, blk.hvacUnits]) {
       for (const o of list) {
         [o.x, o.z] = toWorld(o.x, o.z);
         o.ry = th;
       }
+    }
+    for (const f of blk.fronts) {
+      [f.x, f.z] = toWorld(f.x, f.z);
+      f.yaw += th;
     }
     const corners = (x0, x1, z0, z1) => [toWorld(x0, z0), toWorld(x1, z0), toWorld(x1, z1), toWorld(x0, z1)].map(([x, z]) => ({ x, z }));
     const bounds = (o, pts) => {
@@ -1379,10 +1313,7 @@ function buildCityBlocks(scene) {
   // D. QUADTREE-STREAMED HIGH-DETAIL ARCHITECTURAL POOLS (LOD0 around player)
   // ============================================================================
   const MAX_CORNICES = 7000;
-  const MAX_WATER_TOWERS = 1400;
   const MAX_HVAC = 1600;
-  const MAX_AWNINGS = 1800;
-  const MAX_SHEDS = 300;
 
   // 1. Projecting horizontal stone cornices & parapet ledges
   const corniceMat = new THREE.MeshStandardNodeMaterial({ color: 0xc8bca6, roughness: 0.78, metalness: 0.08 });
@@ -1392,68 +1323,7 @@ function buildCityBlocks(scene) {
   corniceInst.frustumCulled = false;
   group.add(corniceInst);
 
-  // 2. 3-part rooftop cedar water towers with steel hoop bands & open 4-leg steel trestle
-  const woodMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.78 });
-  woodMat.colorNode = Fn(() => {
-    const u = uv();
-    // Preserve the average width of seams and hoops when they become smaller than a pixel.
-    const staveCoord = u.x.mul(28.0);
-    const staveSeam = filteredPulse(fract(staveCoord), 0.46, 0.54, fwidth(staveCoord));
-    const staveTone = mix(color(0x8e6343), color(0x5c3e26), staveSeam.mul(0.55));
-    const bandCoord = u.y.mul(5.0);
-    const isHoop = filteredPulse(fract(bandCoord), 0.42, 0.58, fwidth(bandCoord));
-    return mix(staveTone, color(0x1f2328), isHoop);
-  })();
-  const roofCapMat = new THREE.MeshStandardNodeMaterial({ color: 0x3b4045, roughness: 0.65, metalness: 0.3 });
-  const legMat = new THREE.MeshStandardNodeMaterial({ color: 0x262b30, roughness: 0.45, metalness: 0.68 });
-  const barrelGeo = new THREE.CylinderGeometry(1.65, 1.75, 3.6, 12);
-  const coneGeo = new THREE.ConeGeometry(1.9, 1.5, 12);
-
-  // Open 4-leg structural steel trestle with cross-bracing and top chime deck
-  const trestleParts = [];
-  const legPostGeo = new THREE.BoxGeometry(0.24, 2.75, 0.24);
-  const legPositions = [
-    [-1.05, 0, -1.05],
-    [1.05, 0, -1.05],
-    [-1.05, 0, 1.05],
-    [1.05, 0, 1.05],
-  ];
-  for (const [lx, ly, lz] of legPositions) {
-    const g = legPostGeo.clone();
-    g.rotateZ(lx > 0 ? 0.08 : -0.08);
-    g.rotateX(lz > 0 ? -0.08 : 0.08);
-    g.translate(lx, ly, lz);
-    trestleParts.push(g);
-  }
-  const deckRingGeo = new THREE.CylinderGeometry(1.88, 1.88, 0.22, 12);
-  deckRingGeo.translate(0, 1.22, 0);
-  trestleParts.push(deckRingGeo);
-  const braceX1 = new THREE.BoxGeometry(2.15, 0.14, 0.14);
-  braceX1.translate(0, 0.2, -1.02);
-  trestleParts.push(braceX1);
-  const braceX2 = new THREE.BoxGeometry(2.15, 0.14, 0.14);
-  braceX2.translate(0, 0.2, 1.02);
-  trestleParts.push(braceX2);
-  const braceZ1 = new THREE.BoxGeometry(0.14, 0.14, 2.15);
-  braceZ1.translate(-1.02, -0.45, 0);
-  trestleParts.push(braceZ1);
-  const braceZ2 = new THREE.BoxGeometry(0.14, 0.14, 2.15);
-  braceZ2.translate(1.02, -0.45, 0);
-  trestleParts.push(braceZ2);
-  const riserPipe = new THREE.CylinderGeometry(0.24, 0.24, 2.6, 8);
-  trestleParts.push(riserPipe);
-  const legsGeo = mergeGeometries(trestleParts, false);
-
-  const barrelInst = new THREE.InstancedMesh(barrelGeo, woodMat, MAX_WATER_TOWERS);
-  const coneInst = new THREE.InstancedMesh(coneGeo, roofCapMat, MAX_WATER_TOWERS);
-  const legsInst = new THREE.InstancedMesh(legsGeo, legMat, MAX_WATER_TOWERS);
-  barrelInst.castShadow = barrelInst.receiveShadow = true;
-  coneInst.castShadow = coneInst.receiveShadow = true;
-  legsInst.castShadow = legsInst.receiveShadow = true;
-  barrelInst.frustumCulled = coneInst.frustumCulled = legsInst.frustumCulled = false;
-  group.add(legsInst, barrelInst, coneInst);
-
-  // 3. Rooftop mechanical penthouses & HVAC chillers with top exhaust fans & side louvers
+  // 2. Rooftop mechanical penthouses & HVAC chillers with top exhaust fans & side louvers
   const hvacMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.52, metalness: 0.45 });
   hvacMat.colorNode = Fn(() => {
     const u = uv();
@@ -1479,68 +1349,10 @@ function buildCityBlocks(scene) {
   hvacInst.frustumCulled = false;
   group.add(hvacInst);
 
-  // 4. Instanced fire escapes: real steps nearby, lightweight silhouettes in the distance.
-  const fireEscapeSystem = createFireEscapes(group);
+  // 3. Balconies, tribunes, shop signs & awnings
+  const facadeDetails = createFacadeDetails(group);
 
-  // 5. Ground-floor retail canvas awnings & illuminated storefront fascia signs
-  const awningMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.65 });
-  const awningPalette = [
-    new THREE.Color(0x9e222e),
-    new THREE.Color(0x1f593b),
-    new THREE.Color(0x213d68),
-    new THREE.Color(0xd9912b),
-    new THREE.Color(0x2d2d32)
-  ];
-  const awningInst = new THREE.InstancedMesh(unitBox, awningMat, MAX_AWNINGS);
-  awningInst.castShadow = awningInst.receiveShadow = true;
-  awningInst.frustumCulled = false;
-  // Pre-initialize instanceColor buffer so dynamic updates work cleanly
-  for (let i = 0; i < MAX_AWNINGS; i++) {
-    awningInst.setColorAt(i, awningPalette[i % awningPalette.length]);
-  }
-  group.add(awningInst);
-
-  const signThemes = [
-    { bg: '#161210', border: '#c89d54', text: 'BAR CELONA · TAPES · VERMUT', color: '#ffe4a8' },
-    { bg: '#0f5a2e', border: '#7ee08f', text: 'FARMÀCIA · FARMACIA', color: '#ffffff' },
-    { bg: '#142b20', border: '#d4af37', text: 'LLIBRERIA & CAFÈ', color: '#fff2cc' },
-    { bg: '#280a10', border: '#ff5252', text: 'FORN DE PA · PASTISSERIA', color: '#ffd180' },
-    { bg: '#101318', border: '#e0e6ed', text: 'QUEVIURES · FRUITA I VERDURA', color: '#f5f9ff' }
-  ];
-  const MAX_SIGNS_PER_THEME = Math.ceil(MAX_AWNINGS / signThemes.length) + 32;
-  const signInsts = signThemes.map((st) => {
-    const c = document.createElement('canvas');
-    c.width = 512;
-    c.height = 96;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = st.bg;
-    ctx.fillRect(0, 0, 512, 96);
-    ctx.strokeStyle = st.border;
-    ctx.lineWidth = 6;
-    ctx.strokeRect(6, 6, 500, 84);
-    ctx.fillStyle = st.color;
-    ctx.font = '800 26px Inter, Arial, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(st.text, 256, 50);
-
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const sMat = new THREE.MeshBasicNodeMaterial({ map: tex });
-    const sInst = new THREE.InstancedMesh(unitBox, sMat, MAX_SIGNS_PER_THEME);
-    sInst.frustumCulled = false;
-    group.add(sInst);
-    return sInst;
-  });
-
-  // 6. Sidewalk construction scaffolding sheds
-  const shedMat = new THREE.MeshStandardNodeMaterial({ color: 0x214f37, roughness: 0.6, metalness: 0.25 });
-  const shedInst = new THREE.InstancedMesh(unitBox, shedMat, MAX_SHEDS);
-  shedInst.castShadow = shedInst.receiveShadow = true;
-  shedInst.frustumCulled = false;
-  group.add(shedInst);
-
-  // 7. Ground-floor storefront clustered SpotLights (awnings/fascia signs)
+  // 4. Ground-floor storefront clustered SpotLights
   const storeLightGroup = new THREE.Group();
   storeLightGroup.name = 'StoreClusteredLights';
   scene.add(storeLightGroup);
@@ -1566,7 +1378,7 @@ function buildCityBlocks(scene) {
     storeSpotPool.push(spot);
   }
 
-  const activeAwnings = [];
+  const activeShops = [];
   const spotCandidates = [];
 
   // ============================================================================
@@ -1601,21 +1413,15 @@ function buildCityBlocks(scene) {
       const db = (b.cx - focusX) * (b.cx - focusX) + (b.cz - focusZ) * (b.cz - focusZ);
       return da - db;
     });
-    activeAwnings.length = 0;
+    activeShops.length = 0;
 
     let corniceCount = 0;
-    let wtCount = 0;
     let hvacCount = 0;
-    fireEscapeSystem.begin();
-    let awningCount = 0;
-    let shedCount = 0;
-    const signCounts = signInsts.map(() => 0);
 
     for (let bIdx = 0; bIdx < nearbyBlocks.length; bIdx++) {
       const blk = nearbyBlocks[bIdx];
       // every piece of a block turned into a frontage frame shares its turn (see placeInFrame)
       dummy.rotation.set(0, blk.ry || 0, 0);
-      const collectNearLights = bIdx < 20;
 
       // 1. Stone cornices & setback ledges, hung just below their roof line (top 0.1h under it, so no two ledges or
       //    roofs share a plane) so roofs & terraces keep their own roofing instead of a stone lid
@@ -1627,26 +1433,7 @@ function buildCityBlocks(scene) {
         corniceInst.setMatrixAt(corniceCount++, dummy.matrix);
       }
 
-      // 2. Rooftop cedar water towers
-      for (let i = 0; i < blk.waterTowers.length && wtCount < MAX_WATER_TOWERS; i++) {
-        const wt = blk.waterTowers[i];
-        dummy.scale.set(1, 1, 1);
-
-        dummy.position.set(wt.x, wt.y + 1.3, wt.z);
-        dummy.updateMatrix();
-        legsInst.setMatrixAt(wtCount, dummy.matrix);
-
-        dummy.position.set(wt.x, wt.y + 4.2, wt.z);
-        dummy.updateMatrix();
-        barrelInst.setMatrixAt(wtCount, dummy.matrix);
-
-        dummy.position.set(wt.x, wt.y + 6.7, wt.z);
-        dummy.updateMatrix();
-        coneInst.setMatrixAt(wtCount, dummy.matrix);
-        wtCount++;
-      }
-
-      // 3. Rooftop HVAC & mechanical bulkheads
+      // 2. Rooftop HVAC & mechanical bulkheads
       for (let i = 0; i < blk.hvacUnits.length && hvacCount < MAX_HVAC; i++) {
         const u = blk.hvacUnits[i];
         dummy.position.set(u.x, u.y + u.h * 0.5, u.z);
@@ -1655,68 +1442,17 @@ function buildCityBlocks(scene) {
         hvacInst.setMatrixAt(hvacCount++, dummy.matrix);
       }
 
-      // 4. Wrought-iron fire escapes
-      for (const fe of blk.fireEscapes) fireEscapeSystem.add(fe, focusX, focusZ);
-
-      // 5. Retail awnings & illuminated storefront fascia signs
-      for (let i = 0; i < blk.awnings.length && awningCount < MAX_AWNINGS; i++) {
-        const a = blk.awnings[i];
-        dummy.position.set(a.x, a.y, a.z);
-        dummy.scale.set(a.w, 0.75, a.d);
-        dummy.updateMatrix();
-        awningInst.setMatrixAt(awningCount, dummy.matrix);
-        awningInst.setColorAt(awningCount, awningPalette[a.colorIdx % awningPalette.length]);
-
-        const themeIdx = awningCount % signInsts.length;
-        if (signCounts[themeIdx] < MAX_SIGNS_PER_THEME) {
-          dummy.position.set(a.x, 4.68, a.z);
-          dummy.scale.set(0.28, 0.86, a.d * 0.92);
-          dummy.updateMatrix();
-          signInsts[themeIdx].setMatrixAt(signCounts[themeIdx]++, dummy.matrix);
-        }
-        if (collectNearLights) {
-          activeAwnings.push({ a, themeIdx, ry: blk.ry || 0 });
-        }
-        awningCount++;
-      }
-
-      // 6. Sidewalk construction sheds
-      for (let i = 0; i < blk.scaffoldSheds.length && shedCount < MAX_SHEDS; i++) {
-        const s = blk.scaffoldSheds[i];
-        dummy.position.set(s.x, s.y + 3.6, s.z);
-        dummy.scale.set(s.w, 0.85, s.d);
-        dummy.updateMatrix();
-        shedInst.setMatrixAt(shedCount++, dummy.matrix);
-      }
     }
     dummy.rotation.set(0, 0, 0);
 
     corniceInst.count = corniceCount;
     flagRange(corniceInst.instanceMatrix, corniceCount);
 
-    legsInst.count = wtCount;
-    barrelInst.count = wtCount;
-    coneInst.count = wtCount;
-    flagRange(legsInst.instanceMatrix, wtCount);
-    flagRange(barrelInst.instanceMatrix, wtCount);
-    flagRange(coneInst.instanceMatrix, wtCount);
-
     hvacInst.count = hvacCount;
     flagRange(hvacInst.instanceMatrix, hvacCount);
 
-    fireEscapeSystem.end();
-
-    awningInst.count = awningCount;
-    flagRange(awningInst.instanceMatrix, awningCount);
-    if (awningInst.instanceColor) flagRange(awningInst.instanceColor, awningCount);
-
-    signInsts.forEach((sInst, idx) => {
-      sInst.count = signCounts[idx];
-      flagRange(sInst.instanceMatrix, signCounts[idx]);
-    });
-
-    shedInst.count = shedCount;
-    flagRange(shedInst.instanceMatrix, shedCount);
+    // 3. What hangs on the street fronts
+    activeShops.push(...facadeDetails.setBlocks(nearbyBlocks, focusX, focusZ));
   }
 
   function smoothFade(d, start, end) {
@@ -1733,6 +1469,8 @@ function buildCityBlocks(scene) {
       return;
     }
 
+    facadeDetails.update(camera);
+
     const camX = camera.position.x;
     const camY = camera.position.y;
     const camZ = camera.position.z;
@@ -1743,18 +1481,16 @@ function buildCityBlocks(scene) {
     const STORE_MAX_DIST = 115;
 
     spotCandidates.length = 0;
-    for (let i = 0; i < activeAwnings.length; i++) {
-      const item = activeAwnings[i];
-      const a = item.a;
-      const dx = a.x - camX;
-      const dz = a.z - camZ;
+    for (const shop of activeShops) {
+      const dx = shop.x - camX;
+      const dz = shop.z - camZ;
       const d2 = dx * dx + dz * dz + camY * camY;
       if (d2 > STORE_MAX_DIST * STORE_MAX_DIST) continue;
       const d = Math.sqrt(d2);
       const forwardDot = dx * fwdX + dz * fwdZ;
       const effDist = d + Math.max(0, 6.0 - forwardDot) * 2.8;
       if (effDist >= STORE_MAX_DIST) continue;
-      spotCandidates.push({ item, effDist });
+      spotCandidates.push({ shop, effDist });
     }
     spotCandidates.sort((a, b) => a.effDist - b.effDist);
 
@@ -1766,15 +1502,12 @@ function buildCityBlocks(scene) {
       const spot = storeSpotPool[i];
       if (i < activeSpots) {
         const cand = spotCandidates[i];
-        const { a, themeIdx, ry } = cand.item;
+        const { shop } = cand;
         const fade = smoothFade(cand.effDist, storeCutoff * 0.62, storeCutoff);
-        const sideDir = a.sideDir || 1;
-        const outX = Math.cos(ry) * sideDir;
-        const outZ = -Math.sin(ry) * sideDir;
-        spot.position.set(a.x + outX * 0.45, 4.35, a.z + outZ * 0.45);
-        spot.target.position.set(a.x + outX * 1.85, 0.0, a.z + outZ * 1.85);
+        spot.position.set(shop.x + shop.outX * 1.35, 3.9, shop.z + shop.outZ * 1.35);
+        spot.target.position.set(shop.x + shop.outX * 2.75, 0.0, shop.z + shop.outZ * 2.75);
         spot.target.updateMatrixWorld();
-        spot.color.copy(storeThemeColors[themeIdx % storeThemeColors.length]);
+        spot.color.copy(storeThemeColors[shop.theme % storeThemeColors.length]);
         spot.intensity = STORE_SPOT_INTENSITY * fade;
       } else {
         spot.intensity = 0;

@@ -3,8 +3,9 @@ import { Fn, float, color, positionWorld, uniform, mod, fract, step, smoothstep,
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SIGNAL_TIMING, blockAt, BLOCKS } from './city-config.js';
 import { GEO } from './bcn-geodata.js';
-import { cityUniforms, createTreeGrateMaterial, createGodRayMaterial } from './tsl-materials.js';
-import { createTreeField } from './trees.js';
+import { cityUniforms, createTreeGrateMaterial, createTreeMaterial } from './tsl-materials.js';
+import { createTreeField } from '../../../engine/shared/trees.js';
+import { createStreetLife } from './street-life.js';
 import { pavedPlazaRects, parkTreeSites, sidewalkBlocks, parkLampSites } from './city-grid.js';
 
 // Instanced street furniture, traffic signals, trees and nearby light pools.
@@ -293,6 +294,7 @@ function buildStreetDetails(scene) {
   //    and verified with blockAt(x, z) so no pole ever stands in any roadway.
   // =========================================================================
   const allBlocks = BLOCKS || [];
+  const curbEdges = [];
 
   for (const b of allBlocks) {
     if (!b || !b.poly || b.poly.length < 3 || b.median || b.park > 0.6) continue;
@@ -323,6 +325,7 @@ function buildStreetDetails(scene) {
       const outZ = -inz;
       // Confirm this curb edge fronts an open roadway
       if (blockAt(mx + outX * 2.5, mz + outZ * 2.5)) continue;
+      curbEdges.push({ x: p0.x, z: p0.z, ux, uz, inX: inx, inZ: inz, length: len });
 
       const isAvenueEdge = Math.abs(uz) > 0.65;
       if (isAvenueEdge) {
@@ -469,26 +472,6 @@ function buildStreetDetails(scene) {
   addMatrixArrayInstanced(pedGlobeGeo, pedGlobeGlow, pedPostMatrices, false);
 
   // =========================================================================
-  // 2B. VOLUMETRIC GOLDEN-HOUR CANYON SUN SHAFTS (GOD RAYS)
-  // =========================================================================
-  const godRayMat = createGodRayMaterial();
-  const godRayGeo = new THREE.PlaneGeometry(54, 92);
-  // Down the Eixample's long straight streets & Passeig de Gràcia (the Cerdà grid's axes run ~45° to the sun's path)
-  const P = GEO.points;
-  const canyonShafts = [
-    { x: P.casaBatllo[0] - 30, y: 40, z: P.casaBatllo[1] + 40, rotY: 0.32, rotZ: -0.46 },
-    { x: P.pedrera[0] - 30, y: 42, z: P.pedrera[1] + 60, rotY: 0.28, rotZ: -0.44 },
-    { x: P.universitat[0] + 60, y: 38, z: P.universitat[1] - 70, rotY: 0.25, rotZ: -0.45 },
-    { x: P.sagradaFamilia[0] - 200, y: 40, z: P.sagradaFamilia[1] + 70, rotY: 0.3, rotZ: -0.44 }
-  ];
-  for (const cs of canyonShafts) {
-    const shaft = new THREE.Mesh(godRayGeo, godRayMat);
-    shaft.position.set(cs.x, cs.y, cs.z);
-    shaft.rotation.set(0.12, cs.rotY, cs.rotZ);
-    group.add(shaft);
-  }
-
-  // =========================================================================
   // 3. METRO DE BARCELONA ENTRANCES: the stair's railing & the red rhombus "M" on its post (OpenStreetMap entrances)
   // =========================================================================
   const subwayRailingMat = new THREE.MeshStandardNodeMaterial({
@@ -498,6 +481,33 @@ function buildStreetDetails(scene) {
   });
   const subwayGlobeMat = new THREE.MeshBasicNodeMaterial({ color: 0xe0281e });
 
+  // The stairwell, open towards +z: a granite kerb, steps that sink into the dark, posts, bars & handrails around three sides
+  const stairwell = (() => {
+    const part = (w, h, d, x, y, z, hex) => {
+      const g = new THREE.BoxGeometry(w, h, d).translate(x, y, z).toNonIndexed();
+      const c = new THREE.Color(hex);
+      g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, () => [c.r, c.g, c.b]).flat(), 3));
+      return g;
+    };
+    const [W, D] = [2.1, 6.2];
+    const [granite, iron] = [0x9a958b, 0x34373a];
+    const parts = [
+      part(0.2, 0.3, D, -W / 2, 0.15, 0, granite), part(0.2, 0.3, D, W / 2, 0.15, 0, granite), part(W, 0.3, 0.2, 0, 0.15, -D / 2, granite)
+    ];
+    for (let i = 0; i < 12; i++) {
+      const shade = Math.max(0, 0.5 - i * 0.05);
+      parts.push(part(W - 0.2, 0.012, D / 12 - 0.05, 0, 0.012, D / 2 - (i + 0.5) * (D / 12), new THREE.Color(shade, shade * 0.98, shade * 0.93)));
+    }
+    parts.push(part(W - 0.2, 0.01, D, 0, 0.005, 0, 0x050505));
+    for (const x of [-W / 2, W / 2]) {
+      parts.push(part(0.05, 0.05, D, x, 1.05, 0, iron), part(0.03, 0.03, D, x, 0.42, 0, iron));
+      for (let i = 0; i <= 30; i++) parts.push(part(i % 6 ? 0.018 : 0.05, 0.76, i % 6 ? 0.018 : 0.05, x, 0.68, -D / 2 + (i * D) / 30, iron));
+    }
+    parts.push(part(W, 0.05, 0.05, 0, 1.05, -D / 2, iron));
+    for (let i = 1; i < 10; i++) parts.push(part(0.018, 0.76, 0.018, -W / 2 + (i * W) / 10, 0.68, -D / 2, iron));
+    return mergeGeometries(parts);
+  })();
+  const stairwellMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.7 });
   const subwayRailMatrices = [];
   const subwayPostMatrices = [];
   const subwayGlobeMatrices = [];
@@ -519,9 +529,9 @@ function buildStreetDetails(scene) {
     const { x: subX, z: subZ } = snapToCurbIsland(mx, mz, 1.2);
     if (!isOnCurbIsland(subX, subZ, 1.0)) continue;
     // Iron railing enclosure around sidewalk stairs
-    dummy.position.set(subX, 0.8, subZ);
+    dummy.position.set(subX, 0.22, subZ);
     dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(2.1, 1.15, 6.2);
+    dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     subwayRailMatrices.push(dummy.matrix.clone());
     addFootprint(subX, subZ, 2.1, 6.2);
@@ -539,7 +549,7 @@ function buildStreetDetails(scene) {
     dummy.rotation.set(0, 0, 0);
     streetPointSites.push({ x: subX + 0.9, y: 3.15, z: subZ + 2.9, color: 0xff5040, intensity: 14, dist: 7.5 });
   }
-  addMatrixArrayInstanced(unitBox, subwayRailingMat, subwayRailMatrices);
+  addMatrixArrayInstanced(stairwell, stairwellMat, subwayRailMatrices);
   addMatrixArrayInstanced(unitCyl, subwayRailingMat, subwayPostMatrices);
   addMatrixArrayInstanced(unitBox, subwayGlobeMat, subwayGlobeMatrices, false);
 
@@ -683,8 +693,8 @@ function buildStreetDetails(scene) {
   console.info(`[streetDetails] ${treePositions.length} trees (${sidewalkTreePositions.length} street trees)`);
 
   const grateMat = createTreeGrateMaterial();
-  const pitCurbMat = new THREE.MeshStandardNodeMaterial({ color: 0x484642, roughness: 0.88 });
-  const pitSoilMat = new THREE.MeshStandardNodeMaterial({ color: 0x241c14, roughness: 0.96 });
+  const pitCurbMat = new THREE.MeshStandardNodeMaterial({ color: 0x8b867c, roughness: 0.88 });
+  const pitSoilMat = new THREE.MeshStandardNodeMaterial({ color: 0x4d4032, roughness: 0.96 });
 
   // Curbside tree pit surrounds & dark soil beds, with concentric cast-iron grates on the Midtown avenues
   // (pits run along the curb: t.pitRot = PI/2 on cross streets)
@@ -729,9 +739,29 @@ function buildStreetDetails(scene) {
     return s - Math.floor(s);
   }
 
-  // Procedural trees (js/trees.js): species skeletons with leaf-spray cards, one instanced mesh per species, variant &
+  // Scooters, terraces & containers stand between the trees
+  const TREE_CELL = 8;
+  const treeCells = new Map();
+  for (const t of sidewalkTreePositions) {
+    const key = `${Math.floor(t.x / TREE_CELL)},${Math.floor(t.z / TREE_CELL)}`;
+    if (!treeCells.has(key)) treeCells.set(key, []);
+    treeCells.get(key).push(t);
+  }
+  const isClearOfTrees = (x, z, d) => {
+    const i = Math.floor(x / TREE_CELL), j = Math.floor(z / TREE_CELL);
+    for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
+      for (const t of treeCells.get(`${a},${b}`) || []) if ((t.x - x) ** 2 + (t.z - z) ** 2 < d * d) return false;
+    }
+    return true;
+  };
+  createStreetLife({
+    edges: curbEdges, addFootprint, group,
+    isFree: (x, z, d) => isOnSidewalk(x, z, 0.5) && isClearOfPoles(x, z, d) && isClearOfTrees(x, z, d + 0.2)
+  });
+
+  // Procedural trees (engine/shared/trees.js): species skeletons with leaf-spray cards, one instanced mesh per species, variant &
   // level of detail, each tree's level following the camera
-  const treeField = createTreeField(scene, treePositions);
+  const treeField = createTreeField(createTreeMaterial, treePositions);
   group.add(treeField.group);
 
   // =========================================================================
@@ -816,6 +846,7 @@ function buildStreetDetails(scene) {
 
   function update(camera) {
     if (!camera) return;
+    treeField.update(camera.position);
     const glow = cityUniforms.uInteriorGlow.value;
     // Increase streetlight intensity toward dusk.
     const lampScale = Math.min(1.25, Math.max(0.0, (glow - 0.36) * 1.15));

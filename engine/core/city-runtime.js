@@ -1,0 +1,230 @@
+import { registerCityContext } from '../shared/city-context.js';
+import { CityAudioSystem } from '../shared/audio-system.js';
+import { LightingSystem } from '../render/lighting.js';
+import { createHeightMap, createScreenLight, setupDistantShadows, SCREEN_LIGHT_PARTS } from '../render/city-light.js';
+import { createStreetLight } from '../render/street-light.js';
+import { setupSceneCulling, updateSceneCulling } from '../render/scene-culling.js';
+import { setupOcclusionCulling, updateOcclusionCulling, hideOccludedFromGBuffer } from '../render/occlusion-culling.js';
+import { createRendering } from '../render/rendering.js';
+import { precompileShaders, renderWarmUpFrame } from '../render/shader-warmup.js';
+import { applyGraphics, loadGraphicsSettings, setShadowTile } from './graphics-settings.js';
+import { Rain } from './weather.js';
+
+// Builds any city pack (cities/registry.ts) into a running world: its models, lit and drawn by the shared pipeline in
+// engine/render/, with its traffic, player, cameras, sound and map.
+
+const TIME_CHANGE = 2; // s
+const SAVE_INTERVAL = 5000; // ms
+const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Player positions from the last visit, or the city's spawn point */
+function restorePlayer(key, controllerManager, spawn) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (saved?.version === 1) {
+      for (const mode of Object.keys(controllerManager.entities)) {
+        const p = saved.entities?.[mode];
+        if (!p || ![p.x, p.y, p.z, p.heading].every(Number.isFinite)) continue;
+        controllerManager.setMode(mode);
+        controllerManager.teleportActiveTo(p.x, p.z, p.heading, p.y);
+      }
+      controllerManager.setMode(Object.hasOwn(controllerManager.entities, saved.activeMode) ? saved.activeMode : 'car');
+      return;
+    }
+  } catch { /* Missing or unavailable storage does not prevent playing. */ }
+  if (!spawn) return;
+  for (const mode of Object.keys(controllerManager.entities)) {
+    controllerManager.setMode(mode);
+    controllerManager.teleportActiveTo(spawn.x, spawn.z, spawn.heading ?? 0);
+  }
+  controllerManager.setMode('car');
+}
+
+function savePlayer(key, controllerManager) {
+  try {
+    const entities = Object.fromEntries(Object.entries(controllerManager.entities).map(([mode, { position: p, heading }]) =>
+      [mode, { x: p.x, y: p.y, z: p.z, heading }]));
+    localStorage.setItem(key, JSON.stringify({ version: 1, activeMode: controllerManager.activeMode, entities }));
+  } catch { /* Storage may be disabled or full. */ }
+}
+
+/**
+ * `city`: a city pack. `isCancelled`: whether the player has left while it was loading.
+ * Returns null if so, and else what the interface controls (components/UnifiedCityCanvas.tsx).
+ */
+export async function createCityWorld({ city, renderer, scene, onProgress, isCancelled }) {
+  const { build } = city;
+  registerCityContext(city.context);
+  const stage = async (percent, message) => {
+    onProgress(percent, message);
+    await nextTask();
+    return isCancelled();
+  };
+
+  if (await stage(4, 'Lighting the sky')) return null;
+  const lightingSystem = new LightingSystem(scene, renderer, { presets: city.lighting, cityUniforms: city.cityUniforms });
+
+  if (await stage(10, 'Laying out streets')) return null;
+  const cityGrid = build.cityGrid(scene);
+  if (await stage(18, 'Raising the surroundings')) return null;
+  const boroughs = build.surroundings(scene, { sidewalks: cityGrid.sidewalks });
+  if (await stage(24, 'Building landmarks')) return null;
+  const { colliders: landmarkColliders } = build.landmarks(scene);
+  if (await stage(30, 'Building city blocks')) return null;
+  const cityBlocks = build.cityBlocks(scene, landmarkColliders);
+
+  const colliders = [...landmarkColliders, ...cityBlocks.colliders, ...boroughs.colliders, ...(cityGrid.colliders || [])];
+  const heightMap = createHeightMap(colliders);
+  const shade = setupDistantShadows(heightMap);
+  const streetLight = createStreetLight(heightMap, shade, city.distantVisibility);
+  const billboards = build.billboards?.(scene);
+  const screenLight = billboards
+    ? createScreenLight(scene, heightMap, billboards.screens, billboards.channels, billboards.radianceOf)
+    : null;
+
+  if (await stage(40, 'Planting trees and street lights')) return null;
+  const streetDetails = build.streetDetails(scene, colliders);
+  if (await stage(48, 'Starting traffic')) return null;
+  const trafficSystem = build.traffic(scene, cityGrid.sidewalks, [
+    ...cityGrid.footprints,
+    ...streetDetails.footprints,
+    ...colliders.filter((c) => !c.obb && (c.minY ?? 0) < 3.5),
+  ], streetDetails.signalIntersections);
+  const highwayTraffic = build.highwayTraffic(scene, cityGrid.highwayLanes, trafficSystem.crunch);
+  build.roadPaint(scene, trafficSystem.network, cityGrid.roadPaint);
+
+  if (await stage(56, 'Getting your ride ready')) return null;
+  const controllerManager = new build.Controllers(scene, colliders);
+  trafficSystem.setWorld?.({
+    ground: (x, z) => controllerManager.getGroundHeight(x, z, 'person'),
+    colliders: (x, z, r) => controllerManager.nearColliders(x, z, r),
+    contact: (c, x, y, z, r, out) => controllerManager.sphereContact(c, x, y, z, r, out),
+  });
+  const storageKey = `slop-unified:${city.id}:player-state`;
+  restorePlayer(storageKey, controllerManager, city.spawn);
+
+  const cameraSystem = new build.Cameras(renderer.domElement, controllerManager);
+  const { camera } = cameraSystem;
+  const audioSystem = new CityAudioSystem({ controllerManager, trafficSystem, highwayTraffic, streetDetails });
+  const teleportTo = (x, z, heading) => {
+    controllerManager.teleportActiveTo(x, z, heading);
+    cameraSystem.resetForTeleport(); // also returns from a scenic camera to the player
+  };
+  const mapSystem = new build.CityMap({
+    controllerManager, cameraSystem, trafficSystem, allBlocks: cityBlocks.allBlocks, onTeleport: teleportTo,
+  });
+  const rain = new Rain(scene);
+
+  const cullingRoots = city.staticGroups.map((name) => scene.getObjectByName(name)).filter(Boolean);
+  setupOcclusionCulling(scene, setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow));
+
+  // Static matrices are final from here on; only what moves is updated every frame
+  const dynamicRoots = [
+    trafficSystem.group,
+    highwayTraffic.group,
+    scene.getObjectByName('StoreClusteredLights'),
+    scene.getObjectByName('StreetClusteredLights'),
+    ...Object.values(controllerManager.entities).flatMap((entity) => [entity.mesh, entity.helmet]),
+  ].filter(Boolean);
+  scene.updateMatrixWorld(true);
+  scene.matrixWorldAutoUpdate = false;
+
+  const settings = loadGraphicsSettings();
+  setShadowTile(lightingSystem, settings.shadowTile);
+  if (await stage(62, 'Setting up the renderer')) return null;
+  const rendering = createRendering({
+    renderer, scene, camera, lightingSystem, streetLight, heightMap, shade, cityUniforms: city.cityUniforms, settings,
+  });
+  billboards?.warmUp(renderer);
+  screenLight?.update(renderer, SCREEN_LIGHT_PARTS);
+  await precompileShaders({
+    renderer, scene, camera, rendering,
+    loading: {
+      show: async () => {},
+      mark: () => {},
+      setStatus: () => {},
+      setStageProgress: (share) => onProgress(64 + share * 32, 'Compiling shaders'),
+    },
+  });
+  if (await stage(97, 'Rendering the first frame')) {
+    rendering.dispose();
+    return null;
+  }
+
+  let elapsed = 0;
+  let warmedUp = false;
+  let nextSave = 0;
+
+  function frame(delta) {
+    const dt = Math.min(Math.max(delta, 0.001), 0.05);
+    const now = performance.now();
+    elapsed += dt;
+
+    controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
+    cameraSystem.update(dt, elapsed);
+    const player = controllerManager.getActiveEntity();
+    const eye = cameraSystem.currentPos;
+    if (streetDetails.signalClock) streetDetails.signalClock.value = elapsed;
+    trafficSystem.update(dt, elapsed, eye, player, controllerManager.activeMode, camera);
+    highwayTraffic.update(dt, camera, player, controllerManager.activeMode);
+    boroughs.update?.(elapsed);
+    cityBlocks.update(eye.x, eye.z);
+    cityBlocks.updateLights?.(camera);
+    streetDetails.update?.(camera);
+    lightingSystem.update(eye);
+    streetLight.update(renderer, eye, lightingSystem.sunLight);
+    if (billboards?.update(renderer, camera, elapsed)) screenLight?.update(renderer);
+    rain.update(dt, camera, settings.rain);
+    rendering.update(dt, player.position);
+    audioSystem.update(dt, elapsed, camera, lightingSystem.activePresetId === 'midnight');
+    mapSystem.update();
+    if (!document.hidden && now >= nextSave) {
+      savePlayer(storageKey, controllerManager);
+      nextSave = now + SAVE_INTERVAL;
+    }
+
+    if (warmedUp) { // the warm-up frame draws every chunk
+      updateOcclusionCulling(camera);
+      updateSceneCulling(camera.position);
+      hideOccludedFromGBuffer();
+    }
+    // Collisions with traffic can move the player after the controllers' update
+    for (const root of dynamicRoots) root.updateMatrixWorld();
+
+    if (!warmedUp) renderWarmUpFrame(scene, rendering.renderPipeline);
+    rendering.renderPipeline.render();
+    if (!warmedUp) {
+      warmedUp = true;
+      rendering.compose(); // leaves out the effects that are off
+    }
+  }
+
+  frame(0);
+  await renderer.backend.device?.queue.onSubmittedWorkDone();
+  if (isCancelled()) {
+    rendering.dispose();
+    audioSystem.dispose();
+    return null;
+  }
+  audioSystem.ready = true;
+
+  return {
+    camera, controllerManager, cameraSystem, lightingSystem, audioSystem, mapSystem, settings, frame,
+    teleportTo,
+    setGraphics: (patch) => applyGraphics(patch, { settings, rendering, lightingSystem }),
+    setTime(id) {
+      if (id === lightingSystem.activePresetId) return;
+      lightingSystem.transitionTo(id, TIME_CHANGE);
+      rendering.colorGrade.transitionTo(id, TIME_CHANGE);
+    },
+    onResize(width, height) {
+      cameraSystem.onResize(width, height);
+      rendering.updateResolution();
+    },
+    dispose() {
+      savePlayer(storageKey, controllerManager);
+      audioSystem.dispose();
+      rendering.dispose();
+    },
+  };
+}

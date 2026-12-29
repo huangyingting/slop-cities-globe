@@ -1,3 +1,4 @@
+import { MAP_INK, MAP_THEME as MAP, mapFont } from '../../../engine/shared/map-theme.js';
 import { GEO } from './nyc-geodata.js';
 import {
   ROADS,
@@ -32,7 +33,6 @@ import {
 // World frame: 1 unit = 1 m, x = Manhattan-grid east, z = grid south. Both maps face grid north,
 // about 29 degrees east of true north.
 
-const FONT = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const MIN_ZOOM = 0.015; // full map, pixels per metre: the whole harbour, Staten Island to the Bronx
 const MAX_ZOOM = 3.0; // single lots
 const RADAR_SCALE = 0.32; // radar pixels per metre on the ground (zooms out with altitude)
@@ -41,35 +41,6 @@ const GRID_BEARING = (GEO.frame && GEO.frame.bearingDeg) || 29.02; // Manhattan'
 // Map palette, shared by the radar & the atlas (in step with css/style.css): graphite ground with the streets a shade
 // lighter than the blocks they run between, muted parks & water; a taxi-yellow GPS route, white landmarks & player,
 // cyan search hits and amber highways
-const MAP = {
-  water: '#0a1118',
-  land: '#151a20',
-  landEdge: '#252c35',
-  islands: '#162019',
-  islandsEdge: '#26392c',
-  piers: '#283039',
-  streets: '#363f4b', // Manhattan inside its bulkhead line: the roadway left between the blocks
-  shore: '#4f5b6b',
-  park: '#19301f',
-  parkEdge: '#24432f',
-  block: '#1c2128',
-  blockEdge: '#272e37',
-  lawn: '#1e3a26',
-  drive: '#2c4033',
-  transverse: '#22332a',
-  pond: '#0f2535',
-  pondEdge: '#1d3d54',
-  buildings: ['#242a32', '#2b323c', '#343c48'],
-  buildingEdge: '#171b21',
-  landmarkFill: 'rgba(255, 255, 255, 0.06)',
-  landmarkEdge: 'rgba(255, 255, 255, 0.38)',
-  mainRoads: '#3a434f',
-  highway: '#b27a35',
-  bridge: '#c08a3e',
-  route: '#ffc21a',
-  search: '#5fd0ff',
-  halo: 'rgba(8, 11, 15, 0.9)'
-};
 
 // Landmarks modelled by landmarks.js on their real OpenStreetMap lots (outlined in amber)
 const MODELLED_LANDMARKS = [
@@ -387,7 +358,7 @@ function drawPlayerArrow(ctx, tipY, halfWidth, tailY) {
   ctx.strokeStyle = MAP.halo;
   ctx.lineWidth = 3;
   ctx.stroke();
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = MAP_INK.strong;
   ctx.fill();
 }
 
@@ -440,11 +411,8 @@ class NYCMapSystem {
     this.miniScale = RADAR_SCALE;
     this.miniCache = null; // { canvas, cx, cz, s, version }: the radar's ground layers, twice the radar's size
     const elCounts = document.getElementById('fullmap-counts');
-    if (elCounts) elCounts.textContent = `${ROAD_NAME_COUNT} streets · ${BLOCKS.length.toLocaleString('en-US')} blocks`;
+    if (elCounts) elCounts.textContent = `${ROAD_NAME_COUNT} streets, ${BLOCKS.length.toLocaleString('en-US')} blocks`;
 
-    // The map is drawn grid north up; the compass needle points to true north, 29° to its left
-    const needle = document.getElementById('map-compass-needle');
-    if (needle) needle.setAttribute('transform', `rotate(${-GRID_BEARING} 22 22)`);
 
     this.modal = document.getElementById('fullmap-modal');
     this.fullCanvas = document.getElementById('fullmap-canvas');
@@ -456,7 +424,7 @@ class NYCMapSystem {
     this.elHoverInfo = document.getElementById('fullmap-hover-info');
     this.elPlayerInfo = document.getElementById('fullmap-player-info');
     this.elSearchInput = document.getElementById('fullmap-search');
-    if (this.elSearchInput) this.elSearchInput.placeholder = `Search ${ROAD_NAME_COUNT} streets & landmarks…`;
+    if (this.elSearchInput) this.elSearchInput.placeholder = 'Find a street or landmark';
 
     this.isFullMapOpen = false;
     // Full map viewport state (world metres; zoom in CSS pixels per metre)
@@ -583,7 +551,7 @@ class NYCMapSystem {
         if (mx >= 0 && mx <= rect.width && my >= 0 && my <= rect.height) {
           const wPos = this.screenToWorld(mx, my, rect.width, rect.height);
           if (this.elHoverInfo) {
-            this.elHoverInfo.textContent = `${getLocationLabel(wPos.x, wPos.z)} · Click to teleport here`;
+            this.elHoverInfo.textContent = `${getLocationLabel(wPos.x, wPos.z)} · click to go there`;
           }
         }
       });
@@ -877,7 +845,7 @@ class NYCMapSystem {
   drawRoadLabels(ctx, v, { fontPx = 10, maxLabels = 400, sameNameGap = 260, placed = [], majorOnly = false } = {}) {
     const s = v.s;
     const q = this.searchHighlight;
-    ctx.font = `600 ${fontPx}px ${FONT}`;
+    ctx.font = `600 ${fontPx}px ${mapFont()}`;
     const inset = (fontPx * 2.5) / s;
     const minX = v.minX + inset;
     const maxX = v.maxX - inset;
@@ -925,7 +893,7 @@ class NYCMapSystem {
       ctx.save();
       ctx.translate(X, Y);
       ctx.rotate(c.a.ang);
-      ctx.fillStyle = c.hit ? MAP.search : c.l.highway ? '#e3a857' : c.l.major ? '#e8ebf0' : '#9ba5b3';
+      ctx.fillStyle = c.hit ? MAP.search : c.l.highway ? MAP_INK.highway : c.l.major ? MAP_INK.strong : MAP_INK.road;
       ctx.strokeText(c.l.text, 0, 0);
       ctx.fillText(c.l.text, 0, 0);
       ctx.restore();
@@ -949,7 +917,7 @@ class NYCMapSystem {
   renderMinimap() {
     if (!this.miniCtx || !this.miniCanvas) return;
     // Nothing to draw while the radar is hidden (narrow screens, clean view)
-    if (!this.miniCanvas.offsetParent || document.body.classList.contains('hud-minimized')) return;
+    if (!this.miniCanvas.offsetParent) return;
     const ctx = this.miniCtx;
     // Radar size in CSS pixels, backed at the device pixel ratio (crisp street names on HiDPI screens)
     const w = this.miniCanvas.clientWidth;
@@ -1048,7 +1016,7 @@ class NYCMapSystem {
         ctx.beginPath();
         ctx.arc(lx, ly, 4.5, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = MAP_INK.strong;
         ctx.beginPath();
         ctx.arc(lx, ly, 2.8, 0, Math.PI * 2);
         ctx.fill();
@@ -1060,8 +1028,8 @@ class NYCMapSystem {
     ctx.rotate(-camAngle + Math.PI);
     if (!this.miniCone) {
       this.miniCone = ctx.createRadialGradient(0, 0, 2, 0, 0, 58);
-      this.miniCone.addColorStop(0, 'rgba(255, 255, 255, 0.3)');
-      this.miniCone.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+      this.miniCone.addColorStop(0, 'rgba(18, 22, 28, 0.32)');
+      this.miniCone.addColorStop(1, 'rgba(18, 22, 28, 0)');
     }
     ctx.fillStyle = this.miniCone;
     ctx.beginPath();
@@ -1135,11 +1103,11 @@ class NYCMapSystem {
     ctx.save();
     ctx.translate(px, py);
     const pulse = (performance.now() % 1800) / 1800;
-    ctx.fillStyle = `rgba(255, 255, 255, ${0.24 * (1 - pulse)})`;
+    ctx.fillStyle = `rgba(18, 22, 28, ${0.24 * (1 - pulse)})`;
     ctx.beginPath();
     ctx.arc(0, 0, 10 + pulse * 20, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fillStyle = 'rgba(18, 22, 28, 0.12)';
     ctx.beginPath();
     ctx.arc(0, 0, 13, 0, Math.PI * 2);
     ctx.fill();
@@ -1166,7 +1134,7 @@ class NYCMapSystem {
     const toY = (wz) => v.toY(wz);
 
     // 3. Iconic Landmark Pins & Collision-Free Labels (placed first: their boxes keep the other names clear)
-    ctx.font = `700 11px ${FONT}`;
+    ctx.font = `700 11px ${mapFont()}`;
     const placed = [];
     const pins = [];
     for (const lm of NYC_LANDMARKS) {
@@ -1192,16 +1160,16 @@ class NYCMapSystem {
       const dy = toY(z);
       if (Math.abs(dx) > w * 0.47 || Math.abs(dy) > h * 0.47) continue;
       if (kind === 0) {
-        ctx.font = `700 15px ${FONT}`;
-        ctx.fillStyle = 'rgba(168, 178, 192, 0.5)';
+        ctx.font = `700 15px ${mapFont()}`;
+        ctx.fillStyle = MAP_INK.area;
         if (tracking) ctx.letterSpacing = '3px';
       } else if (kind === 1) {
-        ctx.font = `italic 500 12px ${FONT}`;
-        ctx.fillStyle = 'rgba(112, 168, 214, 0.55)';
+        ctx.font = `italic 500 12px ${mapFont()}`;
+        ctx.fillStyle = MAP_INK.sea;
         if (tracking) ctx.letterSpacing = '1.5px';
       } else {
-        ctx.font = `700 10.5px ${FONT}`;
-        ctx.fillStyle = 'rgba(168, 178, 192, 0.46)';
+        ctx.font = `700 10.5px ${mapFont()}`;
+        ctx.fillStyle = MAP_INK.area;
         if (tracking) ctx.letterSpacing = '1.8px';
       }
       const half = this.textWidth(ctx, label) * 0.5 + 4;
@@ -1217,14 +1185,14 @@ class NYCMapSystem {
     const fontPx = Math.max(9, Math.min(12, Math.round(9.5 * Math.sqrt(Math.max(s, 0.4)))));
     this.drawRoadLabels(ctx, v, { fontPx, maxLabels: 420, sameNameGap: 300, placed, majorOnly: s < 0.3 });
 
-    ctx.font = `700 11px ${FONT}`;
+    ctx.font = `700 11px ${mapFont()}`;
     ctx.textAlign = 'left';
     for (const { lm, lx, ly, showLabel } of pins) {
       ctx.fillStyle = MAP.halo;
       ctx.beginPath();
       ctx.arc(lx, ly, 6.5, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = MAP_INK.strong;
       ctx.beginPath();
       ctx.arc(lx, ly, 4.2, 0, Math.PI * 2);
       ctx.fill();
@@ -1232,7 +1200,7 @@ class NYCMapSystem {
         ctx.lineWidth = 3;
         ctx.strokeStyle = MAP.halo;
         ctx.strokeText(lm.short, lx + 9, ly + 4);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = MAP_INK.strong;
         ctx.fillText(lm.short, lx + 9, ly + 4);
       }
     }
@@ -1260,15 +1228,15 @@ class NYCMapSystem {
     ctx.strokeStyle = MAP.halo;
     ctx.lineWidth = 5;
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(236, 239, 244, 0.92)';
+    ctx.strokeStyle = MAP_INK.strong;
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.font = `650 11px ${FONT}`;
+    ctx.font = `650 11px ${mapFont()}`;
     ctx.textAlign = 'left';
     ctx.lineWidth = 3;
     ctx.strokeStyle = MAP.halo;
     ctx.strokeText(label, x0 + len + 8, y0 + 3);
-    ctx.fillStyle = 'rgba(236, 239, 244, 0.95)';
+    ctx.fillStyle = MAP_INK.strong;
     ctx.fillText(label, x0 + len + 8, y0 + 3);
   }
 }
