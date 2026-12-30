@@ -4,7 +4,7 @@
 //
 // Output (GEO, version 2): x = grid east, z = grid south (north = -z), 1 unit = 1 m, origin at the city's origin point,
 // axes turned frame.bearingDeg from true north. Polygons & polylines are flat [x0, z0, x1, z1, ...] arrays.
-//   detail      the detailed area's outline (blocks are kept inside it)
+//   extent      the corners of the area built in detail
 //   land        land masses (coastline land minus inland water): [outline, ...holes] each; water [{ name, ring }] the
 //               inland water bodies
 //   parks       [{ name, kind, rings }]
@@ -464,7 +464,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
     name: city.name,
     short: city.short || city.id.slice(0, 2).toUpperCase(),
     frame: { lat0: city.origin.lat, lon0: city.origin.lon, bearingDeg, origin: city.origin.label, units: 'm', sidewalk: city.sidewalk, strip: city.strip, driveSide: city.driveSide },
-    detail: flat(detail),
+    extent: flat(fetched),
     land: landRegions.map((r) => [r.outer, ...r.holes].map(flat)),
     water: water.map((w) => ({ name: w.name, ring: flat(w.ring) })),
     parks: parks.map((p) => ({ name: p.name, kind: p.kind, rings: p.rings.map((r) => flat(rdpRing(r, 0.8))) })),

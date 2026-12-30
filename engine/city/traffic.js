@@ -376,6 +376,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const isPolice = (i % 50) === 6 || (i % 100) === 56;
     const isBoroTaxi = CITY.vehicles.boroTaxis && !isPolice && (i % 25) === 3;
     let bodyType = FLEET_MIX[i % FLEET_MIX.length];
+    if (bodyType === 'pickup' && !CITY.vehicles.pickups) bodyType = 'sedan';
     if (isPolice) bodyType = (i % 100) === 56 ? 'suv' : 'sedan';
     else if (isBoroTaxi) bodyType = i % 2 === 0 ? 'suv' : 'sedan';
 
@@ -2664,7 +2665,7 @@ function createHighwayTraffic(scene, lanes, crunch = () => {}) {
     for (let u = rand() * 30; u < lane.len - 12; u += 24 + rand() * 50) {
       const h = rand();
       // Fewer vans than in town: commercial vehicles are barred from the parkways
-      const kind = h < 0.2 ? 'taxi' : h < 0.56 ? 'sedan' : h < 0.82 ? 'suv' : h < 0.89 ? 'minivan' : h < 0.95 ? 'pickup' : 'van';
+      const kind = h < 0.2 ? 'taxi' : h < 0.56 ? 'sedan' : h < 0.82 ? 'suv' : h < 0.89 ? 'minivan' : h < 0.95 && CITY.vehicles.pickups ? 'pickup' : 'van';
       const entry = PALETTES[kind][Math.floor(rand() * PALETTES[kind].length)];
       const col = new THREE.Color(entry.hex);
       const spec = BODY_SPECS[kind];

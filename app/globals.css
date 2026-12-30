@@ -57,7 +57,7 @@ kbd {
   box-shadow: var(--lift);
   transition: background-color 120ms, transform 120ms;
 }
-.chip-icon { width: 42px; padding: 0; justify-content: center; }
+.chip-icon { width: 42px; flex: none; padding: 0; justify-content: center; }
 .chip:hover, .select:hover { background: var(--fog); }
 .chip:active, .select:active { transform: translateY(1px); }
 .chip[aria-expanded='true'], .select[aria-expanded='true'] { background: var(--taxi); }

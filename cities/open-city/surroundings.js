@@ -19,11 +19,14 @@ function inside(polygon, x, z) {
   return hit;
 }
 
-// The part of a polygon on one side of a line: sign * (point[axis] - at) >= 0
-function clip(polygon, axis, at, sign) {
+// How far a point lies to the left of the line from p to q
+const leftOf = (p, q, { x, z }) => ((x - p.x) * (q.z - p.z) - (z - p.z) * (q.x - p.x)) / Math.hypot(q.x - p.x, q.z - p.z);
+
+// The part of a polygon at least `margin` to the left of the line from p to q, or to its right
+function clip(polygon, p, q, left, margin = 0) {
+  const side = (a) => (left ? 1 : -1) * leftOf(p, q, a) - margin;
   return polygon.flatMap((a, i) => {
-    const b = polygon[(i + 1) % polygon.length];
-    const da = (a[axis] - at) * sign, db = (b[axis] - at) * sign;
+    const b = polygon[(i + 1) % polygon.length], da = side(a), db = side(b);
     const out = da >= 0 ? [a] : [];
     if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
       const t = da / (da - db);
@@ -98,7 +101,12 @@ function buildMountain(group, { ridge, depth, snowFrom, rock }) {
 function buildSurroundings(scene, config, outline) {
   const group = new THREE.Group();
   group.name = 'Boroughs';
-  const { ISLAND_BOUNDS: b, project } = config;
+  const { ISLAND_BOUNDS: b, extent, project } = config;
+  const sides = extent.map((p, i) => [p, extent[(i + 1) % extent.length]]);
+  // The detailed city lies on one side of all of its edges
+  const middle = { x: (extent[0].x + extent[2].x) / 2, z: (extent[0].z + extent[2].z) / 2 };
+  const cityOnLeft = leftOf(...sides[0], middle) > 0;
+  const outsideBy = (x, z) => Math.max(...sides.map(([p, q]) => (cityOnLeft ? -1 : 1) * leftOf(p, q, { x, z })));
   const world = ([lat, lon]) => project(lat, lon);
   const coasts = outline.coasts.map((ring) => ring.map(world));
   const lakes = (outline.lakes ?? []).map((ring) => ring.map(world));
@@ -118,17 +126,15 @@ function buildSurroundings(scene, config, outline) {
     let y = 0;
     for (const h of hills) y += h.height * Math.exp(-((x - h.x) ** 2 + (z - h.z) ** 2) / (h.radius * h.radius));
     if (y < 0.5) return 0;
-    const outside = Math.max(b.minX - x, x - b.maxX, b.minZ - z, z - b.maxZ);
-    return y * THREE.MathUtils.smoothstep(outside, 0, 700) * THREE.MathUtils.smoothstep(toShore(x, z), 0, 260);
+    return y * THREE.MathUtils.smoothstep(outsideBy(x, z), 0, 700) * THREE.MathUtils.smoothstep(toShore(x, z), 0, 260);
   };
 
   const pieces = [];
   for (const ring of coasts) {
-    const beside = [
-      clip(ring, 'z', b.minZ + 1, -1), clip(ring, 'z', b.maxZ - 1, 1),
-      clip(clip(clip(ring, 'z', b.minZ + 1, 1), 'z', b.maxZ - 1, -1), 'x', b.minX + 1, -1),
-      clip(clip(clip(ring, 'z', b.minZ + 1, 1), 'z', b.maxZ - 1, -1), 'x', b.maxX - 1, 1)
-    ];
+    // Beside each edge of the city in turn, less what lies beside the edges before (2 m under its rim)
+    const beside = sides.map(([p, q], i) => sides.slice(0, i).reduce(
+      (part, [a, b]) => clip(part, a, b, cityOnLeft, 2), clip(ring, p, q, !cityOnLeft, -2)
+    ));
     for (const part of beside) {
       if (part.length < 3) continue;
       const holes = lakes.filter((lake) => lake.every((p) => inside(part, p.x, p.z)));
@@ -150,7 +156,7 @@ function buildSurroundings(scene, config, outline) {
   for (let x = b.minX - REACH; x < b.maxX + REACH; x += STEP) {
     for (let z = b.minZ - REACH; z < b.maxZ + REACH; z += STEP) {
       const px = x + (rand() - 0.5) * 26, pz = z + (rand() - 0.5) * 26;
-      const outside = Math.max(b.minX - px, px - b.maxX, b.minZ - pz, pz - b.maxZ);
+      const outside = outsideBy(px, pz);
       if (outside < 12) continue;
       const cluster = clusters.find((c) => Math.hypot(px - c.x, pz - c.z) < c.radius);
       if (rand() > (cluster ? cluster.share : outline.density * Math.max(0.12, 1 - outside / REACH))) continue;

@@ -1,25 +1,26 @@
 import * as THREE from 'three/webgpu';
-import { positionWorld, color, sin } from 'three/tsl';
+import { positionWorld, color, sin, smoothstep } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createCurtainWallMaterial, createPreWarBuildingMaterial, noise2D } from '../../../engine/city/tsl-materials.js';
+import { createCurtainWallMaterial, createPreWarBuildingMaterial, cityUniforms, noise2D } from '../../../engine/city/tsl-materials.js';
 import { mesh, box, cylinder, beam, tube, lathe, sign, canvasMaterial, batchStatic } from './modelling.js';
 
 // Seattle's landmarks at their mapped places (tools/city/cities/seattle.mjs leaves out what stands there), after
 // treycausey/slop-seattle (MIT)
 
 // A plain surface with the unevenness of its material
-function surface(tint, metalness = 0, { roughness = 0.72, grain = 0.16, planks = false } = {}) {
+function surface(tint, metalness = 0, { roughness = 0.72, grain = 0.16, planks = false, floodlit = 0 } = {}) {
   const material = new THREE.MeshStandardNodeMaterial({ metalness, roughness });
   const p = positionWorld;
   let tone = noise2D(p.xz.add(p.y).mul(0.9)).mul(grain).add(1 - grain / 2);
   if (planks) tone = tone.mul(sin(p.x.mul(18)).mul(0.08).add(0.92));
   material.colorNode = color(tint).mul(tone);
+  if (floodlit) material.emissiveNode = color(0xfff0da).mul(smoothstep(0.6, 1.3, cityUniforms.uInteriorGlow)).mul(floodlit);
   return material;
 }
 
 const createPalette = () => ({
   limestone: surface(0xd9d3bf),
-  white: surface(0xe2e4d9, 0.25, { roughness: 0.45, grain: 0.06 }),
+  white: surface(0xe2e4d9, 0.25, { roughness: 0.45, grain: 0.06, floodlit: 0.16 }),
   steel: surface(0x818c8b, 0.7, { roughness: 0.4 }),
   dark: surface(0x263038, 0.5, { roughness: 0.5 }),
   copper: surface(0x5b8b73, 0.4, { grain: 0.4 }),

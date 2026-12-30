@@ -111,6 +111,7 @@ function chainRoads(graph, linkPoints) {
 /** `GEO`: a city's geodata; `vehicles`, `shops`: its liveries and shop names; `cameras`: its camera presets */
 export function createOpenCityConfig(GEO, { vehicles, shops, cameras }) {
   const land = GEO.land.map(([outer, ...holes]) => ({ outer: toPoints(outer), holes: holes.map(toPoints) }));
+  const extent = toPoints(GEO.extent); // clockwise seen from above, from its north-west corner
   const bounds = { ...boundsOf(land.flatMap((l) => l.outer)), sidewalkHeight: 0.22, waterLevel: -2.2 };
 
   // The westernmost and easternmost land every 2 m of z
@@ -247,6 +248,6 @@ export function createOpenCityConfig(GEO, { vehicles, shops, cameras }) {
     PLAYER_START: { x: places[0].arrival.x, z: places[0].arrival.z },
     CAMERA_PRESETS: cameras(project),
     // What the kit itself uses
-    land, links, roads, places, districtAt, streetDirection, getLocationLabel, project
+    land, extent, links, roads, places, districtAt, streetDirection, getLocationLabel, project
   };
 }

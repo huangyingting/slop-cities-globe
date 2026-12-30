@@ -33,6 +33,7 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
           landmarks: places.map((p) => ({ id: p.id, name: p.name, short: p.name, x: p.x, z: p.z })),
           bounds: config.ISLAND_BOUNDS,
           getBoundsAtZ: config.getIslandBoundsAtZ,
+          sea: config.extent,
           city: b.flatMap((l) => [l.outer, ...l.holes]),
           surroundings: a.map((ring) => ring.map(([lat, lon]) => config.project(lat, lon))),
           parks: geodata.parks,

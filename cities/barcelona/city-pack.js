@@ -36,6 +36,7 @@ const vehicles = cityVehicles({
   // Black with yellow doors, and a green light on the roof when free
   taxi: { roofBox: '#7dff9c', doors: 0xffc21a, paints: [0x141518], player: 0x141518, badge: 0x141518, numbers: ['TAXI', 'TAXI'] },
   boroTaxis: false,
+  pickups: false,
   plates: { region: 'E', bus: { plate: 0xf4f5f3, ink: 0x17191c }, rows: ['4728 KBM', '8319 JTR', '2506 HXL', '1174 LFN', '6642 MDS'].map(plate) },
   playerTaxi: {
     door: { bg: '#ffc21a', ink: '#141518', emblem: '', title: 'TAXI', lines: ['BARCELONA · 7948', 'ÀREA METROPOLITANA'] },

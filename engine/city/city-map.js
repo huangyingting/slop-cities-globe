@@ -1,9 +1,15 @@
 import { MAP_INK, MAP_THEME as MAP, mapFont } from '../shared/map-theme.js';
 
 // Minimap and full-screen map drawn from the same geography and building footprints as the 3D city (1 unit = 1 m,
-// -z up). `geography`: { roads, blocks, landmarks: [{ id, name, short, x, z }], bounds, getBoundsAtZ(z), city: rings of
-// the detailed land, surroundings: rings of the land around, parks, beaches, water, landmarkLots: rings, areaLabels:
-// [text, x, z, 0 district | 1 water | 2 neighbourhood], roadAliases, firstWaypoint, getLocationLabel, isTypingInField }
+// -z up). `geography`:
+//   roads, blocks, parks, beaches, water, roadAliases
+//   landmarks       [{ id, name, short, x, z }], and landmarkLots: the rings they stand on
+//   bounds, getBoundsAtZ(z)
+//   city            rings of the detailed land and the water inside it
+//   sea             the ring of the area it was cut from, where the land around would reach into it
+//   surroundings    rings of the land around
+//   areaLabels      [text, x, z, 0 district | 1 water | 2 neighbourhood]
+//   firstWaypoint, getLocationLabel, isTypingInField
 
 const MIN_ZOOM = 0.03; // full map, pixels per metre
 const MAX_ZOOM = 3.0; // single lots
@@ -110,12 +116,14 @@ class TiledLayer {
   }
 }
 
-function mapLayers({ roads, blocks, bounds, city, surroundings = [], parks = [], beaches = [], water = [], landmarkLots = [] }) {
+function mapLayers({ roads, blocks, bounds, sea, city, surroundings = [], parks = [], beaches = [], water = [], landmarkLots = [] }) {
   const L = {};
 
   // The land around (low detail) & the detailed city inside its edges, water cut out
   L.land = new Path2D();
   for (const ring of surroundings) addRing(L.land, ring);
+  L.sea = new Path2D();
+  if (sea) addRing(L.sea, sea);
   L.city = new Path2D();
   for (const ring of city) addRing(L.city, ring);
 
@@ -643,6 +651,8 @@ class CityMapSystem {
     }
 
     // 2. The detailed city (roadway deck colour: the streets are the gaps between the blocks) inside its edges
+    ctx.fillStyle = MAP.water;
+    ctx.fill(L.sea);
     ctx.fillStyle = MAP.streets;
     ctx.fill(L.city, 'evenodd');
     ctx.strokeStyle = MAP.shore;

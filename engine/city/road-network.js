@@ -4,6 +4,7 @@ import {
   ISLAND_BOUNDS,
   getIslandBoundsAtZ,
   BLOCKS,
+  blockAt,
   CITY,
   GEO
 } from './active-city.js';
@@ -18,6 +19,8 @@ import { polygonBoxOverlaps } from '../shared/building-collision.js';
 // (rx, rz) = (-dz, dx). Lanes are lateral offsets to the right of the centreline, sorted left to right.
 
 const CELL = 32;
+// Curbs traced from OpenStreetMap at a metre's precision may graze its narrow lanes: how much of one they may take
+const CURB_SHARE = 0.6;
 const LANE_CLEAR = 1.2; // half width each lane keeps free of obstacles
 const CROSSWALK = 2.5; // depth between an intersection box and its stop lines
 const SHORE_MARGIN = 6;
@@ -494,10 +497,14 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
   // where neighbouring corners would get in the way of the test) instead of over one bounding box
   const laneOpen = (x0, z0, dx, dz, span, o) => {
     const clear = Math.min(12, span / 2);
+    let samples = 0, onCurb = 0;
     for (let t = clear; t <= span - clear + 1e-6; t += 2.5) {
-      if (blockedOnStreet(x0 + dx * t - dz * o, z0 + dz * t + dx * o, LANE_CLEAR)) return false;
+      const x = x0 + dx * t - dz * o, z = z0 + dz * t + dx * o;
+      samples++;
+      if (openCity ? blockAt(x, z) : blockedOnStreet(x, z, LANE_CLEAR)) onCurb++;
+      if (onCurb && !openCity) return false;
     }
-    return true;
+    return onCurb <= samples * CURB_SHARE;
   };
   function addEdgeGeneral(from, to, axis, lanes, half, divided) {
     const x0 = from.x;
@@ -514,6 +521,27 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
   // along one centreline here: each way keeps to its side of it, as on a two-way street, and the road is as wide as
   // both roadways
   const travel = (r) => (r.fwd.length ? [r.from, r.to] : [r.to, r.from]);
+  // Where an OpenStreetMap city's edge or a flyover cuts a one-way street off, its last stretch runs both ways, so that
+  // the traffic of all the streets leading there can turn round
+  if (openCity) {
+    for (let pass = 0; pass < 6; pass++) {
+      const leaving = new Set(), arriving = new Set();
+      for (const r of genRuns) {
+        if (r.fwd.length) { leaving.add(r.from); arriving.add(r.to); }
+        if (r.back.length) { leaving.add(r.to); arriving.add(r.from); }
+      }
+      let opened = 0;
+      for (const r of genRuns) {
+        if (!r.fwd.length === !r.back.length) continue;
+        const [a, b] = travel(r);
+        if (leaving.has(b) && arriving.has(a)) continue;
+        r.half = Math.max(r.half, 3.6);
+        r.fwd = r.back = keepSide([1.8]);
+        opened++;
+      }
+      if (!opened) break;
+    }
+  }
   const oneWays = new Map(); // node -> next node -> the one-way run from one to the other
   for (const r of genRuns) {
     if (!r.fwd.length === !r.back.length) continue;
@@ -802,6 +830,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     const c = makeCurve(e, i, f, j);
     const p = { x: 0, z: 0, dx: 0, dz: 0 };
     const street = e.general || f.general; // through a centreline junction: tested like its lanes
+    if (openCity) return true; // corners are as precise as the curbs, and a missing turn cuts whole neighbourhoods off
     for (let k = 1; k < 10; k++) {
       curvePoint(c, c.len * k / 10, p);
       if (street ? blockedOnStreet(p.x, p.z, 0.8) : blocked(p.x - 1, p.x + 1, p.z - 1, p.z + 1)) return false;

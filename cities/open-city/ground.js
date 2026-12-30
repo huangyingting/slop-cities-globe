@@ -282,9 +282,9 @@ function orientedCollider(cx, cz, hx, hz, ux, uz, minY, maxY) {
 
 // Iron railings along the water, but not along the edges of the map
 function buildRailings(config, group) {
-  const { ISLAND_BOUNDS: b } = config;
   const rails = [], posts = [];
-  const offMap = (p) => p.x < b.minX + 6 || p.x > b.maxX - 6 || p.z < b.minZ + 6 || p.z > b.maxZ - 6;
+  const { extent } = config;
+  const offMap = (p) => extent.some((a, i) => nearSegment(a, extent[(i + 1) % extent.length], p.x, p.z) < 7);
   for (const { outer, holes } of config.land) {
     for (const ring of [outer, ...holes]) {
       const line = inset(ring, ring === outer ? 0.7 : -0.7);

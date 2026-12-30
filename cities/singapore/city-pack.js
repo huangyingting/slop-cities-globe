@@ -10,6 +10,7 @@ const vehicles = {
   labels: { car: 'Taxi' },
   taxi: { roofBox: '#f4f6f8', paints: [0x1f63c3, 0x1f63c3, 0xf2c200, 0x1f63c3, 0xc9cdd2, 0x1f63c3, 0xc8102e], player: 0x1f63c3, badge: 0xffffff, numbers: ['TAXI', 'TAXI'] },
   boroTaxis: false,
+  pickups: false,
   plates: {
     region: '',
     bus: { plate: 0x17191c, ink: 0xf2f2ee },

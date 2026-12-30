@@ -1,17 +1,19 @@
 import * as THREE from 'three/webgpu';
 import { BODY_SPECS, buildCarGeometry, buildCarProxyGeometry, createLoftedCarMaterial, carStyleCode, withCarSeed } from './cars.js';
+import { CITY } from './active-city.js';
 import { flagRange } from '../shared/batching.js';
 
 // Cars parked along the curb: fully modelled near the player, coarse further out
 
-const KINDS = ['sedan', 'suv', 'sedan', 'minivan', 'suv', 'sedan', 'pickup', 'van'];
+const MIX = ['sedan', 'suv', 'sedan', 'minivan', 'suv', 'sedan', 'pickup', 'van'];
 const PAINTS = [0xeceef0, 0x14171c, 0x8d9298, 0x4a4f56, 0xc4c8cc, 0x223a63, 0x7a1f22, 0x2f4a3b, 0x5d6b7a, 0xb8a88c];
 const NEAR = { range: 75, count: 40 }, FAR = { range: 420, count: 260 }; // a kind
 const RESTREAM = 12; // m the player moves before the cars are sorted again
 
 /** `spots`: [{ x, z, heading }]; returns { colliders, update(position) } */
 function createParkedCars(group, spots) {
-  const kinds = [...new Set(KINDS)];
+  const mix = CITY.vehicles.pickups ? MIX : MIX.filter((k) => k !== 'pickup');
+  const kinds = [...new Set(mix)];
   const meshes = Object.fromEntries(kinds.map((kind) => {
     const spec = BODY_SPECS[kind];
     const material = createLoftedCarMaterial(spec);
@@ -30,7 +32,7 @@ function createParkedCars(group, spots) {
   }));
 
   const cars = spots.map((s, i) => {
-    const kind = KINDS[(i * 7 + (i >> 3)) % KINDS.length];
+    const kind = mix[(i * 7 + (i >> 3)) % mix.length];
     const paint = new THREE.Color(kind === 'van' ? 0xeceef0 : PAINTS[(i * 13 + (i >> 2)) % PAINTS.length]);
     const spec = BODY_SPECS[kind];
     return {
