@@ -9,6 +9,7 @@ import {
   dot,
   inverseSqrt,
   output,
+  diffuseColor,
   pmremTexture,
   positionWorld,
   cameraPosition,
@@ -22,6 +23,8 @@ import {
 } from 'three/tsl';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
+import { LIMITS } from '../core/device.js';
+import { snowOver, uSnow } from './snow.js';
 import { CitySunLightNode, updateDistantShadows } from './city-light.js';
 
 // Atmospheric sky, environment lighting, sunlight and time-of-day presets.
@@ -97,6 +100,11 @@ function blendStates(a, b, t, out) {
   return out;
 }
 
+// The haze thins out over this height (m); fog lies lower, with the tallest towers and bridges standing out of it
+const HAZE_HEIGHT = 900;
+const FOG_HEIGHT = 140;
+const FOG_DENSITY = 0.011;
+
 class LightingSystem {
   /** `presets`: the city's times of day, by id. `cityUniforms`: what its materials read of the light */
   constructor(scene, renderer, { presets, cityUniforms }) {
@@ -107,6 +115,9 @@ class LightingSystem {
     // The weather over the time of day, 0 to 1 (setWeather)
     this.rain = 0;
     this.wetness = 0;
+    this.clouds = 0;
+    this.fog = 0;
+    this.snow = 0; // lying
     // What is shown, and a change of time of day under way (blending `from` into `to`)
     this.state = lightingState();
     this.from = lightingState();
@@ -167,7 +178,7 @@ class LightingSystem {
     // Two-cascade sunlight (the moon at night) points from its position toward the origin; no target object is needed.
     this.sunLight = new SunLight(this.presets.golden.lightColor, this.presets.golden.lightIntensity);
     this.sunLight.position.copy(this.presets.golden.sunDir);
-    this.sunLight.castShadow = true;
+    this.sunLight.castShadow = LIMITS.shadows;
     // Two cascades share a 4096x2048 atlas (2048px tiles), cutting shadow-map texel fill by 56% vs 3072px tiles.
     const tile = 2048;
     this.sunLight.shadow.mapSize.set(tile, tile);
@@ -208,7 +219,8 @@ class LightingSystem {
     // radiance just above the horizon in their view direction (sun glow included), through an exponential haze layer
     // so helicopter / observatory views stay clearer than the horizon.
     this.uFogDensity = uniform(this.presets.golden.fogDensity).setGroup(renderGroup);
-    this.uFogHeight = uniform(900.0).setGroup(renderGroup);
+    this.uFogHeight = uniform(HAZE_HEIGHT).setGroup(renderGroup);
+    this.uFogBlur = uniform(0).setGroup(renderGroup);
     if (this.envRenderTarget) this.scene.fogNode = this.createAerialFogNode();
   }
 
@@ -217,7 +229,7 @@ class LightingSystem {
     const dist = length(toFrag);
     const dir = toFrag.div(max(dist, 0.001));
     const horizonDir = normalize(vec3(dir.x, max(dir.y, 0.015), dir.z));
-    const skyColor = pmremTexture(this.envRenderTarget.texture, horizonDir, float(0.0)).rgb;
+    const skyColor = pmremTexture(this.envRenderTarget.texture, horizonDir, this.uFogBlur).rgb; // (thick fog has no clouds in it)
     // Mean haze density exp(-y / H) along the ray between the fragment and the camera
     const H = this.uFogHeight;
     const ya = max(positionWorld.y, 0.0);
@@ -235,7 +247,7 @@ class LightingSystem {
     const phase = inverseSqrt(k.mul(k).mul(k)).mul((1 - g * g) / (4 * Math.PI));
     // Further out the sky-coloured fog takes over, which carries the sun's glow already
     const inscatter = this.uHazeSunColor.mul(phase).mul(float(1.0).sub(exp(tau.negate()))).mul(float(1.0).sub(factor));
-    return Fn(() => vec4(mix(output.rgb, skyColor, factor).add(inscatter), output.a))();
+    return Fn(({ material }) => vec4(mix(snowOver(output.rgb, diffuseColor.rgb, material), skyColor, factor).add(inscatter), output.a))();
   }
 
   bakeEnvironmentMap() {
@@ -277,18 +289,18 @@ class LightingSystem {
     this.transition = { start: performance.now(), seconds, baked: -Infinity };
   }
 
-  setWeather({ rain = this.rain, wetness = this.wetness }) {
-    const overcast = rain !== this.rain;
-    this.rain = rain;
-    this.wetness = wetness;
+  setWeather({ rain = this.rain, wetness = this.wetness, clouds = this.clouds, fog = this.fog, snow = this.snow }) {
+    const overcast = Math.max(rain, clouds) !== this.cover;
+    Object.assign(this, { rain, wetness, clouds, fog, snow });
     if (!this.transition) this.applyState(this.state, overcast);
   }
 
   applyState(s, bake = true) {
-    const { rain } = this;
+    const { rain, fog, snow } = this;
+    const cover = this.cover = Math.max(rain, this.clouds);
     // The directional light is the sun by day and the moon once the sun has set
     this.sunLight.color.copy(s.lightColor);
-    this.sunLight.intensity = s.lightIntensity * (1 - 0.82 * rain); // clouds hide it
+    this.sunLight.intensity = s.lightIntensity * (1 - 0.82 * cover) * (1 - 0.6 * fog); // clouds hide it
     this.sunLight.position.copy(s.lightDir);
     this.sunLight.updateMatrixWorld();
     this.uHazeSunDir.value.copy(s.lightDir);
@@ -297,16 +309,21 @@ class LightingSystem {
 
     this.hemiLight.color.copy(s.hemiSky);
     this.hemiLight.groundColor.copy(s.hemiGround);
-    this.hemiLight.intensity = s.hemiIntensity * (1 + 0.25 * rain); // and scatter it
+    this.hemiLight.intensity = s.hemiIntensity * (1 + 0.25 * cover) * (1 + 0.25 * snow); // and scatter it
 
     this.scene.fog.color.copy(s.fogColor);
-    this.scene.fog.density = s.fogDensity * (1 + 5 * rain);
-    if (this.uFogDensity) this.uFogDensity.value = this.scene.fog.density;
+    this.scene.fog.density = s.fogDensity * (1 + 5 * rain) + FOG_DENSITY * fog;
+    if (this.uFogDensity) {
+      this.uFogDensity.value = this.scene.fog.density;
+      this.uFogHeight.value = HAZE_HEIGHT * (FOG_HEIGHT / HAZE_HEIGHT) ** Math.min(1, fog * 2);
+      this.uFogBlur.value = Math.min(0.6, fog);
+    }
+    uSnow.value = snow;
 
     // Update physical Preetham SkyMesh uniforms
     this.sky.mieCoefficient.value = s.mieCoefficient;
-    this.sky.cloudCoverage.value = s.cloudCoverage + (0.95 - s.cloudCoverage) * rain;
-    this.sky.cloudDensity.value = s.cloudDensity + (0.8 - s.cloudDensity) * rain;
+    this.sky.cloudCoverage.value = s.cloudCoverage + (0.95 - s.cloudCoverage) * cover;
+    this.sky.cloudDensity.value = s.cloudDensity + (0.8 - s.cloudDensity) * cover;
     const skySun = this.sky.sunPosition.value.copy(s.sunDir);
     if (skySun.y < SKY_SUN_MIN_Y) {
       const k = Math.sqrt(1 - SKY_SUN_MIN_Y * SKY_SUN_MIN_Y) / Math.hypot(skySun.x, skySun.z);
@@ -323,7 +340,7 @@ class LightingSystem {
     this.cityUniforms.uSkyTopColor.value.copy(s.skyTop);
     this.cityUniforms.uSkyHorizonColor.value.copy(s.skyHorizon);
     this.cityUniforms.uInteriorGlow.value = s.interiorGlow;
-    this.cityUniforms.uRoadWetness.value = Math.max(s.roadWetness, this.wetness, rain * 0.9);
+    this.cityUniforms.uRoadWetness.value = Math.max(s.roadWetness * (1 - snow), this.wetness, rain * 0.9);
 
     this.scene.environmentIntensity = s.envIntensity;
     if (bake) this.bakeEnvironmentMap();

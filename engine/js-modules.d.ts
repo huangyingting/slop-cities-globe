@@ -3,9 +3,14 @@ declare module '@/engine/core/city-runtime.js' {
   export const createCityWorld: CreateCityWorld;
 }
 
+declare module '@/engine/core/device.js' {
+  export const PHONE: boolean;
+  export const LIMITS: { lights: number; antialias: boolean };
+}
+
 declare module '@/engine/core/graphics-settings.js' {
   import type { GraphicsSettings } from '@/engine/core/types';
-  export const GRAPHICS_PRESETS: Record<string, Omit<GraphicsSettings, 'exposureOffset' | 'wetness' | 'rain'>>;
+  export const GRAPHICS_PRESETS: Record<string, Omit<GraphicsSettings, 'exposureOffset' | 'wetness' | 'rain' | 'clouds' | 'fog' | 'snow' | 'snowfall'>>;
 }
 
 declare module '@/engine/shared/touch-controls.js' {
@@ -26,6 +31,7 @@ declare module '@/engine/shared/gamepad-controls.js' {
       onCycleCamera?: (step: number) => void;
       onToggleMap?: () => void;
       onCloseMap?: () => void;
+      onAct?: () => void;
     });
     reset(): void;
     update(dt: number): void;

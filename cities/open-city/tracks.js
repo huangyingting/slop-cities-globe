@@ -46,6 +46,7 @@ export function buildTracks(scene, { segments, gauge, slot }) {
     for (const track of [-TRACK, TRACK]) for (const [off, width] of [[-gauge / 2, 0.09], [gauge / 2, 0.09], ...(slot ? [[0, 0.05]] : [])]) strip(a, b, track + off, width);
   }
   const steel = new THREE.MeshStandardNodeMaterial({ color: 0x7d8286, roughness: 0.34, metalness: 0.75 });
+  steel.userData.snow = 0;
   for (const position of cells.values()) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));

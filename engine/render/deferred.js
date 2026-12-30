@@ -3,8 +3,9 @@ import {
   Fn, If, Loop, pass, mrt, output, float, int, ivec2, vec2, vec3, vec4, normalize, normalView, normalViewGeometry, metalness, roughness, emissive,
   diffuseColor, ambientOcclusion, positionView, positionWorld, positionViewDirection, positionGeometry,
   cameraProjectionMatrixInverse, cameraWorldMatrix, screenUV, screenCoordinate, textureSize, getViewPosition, overrideNodes, context,
-  velocity, velocityViewZ, texture, rtt, packNormalToOctahedral, unpackOctahedralToNormal, isBackgroundDepth, max, min, clamp, sqrt, array, mat4
+  velocity, velocityViewZ, texture, rtt, packNormalToOctahedral, unpackOctahedralToNormal, isBackgroundDepth, max, min, mix, clamp, sqrt, array, mat4
 } from 'three/tsl';
+import { SNOW_COLOR, snowCover } from './snow.js';
 import { G_BUFFER_LAYER, FORWARD_LAYER, DEFERRED_LAYER } from './scene-culling.js';
 
 // Deferred lighting: every light, shadow, environment and fog term is compiled once, not once per material.
@@ -82,12 +83,16 @@ function createGBufferMRT() {
     return deferredMaterials.has(mat) ? deferred : (typeof forward === 'function' ? forward(mat) : forward);
   })();
   const encodedNormal = packNormalToOctahedral(normalView);
+  const albedo = Fn(({ material }) => {
+    const cover = snowCover(material);
+    return cover ? mix(diffuseColor.rgb, SNOW_COLOR, cover) : diffuseColor.rgb;
+  })();
   return mrt({
     // Emission. Its alpha is the coverage of the materials with alphaToCoverage.
     output: forMaterial(vec4(emissive, diffuseColor.a), (mat) => vec4(0, 0, 0, mat.alphaToCoverage ? diffuseColor.a : 1)),
     normal: encodedNormal,
     velocity: vec4(velocity, velocityViewZ, forMaterial(ambientOcclusion, float(1))),
-    surface: forMaterial(vec4(sqrt(diffuseColor.rgb), 0), vec4(0, 0, 0, 1)), // 1 where there is nothing to light
+    surface: forMaterial(vec4(sqrt(albedo), 0), vec4(0, 0, 0, 1)), // 1 where there is nothing to light
     // Also of forward materials: SSR only traces what has metalness, so the little that damp asphalt has must not round to 0
     gloss: vec2(roughness.oneMinus(), metalness.greaterThan(0).select(max(metalness, 1 / 255), 0)),
     normalSquared: vec4(encodedNormal.dot(encodedNormal).div(2)) // its resolve minus that of the normal, squared, is their variance
@@ -299,6 +304,7 @@ function createDeferredPasses(scene, camera, samples, resolutionScale) {
 
   const material = new THREE.MeshStandardNodeMaterial({ depthTest: false, depthWrite: false });
   material.name = 'DeferredLighting';
+  material.userData.snow = 0; // in the G-buffer
   material.maskNode = rest.y.greaterThan(0.5).and(coverage.greaterThan(samples > 1 ? 0.5 : 0.001));
   material.colorNode = covered(albedo.rgb).clamp().pow2();
   material.normalNode = unpackOctahedralToNormal(normalGloss.xy);
@@ -339,6 +345,13 @@ function createDeferredPasses(scene, camera, samples, resolutionScale) {
           sum.addAssign(vec4(light.rgb, 1).mul(light.a));
         });
       }
+      // Where none of them could be told, what is around it will do: nothing would be a black dot
+      If(sum.a.lessThan(0.5), () => {
+        for (const [x, y] of EDGE_OFFSETS.slice(0, 4)) {
+          const light = lit.load(coord.add(ivec2(x, y))).toConst();
+          sum.addAssign(vec4(light.rgb, 1).mul(light.a));
+        }
+      });
       color.assign(sum.rgb.div(max(sum.a, 1)));
     });
     return vec4(color, 1);

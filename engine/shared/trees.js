@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { LIMITS } from '../core/device.js';
 import { createTreeMaterial } from '../city/tsl-materials.js';
 import { createTreeImpostors, createImpostorCard } from './tree-impostors.js';
 import { polygonBoxOverlaps } from './building-collision.js';
@@ -889,12 +890,12 @@ function buildTreeGeometries(speciesIndex, variant, atlas) {
 // 5. TREE FIELD: per-tree level of detail, with spatial cells culled separately in the view and shadow passes
 // =====================================================================================================================
 const TREE_CELL_SIZE = 200;
-const LOD_NEAR = 26; // full detail within (m)
-const LOD_MID = 75; // fewer, larger cards within; impostors beyond
+const LOD_NEAR = 26 * LIMITS.trees; // full detail within (m)
+const LOD_MID = 75 * LIMITS.trees; // fewer, larger cards within; impostors beyond
 const LOD_HYSTERESIS = 6;
 // Draw distance per tier (0 park & plaza, 1 avenue & esplanade, 2 cross-street); at street level everything beyond
 // LOW_CUTOFF is behind the buildings anyway
-const MAX_DIST = [3000, 1600, 950];
+const MAX_DIST = [3000, 1600, 950].map((d) => d * LIMITS.trees);
 const LOW_CUTOFF = 1150;
 
 // Placement checks run once, against nearby buildings and bridge structures.

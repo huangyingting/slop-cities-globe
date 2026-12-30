@@ -17,6 +17,10 @@ export type GraphicsSettings = {
   exposureOffset: number;
   wetness: number;
   rain: number;
+  clouds: number;
+  fog: number;
+  snow: number;
+  snowfall: number;
 };
 
 export type Teleport = { id: string; name: string; x: number; z: number; heading?: number };
@@ -45,33 +49,55 @@ export type CityWorld = {
   lightingSystem: { activePresetId: string };
   audioSystem: { enabled: boolean; supported: boolean; setEnabled: (on: boolean) => void; honk: (entity: unknown) => void };
   mapSystem: { isFullMapOpen: boolean; toggleFullMap: (open: boolean) => void };
+  play: { act: () => void; card: () => PlayCard | null };
   settings: GraphicsSettings;
   frame: (delta: number) => void;
   teleportTo: (x: number, z: number, heading?: number) => void;
   setGraphics: (patch: Partial<GraphicsSettings>) => void;
   setTime: (id: string) => void;
+  setWeather: (id: string) => void;
+  setSeason: (id: string) => void;
+  /** `live`: what to say about the real weather, once it is known */
+  sky: { weather: string; season: string; live: string | null };
   onResize: (width: number, height: number) => void;
   dispose: () => void;
 };
 
 export type CreateCityWorld = (options: {
   city: CityPack;
+  place: { lat: number; lon: number; blossom?: number };
   renderer: unknown;
   scene: Scene;
   onProgress: (percent: number, message: string) => void;
   isCancelled: () => boolean;
 }) => Promise<CityWorld | null>;
 
+/** The fare being driven or the bus coming by (engine/play/), and what the action key does about it */
+export type PlayCard = {
+  kind: 'taxi' | 'ride';
+  tone?: 'pickup' | 'ride' | 'paid';
+  title: string | null;
+  detail: string | null;
+  bar?: number; // 0 to 1
+  barLabel?: string;
+  note?: string | null;
+  action: string;
+};
+
 /** What the HUD shows, a few times a second */
 export type HudState = {
   mode: string;
   camera: string;
   time: string;
+  weather: string;
+  season: string;
+  live: string | null;
   place: string;
   speed: number; // km/h
   altitude: number; // m
   sound: boolean;
   mapOpen: boolean;
+  card: PlayCard | null;
   touch: boolean; // played by touch, not with keyboard and mouse
   settings: GraphicsSettings;
   fps: number | null; // until measured
@@ -83,9 +109,12 @@ export type CityControls = {
   setMode: (id: string) => void;
   setCamera: (id: string) => void;
   setTime: (id: string) => void;
+  setWeather: (id: string) => void;
+  setSeason: (id: string) => void;
   teleport: (id: string) => void;
   toggleMap: (open?: boolean) => void;
   toggleSound: () => void;
   honk: () => void;
+  act: () => void;
   setGraphics: (patch: Partial<GraphicsSettings>) => void;
 };

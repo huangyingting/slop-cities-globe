@@ -881,6 +881,7 @@ function personLook(pose, base) {
  */
 function createPersonMaterial(pose, detail = 1) {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+  mat.userData.snow = 0;
   const base = int(instanceIndex).mul(STRIDE);
   const info = pose.element(base.add(STRIDE - 1)); // seed, female, girth, hair
   const look = personLook(pose, base);

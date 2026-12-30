@@ -230,6 +230,25 @@ kbd {
 .game-stage[data-ready='true'] .minimap { visibility: visible; }
 .game:has(.hud[data-hidden='true']) .minimap { display: none; }
 
+/* The fare being driven, or the bus to catch: over the map */
+.job { --tone: var(--line); position: absolute; left: var(--edge); bottom: calc(max(var(--edge), env(safe-area-inset-bottom)) + 164px); width: 264px; display: grid; gap: 4px; padding: 13px 14px 10px; border-radius: 16px; background: var(--paper); box-shadow: var(--lift); border-top: 5px solid var(--tone); pointer-events: auto; }
+.job[data-tone='pickup'] { --tone: var(--taxi); }
+.job[data-tone='ride'] { --tone: #19b5d8; }
+.job[data-tone='paid'] { --tone: #2fb35d; }
+.job strong { font: 800 20px/1.1 var(--display); }
+.job span { font-weight: 600; font-variant-numeric: tabular-nums; }
+.job small { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.job-bar { height: 6px; margin-top: 5px; border-radius: 3px; background: var(--fog); overflow: hidden; }
+.job-bar div { height: 100%; background: var(--tone); transform-origin: left; transition: transform 200ms linear; }
+.job button { display: flex; align-items: center; gap: 9px; min-height: 40px; margin: 6px -4px 0; padding: 0 12px; border-radius: 10px; background: var(--fog); font-weight: 700; }
+.job button:hover { background: var(--line); }
+.job button svg { width: 20px; height: 20px; }
+.job button kbd { margin-left: auto; }
+.job:not(:has(strong)) { width: auto; padding: 0; border: 0; border-radius: 12px; }
+.job:not(:has(strong)) span { padding: 10px 14px 0; }
+.job:not(:has(strong)) button { margin: 0; background: none; min-height: 44px; padding: 0 14px; }
+.job:not(:has(strong)) button:hover { background: var(--fog); }
+
 .panel { position: absolute; top: calc(var(--edge) + 54px); right: var(--edge); width: 360px; max-height: calc(100% - var(--edge) * 2 - 54px); display: flex; flex-direction: column; border-radius: 18px; background: var(--paper); box-shadow: 0 2px 6px rgba(12, 22, 36, 0.18), 0 20px 60px rgba(12, 22, 36, 0.35); animation: drop 150ms ease-out; }
 .panel header { display: flex; align-items: center; justify-content: space-between; padding: 16px 14px 8px 20px; }
 .panel h2 { font: 800 27px/1 var(--display); }
@@ -298,6 +317,8 @@ kbd {
 /* ---- Small screens ---------------------------------------------------------------------------------------------- */
 
 @media (max-width: 1080px) {
+  .hud-weather { width: 72px; }
+  .hud-weather .select-value { display: none; }
   .hud-camera { width: 72px; }
   .hud-camera .select-value { display: none; }
 }
@@ -325,6 +346,8 @@ kbd {
   .hud-hint { display: none; }
   .hud-hide { display: none; }
   .minimap { top: 118px; bottom: auto; width: 112px; height: 112px; border-width: 3px; }
+  .job { left: calc(var(--edge) + 122px); top: 118px; bottom: auto; width: min(250px, 100vw - var(--edge) * 2 - 122px); padding: 9px 11px 8px; }
+  .job strong { font-size: 17px; }
   .panel { top: auto; left: var(--edge); bottom: var(--edge); width: auto; max-height: 70%; }
   .map { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .map-side { padding: 14px; max-height: 40vh; }
@@ -343,12 +366,19 @@ kbd {
 .hud[data-touch='true'] .hud-modes .select-value { display: block; }
 .game:has(.hud[data-touch='true']) .minimap { top: calc(var(--edge) + 58px); bottom: auto; width: 104px; height: 104px; }
 .hud[data-touch='true'] .panel { top: calc(var(--edge) + 52px); bottom: auto; left: auto; width: min(360px, 100% - var(--edge) * 2); max-height: calc(100% - var(--edge) * 2 - 52px); z-index: 1; }
+.hud[data-touch='true'] .job { left: calc(var(--edge) + 114px); top: calc(var(--edge) + 58px); bottom: auto; width: min(250px, 100vw - var(--edge) * 2 - 114px); padding: 9px 11px 8px; }
+.hud[data-touch='true'] .job strong { font-size: 17px; }
+.hud[data-touch='true'] .job:not(:has(strong)) { width: auto; padding: 0; }
+.hud[data-touch='true'] .job small:last-of-type:not(:only-of-type) { display: none; }
+.panel-season { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-weight: 600; }
+.panel-season .select { width: auto; box-shadow: none; background: var(--fog); }
 .panel-view { display: grid; gap: 6px; justify-items: start; }
 .panel-view > div { display: flex; gap: 8px; }
 .panel-view .select, .panel-view .chip { width: auto; max-width: none; padding: 0 12px; box-shadow: none; background: var(--fog); }
 .panel-view .select-value { display: block; }
 .game:has(.hud[data-touch='true'] .panel) #touch-controls { visibility: hidden; }
 @media (max-width: 700px) {
+  [data-steer='true'] [data-touch-action='up'] { display: none; } /* no room */
   #touch-controls { bottom: calc(max(20px, env(safe-area-inset-bottom)) + 68px); }
 }
 

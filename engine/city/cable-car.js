@@ -103,6 +103,6 @@ function buildTramGeometry() {
 }
 
 export const RAILCARS = {
-  cableCar: { spec: CABLE_CAR, build: buildCableCarGeometry, material: createCableCarMaterial },
-  tram: { spec: TRAM, build: buildTramGeometry, material: createCableCarMaterial }
+  cableCar: { name: 'Cable car', spec: CABLE_CAR, build: buildCableCarGeometry, material: createCableCarMaterial },
+  tram: { name: 'Tram', spec: TRAM, build: buildTramGeometry, material: createCableCarMaterial }
 };

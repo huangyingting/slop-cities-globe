@@ -1,4 +1,5 @@
 import { MAP_INK, MAP_THEME as MAP, mapFont } from '../shared/map-theme.js';
+import { drawRoute, drawWaypoint } from '../shared/map-route.js';
 
 // Minimap and full-screen map drawn from the same geography and building footprints as the 3D city (1 unit = 1 m,
 // -z up). `geography`:
@@ -277,38 +278,6 @@ function drawPlayerArrow(ctx, tipY, halfWidth, tailY) {
   ctx.fill();
 }
 
-// GPS route from the player to the waypoint, along the grid (x first, then z): taxi yellow on a dark casing
-function drawRoute(ctx, x0, y0, x1, y1, width) {
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y0);
-  ctx.lineTo(x1, y1);
-  ctx.strokeStyle = MAP.halo;
-  ctx.lineWidth = width + 3;
-  ctx.stroke();
-  ctx.strokeStyle = MAP.route;
-  ctx.lineWidth = width;
-  ctx.stroke();
-}
-
-// Waypoint: a taxi-yellow target
-function drawWaypoint(ctx, x, y, r) {
-  ctx.fillStyle = MAP.halo;
-  ctx.beginPath();
-  ctx.arc(x, y, r + 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = MAP.route;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = MAP.halo;
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.38, 0, Math.PI * 2);
-  ctx.fill();
-}
-
 const overlaps = (boxes, b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
 
 class CityMapSystem {
@@ -358,6 +327,8 @@ class CityMapSystem {
     this.searchPath = null;
     this.textWidths = new Map();
     this.waypoint = geography.firstWaypoint ?? null;
+    this.route = null; // (navigation.js)
+    this.goal = null; // where a job leads, instead of the waypoint
 
     // Street names measured before the web font arrived would be spaced for the fallback font: measure & draw again
     if (document.fonts) {
@@ -894,13 +865,10 @@ class CityMapSystem {
       }
     }
 
-    // GPS route to the active waypoint
-    if (this.waypoint) {
-      const wx = toX(this.waypoint.x);
-      const wy = toY(this.waypoint.z);
-      drawRoute(ctx, 0, 0, wx, wy, 3);
-      drawWaypoint(ctx, wx, wy, 4.5);
-    }
+    // The way to the active waypoint
+    drawRoute(ctx, this.route, toX, toY, 3);
+    const goal = this.goal ?? this.waypoint;
+    if (goal) drawWaypoint(ctx, toX(goal.x), toY(goal.z), 4.5, goal.color);
 
     // Landmark blips
     for (const lm of this.geography.landmarks) {
@@ -983,13 +951,10 @@ class CityMapSystem {
     const toX = (wx) => v.toX(wx);
     const toY = (wz) => v.toY(wz);
 
-    // GPS route on the full map
-    if (this.waypoint) {
-      const wx = toX(this.waypoint.x);
-      const wy = toY(this.waypoint.z);
-      drawRoute(ctx, toX(ent.position.x), toY(ent.position.z), wx, wy, 4);
-      drawWaypoint(ctx, wx, wy, 7);
-    }
+    // The same on the full map
+    drawRoute(ctx, this.route, toX, toY, 4);
+    const goal = this.goal ?? this.waypoint;
+    if (goal) drawWaypoint(ctx, toX(goal.x), toY(goal.z), 7, goal.color);
 
     // Live Player Blip & Heading Arrow, with a slow pulse to find it at a glance
     const px = toX(ent.position.x);

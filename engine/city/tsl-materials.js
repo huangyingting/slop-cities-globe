@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { isSeasonal, seasonTint, speckle, stillOn, uFallen } from '../shared/season.js';
 import {
   Fn,
   float,
@@ -1847,8 +1848,12 @@ function createTreeMaterial({ texture: leafAtlas, normals: leafNormals }, { stil
     return withPreviousPosition(p.add(sway).add(vec3(0.0, bob, 0.0)).add(normalLocal.mul(flutter)));
   })();
 
-  // Coverage: leaf cards from the atlas; bark is opaque from outside (its back faces are dropped)
-  const alpha = mix(float(frontFacing), leaf.a, isLeaf);
+  // Coverage: leaf cards from the atlas; bark is opaque from outside (its back faces are dropped). Of a card whose leaves
+  // have fallen only the twigs are left. (The pictures of distant trees are taken in summer.)
+  const leafy = still ? float(1.0) : stillOn(aData, aTree.w);
+  const tint = still ? aData.xyz : seasonTint(aData).toVar();
+  const twigs = smoothstep(0.25, 0.5, leaf.b).mul(leaf.a);
+  const alpha = mix(float(frontFacing), mix(twigs, leaf.a, leafy), isLeaf);
   mat.alphaTest = 0.5;
 
   mat.colorNode = Fn(() => {
@@ -1857,7 +1862,6 @@ function createTreeMaterial({ texture: leafAtlas, normals: leafNormals }, { stil
     If(isLeaf.greaterThan(0.5), () => {
       // Leaves: per-tree tint x atlas brightness, a share of sun-yellowed and of cooler leaves, brown twigs & stalks,
       // darker deep in the crown
-      const tint = aData.xyz;
       const base = tint.mul(texel.r.mul(1.4));
       const warm = smoothstep(0.62, 1.0, texel.g).mul(0.55);
       const cool = smoothstep(0.38, 0.0, texel.g).mul(0.45);
@@ -1896,7 +1900,7 @@ function createTreeMaterial({ texture: leafAtlas, normals: leafNormals }, { stil
   // Sky light: street-canyon occlusion, deep inside the crown far less
   mat.aoNode = crownAO.mul(0.75).add(0.25);
 
-  mat.translucencyNode = leafTranslucency(aData.xyz, leaf.r, crownAO).mul(isLeaf);
+  mat.translucencyNode = leafTranslucency(tint, leaf.r, crownAO).mul(isLeaf).mul(leafy);
   mat.receivedShadowPositionNode = foliageShadowPosition(isLeaf);
 
   return mat;
@@ -2027,15 +2031,20 @@ function createTreeImpostorMaterial(atlas, outlines) {
   const isLeaf = smoothstep(0.1, 0.3, surface.a);
   const crownAO = mix(float(0.6), clamp(surface.a.sub(0.3).div(0.7), 0.0, 1.0), isLeaf);
 
-  // The pictures have a tint of 0.5
-  mat.colorNode = vec4(albedo.rgb.mul(mix(vec3(1.0), aData.xyz.mul(2.0), isLeaf)), albedo.a);
+  // The pictures have a tint of 0.5. A bare crown is a haze of twigs, thinner where its leaves were.
+  const gone = uFallen.mul(isSeasonal(aData)).toVar();
+  const spot = speckle(vAcross.mul(46.0), vView.w.mul(5.0));
+  const kept = step(gone.mul(0.62).mul(isLeaf), spot);
+  const tint = seasonTint(aData).toVar();
+  const leafColor = mix(tint.mul(2.0), vec3(0.42, 0.36, 0.3), smoothstep(0.5, 1.0, gone));
+  mat.colorNode = vec4(albedo.rgb.mul(mix(vec3(1.0), leafColor, isLeaf)), albedo.a.mul(kept));
   mat.roughnessNode = mix(float(0.93), float(0.65), isLeaf);
   mat.normalNode = Fn(() => {
     const n = turned(surface.xyz.mul(2.0).sub(1.0).div(scale));
     return normalize(cameraViewMatrix.mul(vec4(n, 0.0)).xyz);
   })();
   mat.aoNode = crownAO.mul(0.75).add(0.25);
-  mat.translucencyNode = leafTranslucency(aData.xyz, float(0.6), crownAO).mul(isLeaf);
+  mat.translucencyNode = leafTranslucency(tint, float(0.6), crownAO).mul(isLeaf).mul(gone.oneMinus());
   mat.selfShadowNode = smoothstep(0.0, 0.8, crownAO).mul(0.65).add(0.08); // by eye, next to the geometry
   return mat;
 }
@@ -2494,6 +2503,7 @@ function createRoadSurfaceMaterial() {
     metalness: 0.0,
     roughness: 0.65
   });
+  mat.userData.snow = 0.4; // driven off
 
   // Albedos: weathered asphalt between its dark binder & its exposed stone (9% on average), utility-cut patches either
   // fresh blacktop or old & greyer, black tar sealant; cast iron (bare & polished: its specular colour as a metal) and
@@ -3202,6 +3212,7 @@ function createWaterMaterial() {
     metalness: 0.0,
     roughness: 0.25
   });
+  mat.userData.snow = 0;
 
   const waveTex = getWaterWaveTexture();
   const harbourY = ISLAND_BOUNDS ? ISLAND_BOUNDS.waterLevel : -2.2;

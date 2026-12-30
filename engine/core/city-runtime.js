@@ -8,13 +8,19 @@ import { setupOcclusionCulling, updateOcclusionCulling, hideOccludedFromGBuffer 
 import { createRendering } from '../render/rendering.js';
 import { precompileShaders, renderWarmUpFrame } from '../render/shader-warmup.js';
 import { applyGraphics, loadGraphicsSettings, setShadowTile } from './graphics-settings.js';
-import { Rain } from './weather.js';
+import { Rain, Snow, WEATHER, liveConditions } from './weather.js';
+import { LIMITS, PHONE } from './device.js';
+import { releaseUploadedArrays } from '../render/release-arrays.js';
+import { setSeason } from '../shared/season.js';
+import { createPlay } from '../play/play.js';
 
 // Builds any city pack (cities/registry.ts) into a running world: its models, lit and drawn by the shared pipeline in
 // engine/render/, with its traffic, player, cameras, sound and map.
 
 const TIME_CHANGE = 2; // s
 const SAVE_INTERVAL = 5000; // ms
+const RELEASE_INTERVAL = 20000; // ms
+const LIVE_INTERVAL = 600000; // ms
 const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Player positions from the last visit, or the city's spawn point */
@@ -53,10 +59,10 @@ function savePlayer(key, controllerManager) {
 }
 
 /**
- * `city`: a city pack. `isCancelled`: whether the player has left while it was loading.
+ * `city`: a city pack. `place`: { lat, lon, blossom? } of the city. `isCancelled`: whether the player has left while it was loading.
  * Returns null if so, and else what the interface controls (components/UnifiedCityCanvas.tsx).
  */
-export async function createCityWorld({ city, renderer, scene, onProgress, isCancelled }) {
+export async function createCityWorld({ city, place, renderer, scene, onProgress, isCancelled }) {
   const { build } = city;
   city.activate?.();
   registerCityContext(city.context);
@@ -122,9 +128,12 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
     controllerManager, cameraSystem, trafficSystem, allBlocks: cityBlocks.allBlocks, onTeleport: teleportTo,
   });
   const rain = new Rain(scene);
+  const snow = new Snow(scene);
+  const play = createPlay(scene, { city, trafficSystem, controllerManager, mapSystem, audioSystem });
 
   const cullingRoots = city.staticGroups.map((name) => scene.getObjectByName(name)).filter(Boolean);
-  setupOcclusionCulling(scene, setupSceneCulling(scene, cullingRoots, lightingSystem.sunLight.shadow));
+  if (!LIMITS.shadows) scene.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+  setupOcclusionCulling(scene, setupSceneCulling(scene, cullingRoots, LIMITS.shadows ? lightingSystem.sunLight.shadow : null));
 
   // Static matrices are final from here on; only what moves is updated every frame
   const dynamicRoots = [
@@ -159,9 +168,48 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
     return null;
   }
 
+  // The time of day, the weather and the season: as chosen, or all three as they are there now ('live')
+  const sky = { weather: 'clear', season: 'summer', live: null, nextLive: 0 };
+  const setGraphics = (patch) => applyGraphics(patch, { settings, rendering, lightingSystem });
+  function setTime(id) {
+    if (id === lightingSystem.activePresetId) return;
+    lightingSystem.transitionTo(id, TIME_CHANGE);
+    rendering.colorGrade.transitionTo(id, TIME_CHANGE);
+  }
+  function chooseSeason(id) {
+    sky.season = id;
+    setSeason(id, place);
+  }
+  function refreshLive() {
+    sky.nextLive = performance.now() + LIVE_INTERVAL;
+    liveConditions(place).then((now) => {
+      if (sky.weather !== 'live') return;
+      sky.live = `${now.temperature}°C`;
+      setGraphics(now.weather);
+      setTime(now.time);
+      chooseSeason(now.season);
+    }).catch((error) => {
+      console.warn('No live weather:', error.message);
+      if (sky.weather === 'live') sky.live = 'No connection';
+    });
+  }
+  function setWeather(id) {
+    sky.weather = id;
+    sky.live = null;
+    if (id === 'live') {
+      refreshLive();
+      return;
+    }
+    setGraphics(WEATHER[id]);
+    if (id === 'snow') chooseSeason('winter');
+  }
+  chooseSeason(sky.season);
+
   let elapsed = 0;
   let warmedUp = false;
   let nextSave = 0;
+  let nextRelease = 0;
+  let releaseArrays = null;
 
   function frame(delta) {
     const dt = Math.min(Math.max(delta, 0.001), 0.05);
@@ -169,28 +217,38 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
     elapsed += dt;
 
     controllerManager.update(dt, elapsed, cameraSystem.initialized ? cameraSystem.currentPos : null);
-    cameraSystem.update(dt, elapsed);
+    // On board a bus or tram, the camera follows it: it moves first. The traffic doesn't mind its passengers.
+    const { aboard } = play;
+    if (!aboard) cameraSystem.update(dt, elapsed);
     const player = controllerManager.getActiveEntity();
     const eye = cameraSystem.currentPos;
     if (streetDetails.signalClock) streetDetails.signalClock.value = elapsed;
-    trafficSystem.update(dt, elapsed, eye, player, controllerManager.activeMode, camera);
-    highwayTraffic.update(dt, camera, player, controllerManager.activeMode);
+    trafficSystem.update(dt, elapsed, eye, player, aboard ? 'helicopter' : controllerManager.activeMode, camera);
+    play.update(dt, elapsed);
+    if (aboard) cameraSystem.update(dt, elapsed);
+    highwayTraffic.update(dt, camera, player, aboard ? 'helicopter' : controllerManager.activeMode);
     boroughs.update?.(elapsed);
     landmarks.update?.(elapsed);
     cityBlocks.update(eye.x, eye.z);
     cityBlocks.updateLights?.(camera);
-    cityBlocks.updateRelief?.(camera, settings.relief);
+    if (!PHONE) cityBlocks.updateRelief?.(camera, settings.relief);
     streetDetails.update?.(camera);
     lightingSystem.update(camera.position);
     streetLight.update(renderer, eye, lightingSystem.sunLight, city.cityUniforms.uInteriorGlow.value);
     if (billboards?.update(renderer, camera, elapsed)) screenLight?.update(renderer);
     rain.update(dt, camera, settings.rain);
+    snow.update(camera, settings.snowfall);
+    if (sky.weather === 'live' && now > sky.nextLive) refreshLive();
     rendering.update(dt, player.mesh?.position ?? player.position);
     audioSystem.update(dt, elapsed, camera, lightingSystem.activePresetId === 'midnight');
     mapSystem.update();
     if (!document.hidden && now >= nextSave) {
       savePlayer(storageKey, controllerManager);
       nextSave = now + SAVE_INTERVAL;
+    }
+    if (releaseArrays && now >= nextRelease) {
+      releaseArrays();
+      nextRelease = now + RELEASE_INTERVAL;
     }
 
     if (warmedUp) { // the warm-up frame draws every chunk
@@ -217,16 +275,15 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
     return null;
   }
   audioSystem.ready = true;
+  // What the GPU has by now, and later on what it gets as the player comes near
+  const uploaded = [...cullingRoots, ...scene.children.filter((o) => o.userData.shadowProxy)];
+  releaseArrays = () => releaseUploadedArrays(renderer, uploaded, PHONE ? [] : ['facadeWall']);
+  releaseArrays();
 
   return {
-    camera, controllerManager, cameraSystem, lightingSystem, audioSystem, mapSystem, settings, frame,
+    camera, controllerManager, cameraSystem, lightingSystem, audioSystem, mapSystem, trafficSystem, play, settings, frame,
     teleportTo,
-    setGraphics: (patch) => applyGraphics(patch, { settings, rendering, lightingSystem }),
-    setTime(id) {
-      if (id === lightingSystem.activePresetId) return;
-      lightingSystem.transitionTo(id, TIME_CHANGE);
-      rendering.colorGrade.transitionTo(id, TIME_CHANGE);
-    },
+    setGraphics, setTime, setWeather, setSeason: chooseSeason, sky,
     onResize(width, height) {
       cameraSystem.onResize(width, height);
       rendering.updateResolution();

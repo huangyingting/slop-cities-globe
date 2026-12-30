@@ -1,4 +1,5 @@
 import { MAP_INK, MAP_THEME as MAP, mapFont } from '../../../engine/shared/map-theme.js';
+import { drawRoute, drawWaypoint } from '../../../engine/shared/map-route.js';
 import { GEO } from './nyc-geodata.js';
 import {
   ROADS,
@@ -362,38 +363,6 @@ function drawPlayerArrow(ctx, tipY, halfWidth, tailY) {
   ctx.fill();
 }
 
-// GPS route from the player to the waypoint, along the grid (x first, then z): taxi yellow on a dark casing
-function drawRoute(ctx, x0, y0, x1, y1, width) {
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y0);
-  ctx.lineTo(x1, y1);
-  ctx.strokeStyle = MAP.halo;
-  ctx.lineWidth = width + 3;
-  ctx.stroke();
-  ctx.strokeStyle = MAP.route;
-  ctx.lineWidth = width;
-  ctx.stroke();
-}
-
-// Waypoint: a taxi-yellow target
-function drawWaypoint(ctx, x, y, r) {
-  ctx.fillStyle = MAP.halo;
-  ctx.beginPath();
-  ctx.arc(x, y, r + 2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = MAP.route;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = MAP.halo;
-  ctx.beginPath();
-  ctx.arc(x, y, r * 0.38, 0, Math.PI * 2);
-  ctx.fill();
-}
-
 const overlaps = (boxes, b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
 
 class NYCMapSystem {
@@ -442,6 +411,8 @@ class NYCMapSystem {
     // Start with a waypoint at Times Square / Broadway.
     const ts = NYC_LANDMARKS.find((l) => l.id === 'timessquare') || { x: 0, z: 0 };
     this.waypoint = { x: ts.x, z: ts.z, name: 'Times Square & 42nd St' };
+    this.route = null; // (engine/play/navigation.js)
+    this.goal = null; // where a job leads, instead of the waypoint
 
     // Street names measured before the web font arrived would be spaced for the fallback font: measure & draw again
     if (document.fonts) {
@@ -955,7 +926,7 @@ class NYCMapSystem {
     const look = this.cameraSystem.currentLookAt, eye = this.cameraSystem.currentPos;
     const camAngle = Math.atan2(look.x - eye.x, look.z - eye.z);
     const heading = ent.heading;
-    const wp = this.waypoint;
+    const wp = this.goal ?? this.waypoint, { route } = this;
     if (!c || c.version !== version || Math.abs(scale / c.s - 1) > 0.12 ||
       Math.abs(px - c.cx) > w / c.s - w / (2 * scale) - 8 / scale ||
       Math.abs(pz - c.cz) > h / c.s - h / (2 * scale) - 8 / scale) {
@@ -981,10 +952,10 @@ class NYCMapSystem {
 
     // Nothing moved on the radar by a visible amount since the last frame drawn
     const d = this.miniDrawn;
-    if (d && d.bw === bw && d.bh === bh && d.wp === wp && (!wp || (d.wx === wp.x && d.wz === wp.z)) &&
+    if (d && d.bw === bw && d.bh === bh && d.wp === wp && d.route === route && (!wp || (d.wx === wp.x && d.wz === wp.z)) &&
       Math.abs(px - d.px) * scale < 0.05 && Math.abs(pz - d.pz) * scale < 0.05 && Math.abs(scale / d.scale - 1) < 1e-4 &&
       Math.abs(camAngle - d.camAngle) < 0.002 && Math.abs(heading - d.heading) < 0.002) return;
-    this.miniDrawn = { bw, bh, wp, wx: wp && wp.x, wz: wp && wp.z, px, pz, scale, camAngle, heading };
+    this.miniDrawn = { bw, bh, wp, route, wx: wp && wp.x, wz: wp && wp.z, px, pz, scale, camAngle, heading };
 
     const v = new MapView(px, pz, scale, w, h, dpr);
     ctx.save();
@@ -999,13 +970,9 @@ class NYCMapSystem {
     const toX = (wx) => v.toX(wx);
     const toY = (wz) => v.toY(wz);
 
-    // GPS route to the active waypoint
-    if (wp) {
-      const wx = toX(wp.x);
-      const wy = toY(wp.z);
-      drawRoute(ctx, 0, 0, wx, wy, 3);
-      drawWaypoint(ctx, wx, wy, 4.5);
-    }
+    // The way to the active waypoint
+    drawRoute(ctx, route, toX, toY, 3);
+    if (wp) drawWaypoint(ctx, toX(wp.x), toY(wp.z), 4.5, wp.color);
 
     // Landmark blips
     for (const lm of NYC_LANDMARKS) {
@@ -1088,13 +1055,10 @@ class NYCMapSystem {
     const toX = (wx) => v.toX(wx);
     const toY = (wz) => v.toY(wz);
 
-    // GPS route on the full map
-    if (this.waypoint) {
-      const wx = toX(this.waypoint.x);
-      const wy = toY(this.waypoint.z);
-      drawRoute(ctx, toX(ent.position.x), toY(ent.position.z), wx, wy, 4);
-      drawWaypoint(ctx, wx, wy, 7);
-    }
+    // The same on the full map
+    drawRoute(ctx, this.route, toX, toY, 4);
+    const goal = this.goal ?? this.waypoint;
+    if (goal) drawWaypoint(ctx, toX(goal.x), toY(goal.z), 7, goal.color);
 
     // Live Player Blip & Heading Arrow, with a slow pulse to find it at a glance
     const px = toX(ent.position.x);

@@ -1526,6 +1526,7 @@ function createRoadSurfaceMaterial() {
     metalness: 0.24,
     roughness: 0.48
   });
+  mat.userData.snow = 0.4;
 
   const cAsphaltDark = color(0x5a554d);
   const cAsphaltLight = color(0x817a6f);
@@ -2332,6 +2333,7 @@ function createWaterMaterial() {
     metalness: 0.0,
     roughness: 0.25
   });
+  mat.userData.snow = 0;
 
   const waveTex = getWaterWaveTexture();
   const harbourY = ISLAND_BOUNDS ? ISLAND_BOUNDS.waterLevel : -2.2;

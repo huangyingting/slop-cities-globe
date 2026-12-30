@@ -7,7 +7,7 @@ const TAP_SETTLE = 350; // ms a tap on a button gets to land before the interfac
 // The right thumb's buttons by mode, each with its action's name; `steer`: the left thumb only turns
 const LAYOUTS = {
   person: { up: 'Jump' },
-  car: { steer: true, backward: 'Brake', forward: 'Gas' },
+  car: { steer: true, backward: 'Brake', forward: 'Gas', up: 'Drift' },
   cyclist: { steer: true, backward: 'Brake', forward: 'Pedal' },
   scooter: { steer: true, backward: 'Brake', forward: 'Go' },
   helicopter: { down: 'Down', up: 'Up' }

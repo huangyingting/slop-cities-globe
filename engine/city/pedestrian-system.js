@@ -1,3 +1,4 @@
+import { LIMITS } from '../core/device.js';
 import { blockAt, CITY } from './active-city.js';
 import { createPedestrianRoutes } from './pedestrian-routes.js';
 import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './pedestrians.js';
@@ -8,8 +9,8 @@ import { prand } from '../shared/random.js';
 // avoidance, and falls: anyone a vehicle hits goes limp (a ragdoll), lies a moment, gets up and walks back to its way.
 // Traffic supplies crossing permissions, view checks and the vehicles around (`movers`, see ragdoll.js); this system
 // owns the crowd and its animation.
-const NUM_PEDS = 480; // the pool: how many are out depends on how busy the area is, PED_BASE around an ordinary one
-const PED_BASE = 340;
+const NUM_PEDS = LIMITS.people; // the pool: how many are out depends on how busy the area is, PED_BASE around an ordinary one
+const PED_BASE = Math.round(NUM_PEDS * 0.7);
 const PED_RADIUS = 320;
 const NEAR_RADIUS = 350;
 const PED_SPAWN_DISTANCE = 150;

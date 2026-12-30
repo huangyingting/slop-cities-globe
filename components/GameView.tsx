@@ -15,7 +15,7 @@ export default function GameView({ city, onExit }: { city: City; onExit: () => v
   const [progress, setProgress] = useState({ percent: 0, message: 'Starting the engine' });
   const [controls, setControls] = useState<CityControls | null>(null);
   const [hud, setHud] = useState<HudState | null>(null);
-  const [error, setError] = useState<{ reason: 'webgpu' | 'failed'; detail: string } | null>(null);
+  const [error, setError] = useState<{ reason: 'webgpu' | 'gpu-lost' | 'failed'; detail: string } | null>(null);
 
   const events = useMemo<CityEvents>(() => ({
     onProgress: (percent, message) => setProgress({ percent, message }),
@@ -42,7 +42,7 @@ export default function GameView({ city, onExit }: { city: City; onExit: () => v
   return (
     <div className="game">
       <div className="game-stage" key={attempt} data-ready={!loading}>
-        <CityCanvas cityId={city.id} events={events} />
+        <CityCanvas cityId={city.id} place={city} events={events} />
         <GameSurfaces controls={controls} cityName={city.name} />
       </div>
       {!loading && <GameHud cityName={city.name} hud={hud} controls={controls} onExit={onExit} />}
@@ -60,14 +60,16 @@ export default function GameView({ city, onExit }: { city: City; onExit: () => v
       )}
       {error && (
         <div className="notice">
-          <h1>{error.reason === 'webgpu' ? 'This city needs WebGPU' : `${city.name} didn’t load`}</h1>
+          <h1>{error.reason === 'webgpu' ? 'This city needs WebGPU' : error.reason === 'gpu-lost' ? 'The graphics gave up' : `${city.name} didn’t load`}</h1>
           <p>
             {error.reason === 'webgpu'
               ? 'Your browser doesn’t offer it. Open this page in a current version of Chrome, Edge or Safari.'
-              : `Something went wrong: ${error.detail}`}
+              : error.reason === 'gpu-lost'
+                ? 'This device ran out of memory for the city. Close other tabs and try again, or pick another city.'
+                : `Something went wrong: ${error.detail}`}
           </p>
           <div className="notice-actions">
-            {error.reason === 'failed' && <button type="button" className="play" onClick={retry}>Try again</button>}
+            {error.reason !== 'webgpu' && <button type="button" className="play" onClick={retry}>Try again</button>}
             <button type="button" className="button" onClick={onExit}>Back to the globe</button>
           </div>
         </div>

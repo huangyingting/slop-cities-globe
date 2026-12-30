@@ -13,6 +13,7 @@ import {
   headlightBeamScale,
   headlightDistance
 } from './vehicle-lights.js';
+import { LIMITS } from '../core/device.js';
 import { minStdRandom } from '../shared/random.js';
 import { flagRange } from '../shared/batching.js';
 import { groundAt, drapeMatrix, drapeInstances, standOnGround } from '../shared/terrain.js';
@@ -42,9 +43,9 @@ import { RAILCARS } from './cable-car.js';
 // Cars and buses follow the road graph, obey signals, yield at crossings and react to collisions.
 // Vehicles replenish around the player; pedestrian-system.js manages the nearby walking population.
 
-const NUM_CARS = 200;
-const NUM_BUSES = 12;
-const NUM_CABLE_CARS = 6; // or trams, in a city with tracks (CITY.tracks)
+const NUM_CARS = LIMITS.cars;
+const NUM_BUSES = LIMITS.buses;
+const NUM_CABLE_CARS = LIMITS.railcars; // or trams, in a city with tracks (CITY.tracks)
 
 // Intelligent Driver Model: max acceleration, comfortable braking, braking accepted to stop at a line, time headway, standstill gap; the sideways
 // acceleration drivers accept in bends, which sets how fast they take each turn or lane shift; and how hard they brake
@@ -1371,6 +1372,11 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       }
       cap = bendSpeed(v, v.conn);
     }
+    // Someone waves it down, or wants to get off (engine/play/rides.js): it stops there, clear of the junction behind it
+    if (v.halt && !v.conn && v.s > v.half) {
+      const d = v.halt === true ? 0 : (v.halt.x - v.x) * Math.sin(v.yaw) + (v.halt.z - v.z) * Math.cos(v.yaw);
+      worst = Math.min(worst, d > 2 ? stopAt(v, d) : -v.driver.b);
+    }
     if (v.pass) {
       // creeping round something: only what is right in front of it matters
       const gap = Math.min(obstacleGap(v), strayGap(v).gap, fallenGap(v));
@@ -2496,7 +2502,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       const v = vehicles[vehicleCursor];
       vehicleCursor = (vehicleCursor + 1) % vehicles.length;
       const d = v.edge ? Math.hypot(v.x - focusX, v.z - focusZ) : Infinity;
-      const derailed = v.cable && v.edge && !v.edge.tracks && !v.conn && !visible(v.x, v.z, 12); // at the end of its line
+      const derailed = v.cable && v.edge && !v.edge.tracks && !v.conn && !v.boarded && !visible(v.x, v.z, 12); // at the end of its line
       if (d <= (jump ? NEAR_RADIUS : VEHICLE_RADIUS) && !derailed) continue;
       budget--;
       spawnVehicle(v, jump ? 0 : 100, NEAR_RADIUS, !jump);
@@ -2600,6 +2606,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     crunch,
     cars,
     buses,
+    cableCars,
     peds: pedestrianSystem.peds,
     fallen: pedestrianSystem.fallen,
     setWorld: pedestrianSystem.setWorld,

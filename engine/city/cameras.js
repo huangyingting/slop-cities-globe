@@ -158,6 +158,12 @@ class CameraSystem {
     return CAMERA_PRESETS.find((p) => p.id === this.activePresetId) || CAMERA_PRESETS[0];
   }
 
+  /** A phone held upright sees too little to the sides otherwise */
+  widened(fov) {
+    const wider = Math.max(1, Math.min(1.5, 0.95 / this.camera.aspect));
+    return THREE.MathUtils.RAD2DEG * 2 * Math.atan(Math.tan(fov * THREE.MathUtils.DEG2RAD / 2) * wider);
+  }
+
   onResize(width, height) {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -183,8 +189,9 @@ class CameraSystem {
     const preset = this.getActivePreset();
     const speedFov = this.activePresetId === 'chase' || this.activePresetId === 'action'
       ? Math.min(SPEED_FOV_MAX, this.smoothedSpeed * SPEED_FOV) : 0;
-    if (Math.abs(this.camera.fov - (preset.fov + speedFov)) > 0.02) {
-      this.camera.fov = preset.fov + speedFov;
+    const fov = this.widened(preset.fov) + speedFov;
+    if (Math.abs(this.camera.fov - fov) > 0.02) {
+      this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
     }
 
@@ -214,8 +221,8 @@ class CameraSystem {
       }
 
       case 'action': {
-        const sideOffset = entity.type === 'car' ? 2.65 : (entity.type === 'helicopter' ? 4.2 : 0.95);
-        const backDist = entity.type === 'car' ? 3.6 : (entity.type === 'helicopter' ? 8.5 : 2.8);
+        const sideOffset = entity.type === 'car' ? 2.65 : (entity.type === 'helicopter' ? 4.2 : entity.seat ? 3.4 : 0.95);
+        const backDist = entity.type === 'car' ? 3.6 : (entity.type === 'helicopter' ? 8.5 : entity.seat ? entity.chaseDistance * 0.8 : 2.8);
         const lowY = entity.type === 'helicopter' ? entity.position.y + 1.2 : entity.position.y + 0.92;
 
         desiredPos.set(
@@ -246,6 +253,9 @@ class CameraSystem {
         } else if (entity.type === 'helicopter') {
           fwdOffset = 1.65;
           eyeY = 1.65;
+        } else if (entity.seat) {
+          fwdOffset = entity.seat.ahead;
+          eyeY = entity.seat.eye;
         }
 
         desiredPos.set(

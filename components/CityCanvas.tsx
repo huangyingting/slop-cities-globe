@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { loadCityPack } from '@/cities/registry';
 import { createCityWorld } from '@/engine/core/city-runtime.js';
+import { LIMITS } from '@/engine/core/device.js';
 import { createListenerScope } from '@/engine/core/lifecycle';
 import type { CityControls, CityPack, CityWorld, HudState } from '@/engine/core/types';
 import { GamepadControls } from '@/engine/shared/gamepad-controls.js';
@@ -15,7 +16,7 @@ export type CityEvents = {
   onProgress: (percent: number, message: string) => void;
   onReady: (controls: CityControls) => void;
   onHud: (state: HudState) => void;
-  onError: (reason: 'webgpu' | 'failed', detail: string) => void;
+  onError: (reason: 'webgpu' | 'gpu-lost' | 'failed', detail: string) => void;
 };
 
 type Running = {
@@ -30,10 +31,12 @@ type Running = {
   fps: number | null;
 };
 
+type Place = { lat: number; lon: number; blossom?: number };
+
 const HUD_INTERVAL = 0.2; // s
 const FPS_INTERVAL = 0.5;
 
-function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityEvents> }) {
+function CityScene({ cityId, place, events }: { cityId: string; place: Place; events: RefObject<CityEvents> }) {
   const { gl, scene, size, set, setDpr } = useThree();
   const running = useRef<Running | null>(null);
 
@@ -54,11 +57,15 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
       mode: world.controllerManager.activeMode,
       camera: world.cameraSystem.activePresetId,
       time: world.lightingSystem.activePresetId,
+      weather: world.sky.weather,
+      season: world.sky.season,
+      live: world.sky.live,
       place: city.getLocationLabel(player.position.x, player.position.z),
       speed: Math.round(Math.abs(player.speed || 0) * 3.6),
       altitude: Math.max(0, Math.round(player.position.y)),
       sound: world.audioSystem.supported && world.audioSystem.enabled,
       mapOpen: world.mapSystem.isFullMapOpen,
+      card: world.play.card(),
       touch: r.touch.available,
       settings: { ...world.settings },
       fps: r.fps,
@@ -68,6 +75,8 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
 
   useEffect(() => {
     let cancelled = false;
+    const onLost = () => !cancelled && events.current.onError('gpu-lost', '');
+    gl.domElement.addEventListener('gpulost', onLost);
     const listeners = createListenerScope();
 
     const start = async () => {
@@ -82,7 +91,7 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
 
       listeners.begin();
       const world = await createCityWorld({
-        city, renderer, scene: scene as unknown as THREE.Scene,
+        city, place, renderer, scene: scene as unknown as THREE.Scene,
         onProgress: (percent, message) => !cancelled && events.current.onProgress(percent, message),
         isCancelled: () => cancelled,
       });
@@ -117,6 +126,7 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
         onCycleCamera: (step) => setCamera(cycle(city.cameras, cameraSystem.activePresetId, step)),
         onToggleMap: () => toggleMap(),
         onCloseMap: () => toggleMap(false),
+        onAct: () => controls.act(),
       });
       listeners.end();
 
@@ -124,6 +134,14 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
         city, setMode, setCamera, toggleMap,
         setTime: (id) => {
           world.setTime(id);
+          publish();
+        },
+        setWeather: (id) => {
+          world.setWeather(id);
+          publish();
+        },
+        setSeason: (id) => {
+          world.setSeason(id);
           publish();
         },
         teleport: (id) => {
@@ -134,6 +152,10 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
         },
         toggleSound: () => {
           audioSystem.setEnabled(!audioSystem.enabled);
+          publish();
+        },
+        act: () => {
+          world.play.act();
           publish();
         },
         honk: () => audioSystem.honk(controllerManager.getActiveEntity()),
@@ -158,6 +180,7 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
 
     return () => {
       cancelled = true;
+      gl.domElement.removeEventListener('gpulost', onLost);
       running.current?.world.dispose();
       running.current = null;
       listeners.dispose();
@@ -172,7 +195,7 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
       });
       scene.clear();
     };
-  }, [cityId, gl, scene, set, events, publish, fitResolution]);
+  }, [cityId, place, gl, scene, set, events, publish, fitResolution]);
 
   // After the canvas itself has its new size
   const pixelRatio = useThree((state) => state.viewport.dpr);
@@ -206,21 +229,23 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
 const createRenderer = (async ({ canvas }: { canvas: unknown }) => {
   const renderer = new THREE.WebGPURenderer({
     canvas: canvas as HTMLCanvasElement,
-    antialias: true,
+    antialias: LIMITS.antialias,
     powerPreference: 'high-performance',
     reversedDepthBuffer: true,
   });
-  renderer.lighting = new ClusteredLighting(256, 32, 28, 48);
+  renderer.lighting = new ClusteredLighting(LIMITS.lights, 32, 28, Math.min(48, LIMITS.lights));
   await renderer.init();
+  // The GPU gave up, most likely for want of memory
+  renderer.onDeviceLost = () => canvas instanceof HTMLCanvasElement && canvas.dispatchEvent(new CustomEvent('gpulost', { bubbles: true }));
   return renderer;
 }) as unknown as ComponentProps<typeof Canvas>['gl'];
 
-export default function CityCanvas({ cityId, events }: { cityId: string; events: CityEvents }) {
+export default function CityCanvas({ cityId, place, events }: { cityId: string; place: Place; events: CityEvents }) {
   const latest = useRef(events);
   latest.current = events;
   return (
     <Canvas flat shadows="percentage" dpr={1} gl={createRenderer} className="city-canvas">
-      <CityScene cityId={cityId} events={latest} />
+      <CityScene cityId={cityId} place={place} events={latest} />
     </Canvas>
   );
 }

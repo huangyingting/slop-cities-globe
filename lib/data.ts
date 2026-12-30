@@ -11,6 +11,8 @@ export type City = {
   data?: { name: string; url: string };
   /** Built from OpenStreetMap's data */
   osm?: boolean;
+  /** The share of its broad-leaved trees that bloom in spring, as cherries */
+  blossom?: number;
   /** Not playable yet */
   soon?: boolean;
 };
@@ -62,7 +64,7 @@ export const CITIES: City[] = [
     text: 'Cable cars over hills as steep as the real ones, painted row houses, and two bridges across the bay.'
   },
   {
-    id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6595, lon: 139.7005, osm: true,
+    id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6595, lon: 139.7005, osm: true, blossom: 0.4,
     text: 'Shibuya’s crossing to the towers of Shinjuku, under neon and power lines, with green trains running through.',
     data: { name: 'Project PLATEAU, MLIT Japan (CC BY 4.0)', url: 'https://www.mlit.go.jp/plateau/' }
   }

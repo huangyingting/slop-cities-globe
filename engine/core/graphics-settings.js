@@ -1,7 +1,16 @@
 // The graphics presets. All of them draw the same city: they differ in the resolution before FSR 1 upscales it and in
 // which screen-space effects run, and in how much stands out of the walls nearby (`relief`, facade-relief.js).
 // `renderScale` is in pixels per CSS pixel.
-export const GRAPHICS_PRESETS = {
+import { PHONE } from './device.js';
+
+// (a phone has one of its own, and no choice: see device.js)
+export const GRAPHICS_PRESETS = PHONE ? {
+  phone: {
+    id: 'phone', label: 'Phone', hint: 'Made for small GPUs',
+    renderScale: 0.8, upscaler: 'fsr1', shadowTile: 512, relief: 0,
+    ssr: false, gtao: false, godrays: false, bloom: true, dof: false, lensflare: false, chromatic: false,
+  },
+} : {
   eco: {
     id: 'eco', label: 'Eco', hint: 'Integrated GPUs',
     renderScale: 0.55, upscaler: 'fsr1', shadowTile: 1024, relief: 0.15,
@@ -26,9 +35,11 @@ export const GRAPHICS_PRESETS = {
 
 const STORAGE_KEY = 'slop-cities:graphics';
 const COMPOSED = ['upscaler', 'ssr', 'gtao', 'godrays', 'bloom', 'dof', 'lensflare', 'chromatic'];
-const WEATHER = { exposureOffset: 0, wetness: 0, rain: 0 };
+const WEATHER = { exposureOffset: 0, wetness: 0, rain: 0, clouds: 0, fog: 0, snow: 0, snowfall: 0 };
+const LIGHT = ['wetness', 'rain', 'clouds', 'fog', 'snow'];
 
 function defaultPreset() {
+  if (PHONE) return 'phone';
   const mobile = matchMedia('(pointer: coarse)').matches;
   return mobile || (navigator.hardwareConcurrency || 4) <= 4 ? 'eco' : 'balanced';
 }
@@ -50,7 +61,7 @@ export function applyGraphics(patch, { settings, rendering, lightingSystem }) {
   else if (changed.includes('renderScale')) rendering.updateResolution();
   if (changed.includes('shadowTile')) setShadowTile(lightingSystem, settings.shadowTile);
   if (changed.includes('exposureOffset')) rendering.colorGrade.trim.value = 2 ** settings.exposureOffset;
-  if (changed.includes('wetness') || changed.includes('rain')) lightingSystem.setWeather(settings);
+  if (changed.some((key) => LIGHT.includes(key))) lightingSystem.setWeather(settings);
 }
 
 export function setShadowTile({ sunLight }, tile) {

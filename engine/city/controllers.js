@@ -361,6 +361,7 @@ class ThirdPersonControllerManager {
 
   setMode(mode) {
     if (!this.entities[mode]) return;
+    this.passenger = null;
     this.activeMode = mode;
     const active = this.entities[mode];
     if (active.mesh) active.mesh.visible = true;
@@ -374,11 +375,13 @@ class ThirdPersonControllerManager {
     if (mode !== 'car' && car?.carState) car.carState.value.x = car.carState.value.w = 0;
   }
 
+  /** Who the cameras, the map and the sound follow: on board something (engine/play/rides.js), that */
   getActiveEntity() {
-    return this.entities[this.activeMode];
+    return this.passenger ?? this.entities[this.activeMode];
   }
 
   teleportActiveTo(x, z, heading = Math.PI, savedAltitude = null) {
+    this.passenger = null;
     const ent = this.getActiveEntity();
     this.resetInput();
     if (!Number.isFinite(heading)) heading = ent.heading;
@@ -1014,7 +1017,7 @@ class ThirdPersonControllerManager {
     if (p) {
       const dx = focus ? p.position.x - focus.x : 0;
       const dz = focus ? p.position.z - focus.z : 0;
-      if (this.activeMode === 'person' || dx * dx + dz * dz <= maxDistSq) {
+      if (!this.passenger && (this.activeMode === 'person' || dx * dx + dz * dz <= maxDistSq)) {
         p._charHidden = false;
         if (p.mesh) p.mesh.visible = true;
         const groundY = this.getGroundHeight(p.position.x, p.position.z, 'person');
@@ -1033,7 +1036,7 @@ class ThirdPersonControllerManager {
         p.rig.placed = false;
         p.crowd.begin();
         p.crowd.end();
-        if (p.crowd.updates > 2) {
+        if (p.crowd.updates > 2 || this.passenger) {
           if (p.mesh) p.mesh.visible = false;
           p._charHidden = true;
         }
@@ -1090,7 +1093,9 @@ class ThirdPersonControllerManager {
     heli.mainRotorDisc.sweep.value = dt * 0.5 * MAIN_ROTOR.rate;
     heli.tailRotorDisc.sweep.value = dt * 0.5 * TAIL_ROTOR.rate;
 
-    if (this.activeMode === 'person') {
+    if (this.passenger) {
+      this.entities.person.speed = 0; // sits (engine/play/rides.js)
+    } else if (this.activeMode === 'person') {
       this.updatePerson(dt, elapsed);
     } else {
       // Keep the sidewalk pedestrian walking naturally on the ground when not actively controlled
