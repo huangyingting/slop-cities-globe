@@ -3,7 +3,7 @@ import { Fn, float, color, positionWorld, uniform, mod, fract, step, smoothstep,
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SIGNAL_TIMING, blockAt, BLOCKS } from './city-config.js';
 import { GEO } from './bcn-geodata.js';
-import { cityUniforms, createTreeGrateMaterial, createTreeMaterial } from './tsl-materials.js';
+import { cityUniforms, createTreeGrateMaterial } from './tsl-materials.js';
 import { createTreeField } from '../../../engine/shared/trees.js';
 import { createStreetLife } from './street-life.js';
 import { pavedPlazaRects, parkTreeSites, sidewalkBlocks, parkLampSites } from './city-grid.js';
@@ -86,7 +86,7 @@ function createWalkSignalMaterial(clock) {
   return mat;
 }
 
-function buildStreetDetails(scene) {
+function buildStreetDetails(scene, renderer) {
   const group = new THREE.Group();
   group.name = 'StreetDetails';
 
@@ -761,7 +761,7 @@ function buildStreetDetails(scene) {
 
   // Procedural trees (engine/shared/trees.js): species skeletons with leaf-spray cards, one instanced mesh per species, variant &
   // level of detail, each tree's level following the camera
-  const treeField = createTreeField(createTreeMaterial, treePositions);
+  const treeField = createTreeField(renderer, treePositions);
   group.add(treeField.group);
 
   // =========================================================================

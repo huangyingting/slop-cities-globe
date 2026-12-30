@@ -93,7 +93,7 @@ export const CITY_PACK = {
     surroundings: buildBoroughs,
     landmarks: buildLandmarks,
     cityBlocks: buildCityBlocks,
-    streetDetails: buildStreetDetails,
+    streetDetails: (scene, colliders, renderer) => buildStreetDetails(scene, renderer),
     traffic: createTrafficSystem,
     highwayTraffic: createHighwayTraffic,
     roadPaint: buildRoadPaint,

@@ -89,7 +89,7 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
     : null;
 
   if (await stage(40, 'Planting trees and street lights')) return null;
-  const streetDetails = build.streetDetails(scene, colliders);
+  const streetDetails = build.streetDetails(scene, colliders, renderer);
   if (await stage(48, 'Starting traffic')) return null;
   const trafficSystem = build.traffic(scene, cityGrid.sidewalks, [
     ...cityGrid.footprints,

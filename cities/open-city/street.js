@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { color, mix, smoothstep, uniform, attribute, texture, uv, vec2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { cityUniforms, createTreeMaterial, createTreeGrateMaterial } from '../../engine/city/tsl-materials.js';
+import { cityUniforms, createTreeGrateMaterial } from '../../engine/city/tsl-materials.js';
 import { createSignalLensMaterial, createWalkSignalMaterial, createSignalGeometry, HEAD_Y } from '../../engine/city/signals.js';
 import { createStreetLamps } from '../../engine/city/street-lamps.js';
 import { createParkedCars } from '../../engine/city/parked-cars.js';
@@ -16,7 +16,7 @@ import { groundAt, leanWithGround } from '../../engine/shared/terrain.js';
 const SIDEWALK_Y = 0.22;
 const POLE_CELL = 8;
 
-function buildStreet(scene, config, colliders, options) {
+function buildStreet(scene, renderer, config, colliders, options) {
   const { lamps, furniture, housing, sign, parkTrees, streetTrees, minTreeHeight = 4 } = options;
   const { GEO, blockAt, onRails } = config;
   const group = new THREE.Group();
@@ -194,7 +194,7 @@ function buildStreet(scene, config, colliders, options) {
       }
     }
   }
-  const treeField = createTreeField(createTreeMaterial, sites, colliders);
+  const treeField = createTreeField(renderer, sites, colliders);
   group.add(treeField.group);
   const pits = [];
   for (const t of treeField.sites) {

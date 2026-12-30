@@ -12,7 +12,7 @@ import re
 import urllib.request
 from pathlib import Path
 
-COMMIT = "142c0fb305893d5e9b3912eb1c397fbdb2d558fb"
+COMMIT = "334e6dfaddce475c1953e733bfde14368f137424"
 RAW = f"https://raw.githubusercontent.com/mrdoob/slop-newyork/{COMMIT}/js/"
 GEODATA = "https://mrdoob.github.io/slop-newyork/js/"
 OUT = Path(__file__).resolve().parent.parent / "cities" / "new-york" / "js"
@@ -38,9 +38,6 @@ def convert(name, code):
     for folder, modules in SHARED.items():
         for module in modules:
             code = re.sub(rf"(['\"])\./{module}\.js\1", rf"\1../../../engine/{folder}/{module}.js\1", code)
-    code = code.replace("createTreeField(scene, ", "createTreeField(createTreeMaterial, ")
-    if name == "street-details":
-        code = code.replace("createTreeGrateMaterial,", "createTreeGrateMaterial, createTreeMaterial,", 1)
     # The compressed surveys stream from the city's own site at runtime
     return re.sub(r"new URL\('\./([\w-]+\.bin\.gz)', import\.meta\.url\)", rf"'{GEODATA}\1'", code)
 

@@ -91,7 +91,7 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
         return landmarks;
       },
       cityBlocks: (scene, colliders) => buildBuildings(scene, config, colliders, looks),
-      streetDetails: (scene, colliders) => buildStreet(scene, config, colliders, looks.street),
+      streetDetails: (scene, colliders, renderer) => buildStreet(scene, renderer, config, colliders, looks.street),
       traffic: createTrafficSystem,
       highwayTraffic: createHighwayTraffic,
       roadPaint: (scene, ...rest) => {
