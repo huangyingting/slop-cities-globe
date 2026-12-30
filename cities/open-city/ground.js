@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createWaterMaterial, createRoadSurfaceMaterial, createSidewalkMaterial, createCurbMaterial, createParkLawnMaterial } from '../../engine/city/tsl-materials.js';
-import { hasTerrain } from '../../engine/shared/terrain.js';
+import { groundAt, hasTerrain, layPolygon, drapeSurface } from '../../engine/shared/terrain.js';
 import { decodeRings } from './decode.js';
 
 // The ground of a city built from OpenStreetMap: water, land behind its quays, the roadway, curb islands with lawns
@@ -9,7 +9,7 @@ import { decodeRings } from './decode.js';
 
 const SIDEWALK_Y = 0.22;
 const CURB = 0.18; // the granite curb's width (m)
-const LAWN_STYLES = new Set(['houses', 'housing', 'generic', 'midrise', 'lowrise']);
+const LAWN_STYLES = new Set(['houses', 'housing', 'generic', 'midrise', 'lowrise', 'victorian']);
 const DECK_RISE = 6.2; // m a level
 const MAX_GRADE = 0.07;
 
@@ -28,6 +28,9 @@ const shapeOf = (outer, holes = []) => {
 function flatPolygon(outer, y, holes) {
   return new THREE.ShapeGeometry(shapeOf(outer, holes), 1).rotateX(-Math.PI / 2).translate(0, y, 0);
 }
+
+// The same on the city's ground, over its hills if it has any
+const lay = (outer, y, holes) => (hasTerrain() ? layPolygon(outer, y, holes) : flatPolygon(outer, y, holes));
 
 /**
  * A flat geometry cut along a grid of `cell` m. Triangles kilometres long, as a whole city's roadway is made of,
@@ -94,7 +97,7 @@ class Surface {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
-    return g;
+    return drapeSurface(g);
   }
 }
 
@@ -222,14 +225,14 @@ function buildDecks(config, group, { roadMat, concreteMat }) {
       const p = line.find((q) => q.s >= s);
       if (!p || p.y < 4) continue;
       const column = (x, z) => {
-        sides.push(new THREE.CylinderGeometry(0.75, 0.75, p.y - 1, 10, 1, true).translate(x, (p.y - 1) / 2, z).toNonIndexed());
+        sides.push(new THREE.CylinderGeometry(0.75, 0.75, p.y - 1, 10, 1, true).translate(x, (p.y - 1) / 2 + groundAt(x, z), z).toNonIndexed());
         colliders.push({ minX: x - 0.75, maxX: x + 0.75, minZ: z - 0.75, maxZ: z + 0.75, minY: 0, maxY: p.y - 1 });
       };
       const feet = l.w > 11 ? [-l.w * 0.3, l.w * 0.3] : [0];
       const spots = feet.map((o) => [p.x + p.nx * o, p.z + p.nz * o]);
       if (!spots.every(([x, z]) => config.blockAt(x, z))) continue;
       for (const [x, z] of spots) column(x, z);
-      const cap = new THREE.BoxGeometry(l.w + 0.8, 1.1, 1.8).rotateY(Math.atan2(-p.nz, p.nx)).translate(p.x, p.y - 1.65, p.z);
+      const cap = new THREE.BoxGeometry(l.w + 0.8, 1.1, 1.8).rotateY(Math.atan2(-p.nz, p.nx)).translate(p.x, p.y - 1.65 + groundAt(p.x, p.z), p.z);
       sides.push(cap.toNonIndexed());
     }
   }
@@ -352,22 +355,24 @@ function buildGround(scene, config) {
 
   const water = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), createWaterMaterial());
   water.position.y = config.ISLAND_BOUNDS.waterLevel;
-  water.userData.level = true;
   group.add(water);
 
   const quayMat = new THREE.MeshStandardNodeMaterial({ color: 0x6b6861, roughness: 0.85 });
   const concreteMat = new THREE.MeshStandardNodeMaterial({ color: 0x9a978e, roughness: 0.82 });
   const roadMat = createRoadSurfaceMaterial();
   const quays = new Surface();
+  // Hills go on beyond the edge of the map, but not quite at the same height
+  const atRim = ({ x, z }) => hasTerrain() && config.extent.some((a, i, all) => nearSegment(a, all[(i + 1) % all.length], x, z) < 4);
   const roadways = [];
   for (const { outer, holes } of config.land) {
-    const roadway = flatPolygon(outer, 0, holes);
-    roadways.push(hasTerrain() ? roadway : cutIntoCells(roadway, 80)); // (hills cut it finer still)
+    const roadway = lay(outer, 0, holes);
+    roadways.push(hasTerrain() ? roadway : cutIntoCells(roadway, 80)); // (hills have cut it already)
     for (const ring of [outer, ...holes]) {
       const flip = (signedArea(ring) > 0) !== (ring === outer);
       for (let i = 0; i < ring.length; i++) {
         const [p, q] = flip ? [ring[(i + 1) % ring.length], ring[i]] : [ring[i], ring[(i + 1) % ring.length]];
-        quays.quad([q.x, -3, q.z], [p.x, -3, p.z], [p.x, 0, p.z], [q.x, 0, q.z]);
+        const foot = atRim(p) && atRim(q) ? -14 : -3;
+        quays.quad([q.x, foot, q.z], [p.x, foot, p.z], [p.x, 0, p.z], [q.x, 0, q.z]);
       }
     }
   }
@@ -376,11 +381,6 @@ function buildGround(scene, config) {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
-  // Hills go on beyond the edge of the map, but not quite at the same height
-  if (hasTerrain()) config.extent.forEach((p, i, all) => {
-    const q = all[(i + 1) % all.length];
-    quays.quad([p.x, -14, p.z], [q.x, -14, q.z], [q.x, 0, q.z], [p.x, 0, p.z]);
-  });
   quayMat.side = THREE.DoubleSide;
   group.add(new THREE.Mesh(quays.geometry(), quayMat));
 
@@ -399,7 +399,7 @@ function buildGround(scene, config) {
       curb.quad([q.x, SIDEWALK_Y, q.z], [p.x, SIDEWALK_Y, p.z], [r.x, SIDEWALK_Y, r.z], [t.x, SIDEWALK_Y, t.z]);
     }
     curbs.push(curb.geometry());
-    walks.push(flatPolygon(inner, SIDEWALK_Y));
+    walks.push(lay(inner, SIDEWALK_Y));
     sidewalks.push({ minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, polygon: { outer: b.poly, holes: [] } });
   }
   addChunks(group, curbs, createCurbMaterial());
@@ -411,7 +411,7 @@ function buildGround(scene, config) {
     if (ring.length < 3) continue;
     const block = config.blockAt(ring[0].x, ring[0].z) ?? config.blockAt(ring[1].x, ring[1].z);
     if (block && !LAWN_STYLES.has(block.style) && block.park < 0.25) continue;
-    lawns.push(flatPolygon(ring, SIDEWALK_Y + 0.015));
+    lawns.push(lay(ring, SIDEWALK_Y + 0.015));
   }
   addChunks(group, lawns, createParkLawnMaterial(false));
 
@@ -431,8 +431,8 @@ function buildGround(scene, config) {
       for (const side of [-1, 1]) parapets.push(place(new THREE.BoxGeometry(length + 0.4, 1.15, 0.32).translate(0, 0.45, 0), side * (half + 0.16)));
     }
   }
-  addChunks(group, bridges, roadMat);
-  addChunks(group, parapets, concreteMat, { castShadow: true });
+  addChunks(group, bridges.map(drapeSurface), roadMat);
+  addChunks(group, parapets.map(drapeSurface), concreteMat, { castShadow: true });
 
   const decks = buildDecks(config, group, { roadMat, concreteMat });
   buildRailings(config, group);

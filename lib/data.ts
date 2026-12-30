@@ -47,8 +47,8 @@ export const CITIES: City[] = [
     credit: { name: 'treycausey', url: 'https://github.com/treycausey/slop-seattle' }
   },
   {
-    id: 'san-francisco', name: 'San Francisco', country: 'United States', lat: 37.7793, lon: -122.4193, soon: true,
-    text: 'It needs its hills first.'
+    id: 'san-francisco', name: 'San Francisco', country: 'United States', lat: 37.7793, lon: -122.4193, osm: true,
+    text: 'Cable cars over hills as steep as the real ones, painted row houses, and two bridges across the bay.'
   },
   {
     id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6764, lon: 139.65, soon: true,

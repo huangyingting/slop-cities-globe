@@ -1,5 +1,6 @@
 import { cityVehicles } from '../../engine/city/liveries.js';
 import { signalPhase, walkSignal } from '../../engine/city/signals.js';
+import { findTracks } from './tracks.js';
 import { unpackTerrain } from '../../engine/shared/terrain.js';
 
 // The configuration of a city built from OpenStreetMap (tools/city/build.mjs writes its geodata), as engine/city/ reads
@@ -109,8 +110,9 @@ function chainRoads(graph, linkPoints) {
   return roads;
 }
 
-/** `GEO`: a city's geodata; `vehicles`, `shops`: its liveries and shop names; `cameras`: its camera presets */
-export function createOpenCityConfig(GEO, { vehicles, shops, cameras }) {
+/** `GEO`: a city's geodata; `vehicles`, `shops`: its liveries and shop names; `cameras`: its camera presets;
+ * `tracks`: its street railways (tracks.js) */
+export function createOpenCityConfig(GEO, { vehicles, shops, cameras, tracks }) {
   const land = GEO.land.map(([outer, ...holes]) => ({ outer: toPoints(outer), holes: holes.map(toPoints) }));
   const extent = toPoints(GEO.extent); // clockwise seen from above, from its north-west corner
   const bounds = { ...boundsOf(land.flatMap((l) => l.outer)), sidewalkHeight: 0.22, waterLevel: -2.2 };
@@ -227,10 +229,11 @@ export function createOpenCityConfig(GEO, { vehicles, shops, cameras }) {
   }
 
   const project = createProjection(GEO.frame);
+  const railways = tracks ? findTracks({ links, project }, tracks) : null;
   return {
     // What engine/city/ reads
     GEO,
-    CITY: { id: GEO.city, open: true, driveSide: GEO.frame.driveSide, whiteCentreLines: GEO.frame.driveSide === 'left', vehicles: cityVehicles(vehicles), shops },
+    CITY: { id: GEO.city, open: true, driveSide: GEO.frame.driveSide, whiteCentreLines: GEO.frame.driveSide === 'left', vehicles: cityVehicles(vehicles), shops, tracks: railways },
     ISLAND_BOUNDS: bounds,
     getIslandBoundsAtZ,
     BLOCKS: blocks,

@@ -37,12 +37,14 @@ import {
   createBusWheelMaterial,
   createLoftedBusMaterial
 } from './bus.js';
+import { CABLE_CAR, buildCableCarGeometry, createCableCarMaterial } from './cable-car.js';
 
 // Cars and buses follow the road graph, obey signals, yield at crossings and react to collisions.
 // Vehicles replenish around the player; pedestrian-system.js manages the nearby walking population.
 
 const NUM_CARS = 200;
 const NUM_BUSES = 12;
+const NUM_CABLE_CARS = 6; // in a city with tracks (CITY.tracks)
 
 // Intelligent Driver Model: max acceleration, comfortable braking, braking accepted to stop at a line, time headway, standstill gap; the sideways
 // acceleration drivers accept in bends, which sets how fast they take each turn or lane shift; and how hard they brake
@@ -520,7 +522,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   const busHeaderInst = new THREE.InstancedMesh(busHeaderGeo, busDestMat, NUM_BUSES);
   const busWheelLeftInst = new THREE.InstancedMesh(buildBusWheelGeo(-1), busWheelMat, NUM_BUSES * 2);
   const busWheelRightInst = new THREE.InstancedMesh(buildBusWheelGeo(1), busWheelMat, NUM_BUSES * 2);
-  const busShadowInst = new THREE.InstancedMesh(unitPlane, contactShadowMat, NUM_BUSES);
+  const busShadowInst = new THREE.InstancedMesh(unitPlane, contactShadowMat, NUM_BUSES + NUM_CABLE_CARS);
   busShadowInst.renderOrder = 998;
 
   busBodyInst.castShadow = busBodyInst.receiveShadow = true;
@@ -533,7 +535,22 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     Object.assign(b, { variant: i, halfL: 5.72, mass: 12000 });
     buses.push(b);
   }
-  const vehicles = [...cars, ...buses];
+  // Cable cars keep to their tracks, and otherwise drive as the buses do
+  const cableCars = [];
+  let cableInst = null, visibleCableCars = 0;
+  if (CITY.tracks) {
+    for (const e of edges) e.tracks = CITY.tracks.along(e.sx + (e.dx * e.len) / 2, e.sz + (e.dz * e.len) / 2, e.dx, e.dz);
+    cableInst = new THREE.InstancedMesh(buildCableCarGeometry(), createCableCarMaterial(), NUM_CABLE_CARS);
+    cableInst.name = 'CableCar';
+    cableInst.castShadow = cableInst.receiveShadow = true;
+    group.add(cableInst);
+    for (let i = 0; i < NUM_CABLE_CARS; i++) {
+      const c = createVehicle(true, CABLE_CAR.half, CABLE_CAR.halfWidth, CABLE_CAR.axle, BUS_DRIVER, 4.6);
+      Object.assign(c, { cable: true, halfL: CABLE_CAR.halfL, mass: CABLE_CAR.mass });
+      cableCars.push(c);
+    }
+  }
+  const vehicles = [...cars, ...buses, ...cableCars];
   group.add(busBodyInst, busHeaderInst, busWheelLeftInst, busWheelRightInst);
 
   // =========================================================================
@@ -552,6 +569,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   function shapeOf(kind) {
     if (!shapes[kind]) {
       const bus = kind === 'bus';
+      if (kind === 'cable') return (shapes[kind] = vehicleShape(cableInst.geometry, { wheels: [[0.6, 2.3, 0.3, 0.1], [0.6, -2.3, 0.3, 0.1]] }));
       const spec = bus ? BUS_SPEC : BODY_SPECS[kind];
       const tyre = bus ? 0.16 : 0.12;
       shapes[kind] = vehicleShape(bus ? busBodyGeo : bodies[kind].near.geometry, {
@@ -595,7 +613,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       m.vz = Math.cos(heading) * v.speed + v.vz;
       m.yawRate = v.yawRate + v.yawVel;
       m.pitch = v.bus ? 0 : v.pitch; m.roll = v.bus ? 0 : v.roll;
-      m.shape = shapeOf(v.bus ? 'bus' : v.bodyType);
+      m.shape = shapeOf(v.cable ? 'cable' : v.bus ? 'bus' : v.bodyType);
       m.mass = v.mass ?? 1600;
       m.ref = v;
       m.knocks = v.speed > 3; // drivers stop for people in their way: only one swerving (or careering) runs into them
@@ -659,7 +677,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   // Nothing shows until it has been placed
   const carInstances = [...bodyMeshes, carWheelLeftInst, carWheelRightInst, ...policeLightbarMeshes, carShadowInst];
-  const busInstances = [busBodyInst, busHeaderInst, busWheelLeftInst, busWheelRightInst, busShadowInst];
+  const busInstances = [busBodyInst, busHeaderInst, busWheelLeftInst, busWheelRightInst, busShadowInst, ...(cableInst ? [cableInst] : [])];
   for (const inst of [...carInstances, ...busInstances, sparkInst]) {
     inst.frustumCulled = false;
     for (let i = 0; i < inst.count; i++) inst.setMatrixAt(i, zero);
@@ -982,7 +1000,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     for (let k = 0; k < e.moves.length; k++) {
       const m = e.moves[k];
       let w = m.turn === 'S' ? (v.bus ? 8 : 3) : 1;
-      if (v.bus && m.turn !== 'S' && m.to.lanes.length < 2) w *= 0.05;
+      if (v.cable) w = m.to.tracks ? w * 4 : 0.01;
+      else if (v.bus && m.turn !== 'S' && m.to.lanes.length < 2) w *= 0.05;
       if (fromLane) {
         if (m.out[v.lane] < 0) w = 0;
       } else if (Math.abs(nearestLane(m, v.lane) - v.lane) * 22 > e.len - v.s) {
@@ -2135,7 +2154,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   function spawnVehicle(v, rMin, rMax, protectView) {
     for (let attempt = 0; attempt < 12; attempt++) {
       const e = nearEdges[Math.floor(Math.random() * nearEdges.length)];
-      if (!e || (v.bus && e.axis !== 'ave') || e.len < 2 * v.half + 10) continue;
+      if (!e || (v.cable ? !e.tracks : v.bus && e.axis !== 'ave') || e.len < 2 * v.half + 10) continue;
       const lane = Math.floor(Math.random() * e.lanes.length);
       const along = (focusX - e.sx) * e.dx + (focusZ - e.sz) * e.dz;
       const minS = Math.max(v.half + 5, along - rMax);
@@ -2273,6 +2292,21 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     }
   }
 
+  function renderCableCar(c) {
+    if (hasView && !visible(c.x, c.z, 16)) return;
+    const rotY = c.yaw + c.yawOffset, sinY = Math.sin(rotY), cosY = Math.cos(rotY);
+    dummy.rotation.set(0, rotY, 0, 'YXZ');
+    dummy.position.set(c.x, 0.018, c.z);
+    dummy.scale.set(2.7, 1.0, 8.9);
+    dummy.updateMatrix();
+    busShadowInst.setMatrixAt(visibleBuses + visibleCableCars, dummy.matrix);
+    dummy.position.set(c.x, 0, c.z);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    cableInst.setMatrixAt(visibleCableCars++, dummy.matrix);
+    considerLit(c, sinY, cosY);
+  }
+
   function renderBus(b) {
     const rotY = b.yaw + b.yawOffset;
     const sinY = Math.sin(rotY);
@@ -2326,7 +2360,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         const v = litVehicles[i];
         const fade = smoothDistFade(v._effDist, vehCutoff * 0.62, vehCutoff);
         if (fade <= 0.001) continue;
-        const spec = v.bus ? BUS_SPEC : BODY_SPECS[v.bodyType];
+        const spec = v.cable ? CABLE_CAR : v.bus ? BUS_SPEC : BODY_SPECS[v.bodyType];
         const fullReach = HEADLIGHTS.distance;
         let maxReach = fullReach;
         if (player.active && v.pAhead > 0 && v.pAhead < 30) {
@@ -2460,7 +2494,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       const v = vehicles[vehicleCursor];
       vehicleCursor = (vehicleCursor + 1) % vehicles.length;
       const d = v.edge ? Math.hypot(v.x - focusX, v.z - focusZ) : Infinity;
-      if (d <= (jump ? NEAR_RADIUS : VEHICLE_RADIUS)) continue;
+      const derailed = v.cable && v.edge && !v.edge.tracks && !v.conn && !visible(v.x, v.z, 12); // at the end of its line
+      if (d <= (jump ? NEAR_RADIUS : VEHICLE_RADIUS) && !derailed) continue;
       budget--;
       spawnVehicle(v, jump ? 0 : 100, NEAR_RADIUS, !jump);
     }
@@ -2472,7 +2507,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     visibleCars = 0;
     policeDrawn.sedan = 0;
     policeDrawn.suv = 0;
-    visibleBuses = 0;
+    visibleBuses = visibleCableCars = 0;
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
       if (!v.edge) continue;
@@ -2492,9 +2527,11 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     collideTraffic();
     for (const v of vehicles) {
       if (!v.edge) continue;
+      if (v.cable) continue;
       if (v.bus) renderBus(v);
       else renderCar(v);
     }
+    for (const c of cableCars) if (c.edge) renderCableCar(c); // (after the buses, whose shadows come first)
     const hideEmpty = ++updates > 2;
     for (const m of bodyMeshes) {
       const n = m.count;
@@ -2535,7 +2572,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     syncInst(busHeaderInst, visibleBuses);
     syncInst(busWheelLeftInst, visibleBuses * 2);
     syncInst(busWheelRightInst, visibleBuses * 2);
-    syncInst(busShadowInst, visibleBuses);
+    syncInst(busShadowInst, visibleBuses + visibleCableCars);
+    if (cableInst) syncInst(cableInst, visibleCableCars);
     if (visibleBuses > 0) flagRange(busStates, visibleBuses);
     updateTrafficLights();
 

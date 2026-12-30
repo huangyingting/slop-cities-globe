@@ -103,3 +103,9 @@ OpenStreetMap, (c) OpenStreetMap contributors, and available under the Open Data
 https://www.openstreetmap.org/copyright
 
 Singapore's tree inventory: Trees.sg (c) National Parks Board, as collected by https://github.com/cheeaun/sgtreesdata
+
+The hills of San Francisco and Seattle (cities/*/js/geodata.js) are derived from elevation data of the US Geological
+Survey's 3D Elevation Program (public domain), via Mapzen's terrain tiles: https://registry.opendata.aws/terrain-tiles/
+
+Those of Hong Kong are derived from the 5 m Digital Terrain Model of the Lands Department, the Government of the Hong Kong
+Special Administrative Region, provided under the terms of https://data.gov.hk/en/terms-and-conditions

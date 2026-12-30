@@ -36,7 +36,7 @@ export function placeLandmarks(scene, config, sites, palette) {
       const lx = bx + u * hx, lz = bz + v * hz;
       return groundAt(x + lx * cs + lz * sn, z - lx * sn + lz * cs);
     }));
-    const low = Math.min(...heights), lift = heights.length ? low + (Math.max(...heights) - low) * 0.6 : groundAt(x, z);
+    const low = Math.min(...heights), lift = heights.length ? low + (Math.max(...heights) - low) * 0.6 : 0; // (what has none stands in the water)
     if (lift - low > 0.2) for (const [bx, bz, hx, hz] of standing) box(model, base, bx, low - lift - 0.6, bz, hx * 2, lift - low + 0.55, hz * 2);
     model.position.set(x, 0.2 + lift, z);
     model.rotation.y = turn;

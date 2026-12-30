@@ -6,11 +6,13 @@ import { texture, uniform } from 'three/tsl';
 // of this: every height is 0.
 //
 // The ground is a grid of heights whose cells are cut in two along x - z. Whatever lies on it is cut along the same
-// lines, so that layers a centimetre apart (roadway, paint, sidewalks, lawns) stay that far apart on every slope.
+// lines, so that layers a centimetre apart (roadway, paint, sidewalks, lawns) stay that far apart on every slope. Where
+// it is even, blocks of 2 x 2 or 4 x 4 cells are made two flat triangles, which take fewer cuts.
 
 let near = null; // { cell, x0, z0, w, h, values, smooth }
 let far = null;
 
+const BLOCKS = [[2, 0.12], [4, 0.25]]; // cells a side, and how far (m) their heights may be moved to make them even
 const CALM = [30, 150]; // m over the ground: from here on heights follow the lie of the land, and no longer each street
 
 const flat = () => {
@@ -54,6 +56,39 @@ function smoothed({ values, w, h }, passes) {
   return from;
 }
 
+const between = (values, w, i, j, n, s, t) => {
+  const a = values[j * w + i], d = values[(j + n) * w + i + n];
+  if (s >= t) { const b = values[j * w + i + n]; return a + ((b - a) * s + (d - b) * t) / n; }
+  const c = values[(j + n) * w + i];
+  return a + ((c - a) * t + (d - c) * s) / n;
+};
+
+// Evens out the blocks that nearly are: { n: 1 for every block of n x n cells that now is }
+function evenOut({ values, w, h }) {
+  const levels = BLOCKS.map(([n, tolerance]) => {
+    const across = Math.floor((w - 1) / n), down = Math.floor((h - 1) / n);
+    return {
+      n, tolerance, across, down,
+      visit: (fn) => { for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) fn(i, j); },
+      off(i, j) {
+        let most = 0;
+        for (let t = 0; t <= n; t++) for (let u = 0; u <= n; u++) most = Math.max(most, Math.abs(values[(j * n + t) * w + i * n + u] - between(values, w, i * n, j * n, n, u, t)));
+        return most;
+      }
+    };
+  });
+  for (const { n, tolerance, visit, off } of levels) visit((i, j) => {
+    if (off(i, j) > tolerance) return;
+    for (let t = 0; t <= n; t++) for (let u = 0; u <= n; u++) values[(j * n + t) * w + i * n + u] = between(values, w, i * n, j * n, n, u, t);
+  });
+  // (evening out one block can bend its neighbours)
+  return Object.fromEntries(levels.map(({ n, across, down, visit, off }) => {
+    const flags = new Uint8Array(across * down);
+    visit((i, j) => { if (off(i, j) < 1e-4) flags[j * across + i] = 1; });
+    return [n, { flags, across, down }];
+  }));
+}
+
 /** Switches a city's hills in, or none (null) */
 export function activateTerrain(terrain) {
   if (heights.value !== noHills) heights.value.dispose();
@@ -62,6 +97,7 @@ export function activateTerrain(terrain) {
   heights.value = noHills;
   if (!near) return;
   const { cell, x0, z0, w, h, values } = near;
+  near.even ??= evenOut(near);
   near.smooth ??= smoothed(near, 12);
   const map = new THREE.DataTexture(Uint16Array.from(values, (v) => THREE.DataUtils.toHalfFloat(v)), w, h, THREE.RedFormat, THREE.HalfFloatType);
   map.magFilter = map.minFilter = THREE.LinearFilter;
@@ -173,74 +209,126 @@ export function standOnGround({ mesh: object, position, heading, type }) {
 }
 
 const EPS = 1e-4;
-// The parts of a convex polygon between the lines where `along(vertex)` is a multiple of `cell`
-function slices(polygon, along, cell, out) {
+// Cuts a polygon where `along(vertex)` is a multiple of `step`: out(piece, k) for its part from k to k + 1 steps
+function slice(polygon, along, step, out) {
   let low = Infinity, high = -Infinity;
-  for (const p of polygon) { const v = along(p); low = Math.min(low, v); high = Math.max(high, v); }
-  const from = Math.floor((low + EPS) / cell), to = Math.ceil((high - EPS) / cell);
-  if (to - from <= 1) { out.push(polygon); return; }
+  for (const p of polygon) { const v = along(p); if (v < low) low = v; if (v > high) high = v; }
+  const from = Math.floor((low + EPS) / step), to = Math.ceil((high - EPS) / step);
   let rest = polygon;
   for (let i = from + 1; i < to; i++) {
-    const line = i * cell, below = [], above = [];
+    const line = i * step, below = [], above = [];
     for (let k = 0; k < rest.length; k++) {
       const a = rest[k], b = rest[(k + 1) % rest.length], da = along(a) - line, db = along(b) - line;
       if (da <= EPS) below.push(a);
       if (da >= -EPS) above.push(a);
       if ((da < -EPS && db > EPS) || (da > EPS && db < -EPS)) {
-        // From the same end for both triangles that share an edge
+        // From the same end for both polygons that share an edge
         const [p, q, dp, dq] = da < db ? [a, b, da, db] : [b, a, db, da], t = dp / (dp - dq);
         const cut = p.map((v, n) => v + (q[n] - v) * t);
         below.push(cut);
         above.push(cut);
       }
     }
-    if (below.length > 2) out.push(below);
+    if (below.length > 2) out(below, i - 1);
     rest = above;
   }
-  if (rest.length > 2) out.push(rest);
+  if (rest.length > 2) out(rest, Math.max(from, to - 1));
 }
 
-/**
- * A surface modelled on flat ground, in world coordinates, laid over the hills: cut along the ground's own creases,
- * every other attribute interpolated. Returns the geometry itself in a city without any.
- */
-export function drapeSurface(geometry) {
-  if (!near) return geometry;
-  const { cell } = near, source = geometry.index ? geometry.toNonIndexed() : geometry;
-  const names = Object.keys(source.attributes), sizes = names.map((n) => source.attributes[n].itemSize);
-  const out = names.map(() => []);
-  const at = [];
-  let offset = 0;
-  names.forEach((n, i) => { at[i] = offset; offset += sizes[i]; });
-  const P = at[names.indexOf('position')], N = names.includes('normal') ? at[names.indexOf('normal')] : -1;
-  const alongX = (p) => p[P], alongZ = (p) => p[P + 2], across = (p) => p[P] - p[P + 2];
-  const rows = [], cells = [], pieces = [];
-  const count = source.attributes.position.count;
-  for (let v = 0; v < count; v += 3) {
-    const triangle = [0, 1, 2].map((k) => {
-      const vertex = new Array(offset);
-      names.forEach((n, i) => {
-        const { array } = source.attributes[n];
-        for (let c = 0; c < sizes[i]; c++) vertex[at[i] + c] = array[(v + k) * sizes[i] + c];
-      });
-      return vertex;
-    });
-    rows.length = cells.length = pieces.length = 0;
-    slices(triangle, alongX, cell, rows);
-    for (const p of rows) slices(p, alongZ, cell, cells);
-    for (const p of cells) slices(p, across, cell, pieces);
-    for (const piece of pieces) {
-      for (let k = 2; k < piece.length; k++) {
-        for (const p of [piece[0], piece[k - 1], piece[k]]) for (let i = 0; i < names.length; i++) for (let c = 0; c < sizes[i]; c++) out[i].push(p[at[i] + c]);
-      }
-    }
+// Cuts rings ([[x, z, ...], ...], the first round the others) along the ground's creases: out(rings) for each flat part
+function cutAlongCreases(rings, out) {
+  const { cell, x0, z0, even } = near;
+  const alongX = (p) => p[0] - x0, alongZ = (p) => p[1] - z0, across = (p) => p[0] - x0 - (p[1] - z0);
+  const split = (list, along, step, then) => {
+    const parts = new Map();
+    list.forEach((ring, r) => slice(ring, along, step, (piece, k) => {
+      if (!parts.has(k)) parts.set(k, []);
+      parts.get(k).push(r ? piece : Object.assign(piece, { first: true }));
+    }));
+    for (const [k, list] of parts) if (list[0].first) then(list, k);
+  };
+  const blocks = (list, n) => split(list, alongX, cell * n, (column, i) => split(column, alongZ, cell * n, (block, j) => {
+    const { flags, across: w, down: h } = even[n] ?? {};
+    if (n === 1 || (i >= 0 && j >= 0 && i < w && j < h && flags[j * w + i])) split(block, across, cell * n, out);
+    else blocks(block, n / 2);
+  }));
+  blocks(rings, BLOCKS[BLOCKS.length - 1][0]);
+}
+
+const ringArea = (r) => {
+  let a = 0;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1];
+  return a / 2;
+};
+
+// Without repeated points, points on a straight line, and there-and-backs, which cutting a hollow ring leaves
+function tidy(ring) {
+  const out = ring.slice();
+  for (let i = 0, kept = 0; out.length > 2 && kept <= out.length;) {
+    const n = out.length, a = out[(i + n - 1) % n], b = out[i % n], c = out[(i + 1) % n];
+    const ux = b[0] - a[0], uz = b[1] - a[1], vx = c[0] - b[0], vz = c[1] - b[1];
+    if (Math.abs(ux * vz - uz * vx) <= 1e-5 * Math.max(1e-3, Math.hypot(ux, uz) + Math.hypot(vx, vz))) {
+      out.splice(i % n, 1);
+      i = Math.max(0, (i % n) - 1);
+      kept = 0;
+    } else { i = (i + 1) % n; kept++; }
   }
-  const draped = new THREE.BufferGeometry();
-  names.forEach((n, i) => {
-    const { array: { constructor }, normalized } = source.attributes[n];
-    draped.setAttribute(n, new THREE.BufferAttribute(new constructor(out[i]), sizes[i], normalized));
+  return out.length > 2 ? out : [];
+}
+
+/** A flat polygon ([{ x, z }, ...] with holes) `y` m over the ground, facing up, laid over the hills */
+export function layPolygon(outer, y, holes = []) {
+  const position = [];
+  const flat = (r) => r.map((p) => new THREE.Vector2(p[0], p[1]));
+  const triangles = (contour, inner) => {
+    const points = [contour, ...inner].flat();
+    return THREE.ShapeUtils.triangulateShape(flat(contour), inner.map(flat)).map((f) => f.map((k) => points[k]));
+  };
+  const areaOf = (list) => list.reduce((sum, t) => sum + Math.abs(ringArea(t)), 0);
+  const add = (list) => {
+    for (const [a, b, c] of list) for (const p of (ringArea([a, b, c]) < 0 ? [a, b, c] : [a, c, b])) position.push(p[0], y, p[1]);
+  };
+  const whole = [outer, ...holes].map((r) => r.map((p) => [p.x, p.z]));
+  let spare = null; // the polygon's own triangles, to fall back on
+  cutAlongCreases(whole, (pieces) => {
+    const [contour, ...inner] = pieces.map(tidy);
+    if (!contour.length) return;
+    const holesHere = inner.filter((r) => r.length);
+    const wanted = Math.abs(ringArea(contour)) - holesHere.reduce((sum, r) => sum + Math.abs(ringArea(r)), 0);
+    if (wanted < 1e-3) return;
+    const list = triangles(contour, holesHere);
+    if (Math.abs(areaOf(list) - wanted) < Math.max(0.02, wanted * 0.002)) { add(list); return; }
+    // The flat part of the ground that this lies in, by any point inside: the polygon's triangles cut to it
+    spare ??= triangles(...((r) => [r[0], r.slice(1)])(whole));
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity, d0 = Infinity, d1 = -Infinity;
+    for (const p of contour) {
+      x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]);
+      d0 = Math.min(d0, p[0] - p[1]); d1 = Math.max(d1, p[0] - p[1]);
+    }
+    for (const t of spare) {
+      let part = t;
+      for (const f of [(p) => p[0] - x0, (p) => x1 - p[0], (p) => p[1] - z0, (p) => z1 - p[1], (p) => p[0] - p[1] - d0, (p) => d1 - p[0] + p[1]]) {
+        part = part.flatMap((a, i) => {
+          const b = part[(i + 1) % part.length], da = f(a), db = f(b), out = da >= 0 ? [a] : [];
+          if ((da > 0 && db < 0) || (da < 0 && db > 0)) out.push([a[0] + ((b[0] - a[0]) * da) / (da - db), a[1] + ((b[1] - a[1]) * da) / (da - db)]);
+          return out;
+        });
+        if (part.length < 3) break;
+      }
+      for (let k = 2; k < part.length; k++) add([[part[0], part[k - 1], part[k]]]);
+    }
   });
-  const p = draped.attributes.position.array, n = N >= 0 ? draped.attributes.normal.array : null;
+  const normal = new Float32Array(position.length);
+  for (let i = 1; i < normal.length; i += 3) normal[i] = 1;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(position), 3));
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  return raise(geometry);
+}
+
+// Lifts a cut surface's vertices, and turns what faces up with the slope
+function raise(geometry) {
+  const p = geometry.attributes.position.array, n = geometry.attributes.normal?.array;
   for (let o = 0; o < p.length; o += 3) {
     const x = p[o], z = p[o + 2];
     p[o + 1] += groundAt(x, z);
@@ -251,7 +339,51 @@ export function drapeSurface(geometry) {
     n[o + 1] = 1 / l;
     n[o + 2] = -slope.z / l;
   }
-  return draped;
+  return geometry;
+}
+
+/**
+ * A surface modelled on flat ground, in world coordinates, laid over the hills: cut along the ground's own creases,
+ * every other attribute interpolated. Returns the geometry itself in a city without any.
+ */
+export function drapeSurface(source) {
+  if (!near) return source;
+  const names = ['position', ...Object.keys(source.attributes).filter((n) => n !== 'position')];
+  const sizes = names.map((n) => source.attributes[n].itemSize), out = names.map(() => []);
+  // A vertex: x, z, then y and the other attributes
+  const read = (v) => {
+    const { array } = source.attributes.position, vertex = [array[v * 3], array[v * 3 + 2], array[v * 3 + 1]];
+    for (let i = 1; i < names.length; i++) for (let c = 0; c < sizes[i]; c++) vertex.push(source.attributes[names[i]].array[v * sizes[i] + c]);
+    return vertex;
+  };
+  const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-6);
+  const write = (p) => {
+    out[0].push(p[0], p[2], p[1]);
+    let at = 3;
+    for (let i = 1; i < names.length; i++) for (let c = 0; c < sizes[i]; c++) out[i].push(p[at++]);
+  };
+  const { index } = source, count = index ? index.count : source.attributes.position.count;
+  const corner = (k) => read(index ? index.getX(k) : k);
+  for (let k = 0; k < count; k += 3) {
+    const polygon = [corner(k), corner(k + 1), corner(k + 2)];
+    if (k + 5 < count) { // a quad's two halves together
+      const [a, c, d] = [corner(k + 3), corner(k + 4), corner(k + 5)];
+      const [p, q, r] = polygon;
+      if (same(a, p) && same(c, r) && Math.abs(p[0] + r[0] - q[0] - d[0]) + Math.abs(p[1] + r[1] - q[1] - d[1]) + Math.abs(p[2] + r[2] - q[2] - d[2]) < 0.4) {
+        polygon.push(d);
+        k += 3;
+      }
+    }
+    cutAlongCreases([polygon], ([piece]) => {
+      for (let i = 2; i < piece.length; i++) { write(piece[0]); write(piece[i - 1]); write(piece[i]); }
+    });
+  }
+  const draped = new THREE.BufferGeometry();
+  names.forEach((n, i) => {
+    const { array: { constructor }, normalized } = source.attributes[n];
+    draped.setAttribute(n, new THREE.BufferAttribute(new constructor(out[i]), sizes[i], normalized));
+  });
+  return raise(draped);
 }
 
 // Over a whole cell, so that the ground's facets don't show

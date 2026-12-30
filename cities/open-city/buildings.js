@@ -27,14 +27,15 @@ const FACADES = {
   flat: [createPreWarBuildingMaterial, { windowWidth: 2.7, floorHeight: 3.0, windowRatioX: 0.62, windowRatioY: 0.52, litProbability: 0.6, warmth: 0.82, seed: 7.9, cornerPier: 0.7 }],
   office: [createPreWarBuildingMaterial, { windowWidth: 3.1, floorHeight: 3.7, windowRatioX: 0.78, windowRatioY: 0.56, litProbability: 0.56, warmth: 0.62, seed: 43.3, cornerPier: 0.8 }],
   block: [createPreWarBuildingMaterial, { windowWidth: 2.5, floorHeight: 3.9, windowRatioX: 0.54, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.84, seed: 61.1 }],
-  // Of one city or another: Hong Kong's tenements, Paris before and after Haussmann, London's terraces
+  // Of one city or another: Hong Kong's tenements, Paris before and after Haussmann, San Francisco's row houses, London's terraces
   tenement: [createPreWarBuildingMaterial, { windowWidth: 2.1, floorHeight: 3.0, windowRatioX: 0.68, windowRatioY: 0.5, litProbability: 0.64, warmth: 0.6, seed: 37.7, cornerPier: 0.3 }],
   haussmann: [createPreWarBuildingMaterial, { windowWidth: 2.3, floorHeight: 3.3, windowRatioX: 0.46, windowRatioY: 0.74, litProbability: 0.5, warmth: 0.9, seed: 83.1, cornerPier: 0.5, balconies: [2, 5] }],
   oldtown: [createPreWarBuildingMaterial, { windowWidth: 2.0, floorHeight: 3.1, windowRatioX: 0.44, windowRatioY: 0.66, litProbability: 0.5, warmth: 0.9, seed: 29.3, cornerPier: 0.4, shutters: [0xe6e4dc, 0xb9c0c0, 0xd5d8d4, 0x8f9da3, 0xf0eee6, 0xa9b4ae] }],
+  victorian: [createPreWarBuildingMaterial, { windowWidth: 1.45, floorHeight: 3.4, windowRatioX: 0.56, windowRatioY: 0.66, litProbability: 0.5, warmth: 0.88, seed: 57.3, cornerPier: 0.25 }],
   georgian: [createPreWarBuildingMaterial, { windowWidth: 2.2, floorHeight: 3.4, windowRatioX: 0.46, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.86, seed: 47.9, cornerPier: 0.5 }]
 };
 // The facade that a neighbourhood's buildings have up to some height, whatever they are used for
-const LOCAL = { tenements: ['tenement', 62], haussmann: ['haussmann', 36], oldtown: ['oldtown', 30], terraces: ['georgian', 24] };
+const LOCAL = { tenements: ['tenement', 62], haussmann: ['haussmann', 36], oldtown: ['oldtown', 30], terraces: ['georgian', 24], victorian: ['victorian', 17] };
 const MANSARD = { haussmann: 3.4, oldtown: 2.9 }; // how high the roofs of these rise (m)
 const HOMES = new Set(['house', 'terrace', 'detached', 'semidetached_house', 'bungalow', 'residential', 'shed', 'garage', 'garages']);
 const FLATS = new Set(['apartments', 'dormitory', 'hotel']);
@@ -91,7 +92,7 @@ function wallColour(hex) {
 }
 
 function paintOf(b, facade, style, palettes, r) {
-  const brick = b.finish === 2 || (!b.finish && !b.colour && (facade === 'block' || facade === 'georgian' || (b.year && b.year < 1935 && !MANSARD[facade])) && r < palettes.brickShare);
+  const brick = b.finish === 2 || (!b.finish && !b.colour && (facade === 'block' || facade === 'georgian' || (b.year && b.year < 1935 && !MANSARD[facade] && facade !== 'victorian')) && r < palettes.brickShare);
   const finish = b.finish === 1 ? STONE : brick ? BRICK : (facade === 'block' || facade === 'haussmann') && b.finish !== 3 ? STONE : RENDER;
   let colour;
   if (b.colour) colour = wallColour(b.colour);
@@ -227,6 +228,9 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
     details.add(detail);
   }
 
+  const standsAt = (x, z, height) => (cells.get(Math.floor(x / 64) * 100000 + Math.floor(z / 64)) ?? []).some((r) =>
+    r.height + r.lift > height && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && r.polygons.some((p) => polygonContains(p, x, z)));
+  records.victorian.push(...records.victorian.flatMap((b) => bayWindows(b, streetWalls(b, config, standsAt))));
   const buckets = Object.entries(records).filter(([, list]) => list.length).map(([name, list]) => {
     const [create, options] = FACADES[name];
     const masonry = create === createPreWarBuildingMaterial;
@@ -242,12 +246,31 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
   const relief = createFacadeRelief(group, [...footprints.children]);
   group.add(footprints);
   buildRoofs(group, roofs, palettes);
-  const standsAt = (x, z, height) => (cells.get(Math.floor(x / 64) * 100000 + Math.floor(z / 64)) ?? []).some((r) =>
-    r.height + r.lift > height && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && r.polygons.some((p) => polygonContains(p, x, z)));
   buildMansards(group, mansards, standsAt);
   if (palettes.neon) buildNeonSigns(group, signWalls.flatMap((b) => streetWalls(b, config, standsAt)), (x, z) => !standsAt(x, z, 3 + groundAt(x, z)));
   scene.add(group);
   return { group, colliders, allBlocks, update: details.update, updateLights: details.updateLights, updateRelief: relief.update, shopLights: footprints.userData.shopLights };
+}
+
+/** The bay windows of a row house, over its ground floor: records of their own, a storey up on its street front */
+function bayWindows(house, walls) {
+  const storey = FACADES.victorian[1].floorHeight, top = Math.floor((house.height - 0.2) / storey) * storey;
+  if (house.base || top < storey * 2 - 0.1) return [];
+  const OUT = 0.95, WIDE = 3.1, SLANT = 0.7; // m
+  return walls.flatMap(({ x, z, ux, uz, nx, nz, length }) => {
+    const count = Math.max(1, Math.round(length / 7.2));
+    return Array.from({ length: count }, (_, i) => {
+      // To one side of a narrow front, the door on the other
+      const s = (i + (count === 1 && length < 9 ? (house.tone < 0.5 ? 0.36 : 0.64) : 0.5)) * (length / count) - length / 2;
+      const at = (along, out) => ({ x: x + ux * (s + along) + nx * out, z: z + uz * (s + along) + nz * out });
+      const outer = [at(-WIDE / 2, -0.1), at(-WIDE / 2 + SLANT, OUT), at(WIDE / 2 - SLANT, OUT), at(WIDE / 2, -0.1)];
+      const xs = outer.map((p) => p.x), zs = outer.map((p) => p.z);
+      return {
+        ...house, polygons: [{ outer, holes: [] }], base: storey - 0.22, height: top, storefronts: false, awnings: [], low: Infinity,
+        minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs)
+      };
+    });
+  });
 }
 
 /** What every building stands at on the hills: { lift, low } (footingOf). Parts over others stand as those do. */

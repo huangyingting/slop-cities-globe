@@ -7,6 +7,7 @@ const LOADERS: Record<string, () => Promise<{ CITY_PACK: CityPack }>> = {
   'hong-kong': () => import('@/cities/hong-kong/city-pack.js'),
   london: () => import('@/cities/london/city-pack.js'),
   paris: () => import('@/cities/paris/city-pack.js'),
+  'san-francisco': () => import('@/cities/san-francisco/city-pack.js'),
   singapore: () => import('@/cities/singapore/city-pack.js'),
   seattle: () => import('@/cities/seattle/city-pack.js'),
 };

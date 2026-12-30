@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { WALL_KINDS } from './tsl-materials.js';
 import { polygonContains } from '../shared/building-collision.js';
+import { groundAt } from '../shared/terrain.js';
 import { shopsAlong, shopAt } from './building-details.js';
 
 function partyWallHeight(record, a, b, neighbours) {
@@ -89,7 +90,10 @@ function createBuildingFootprints(buckets, storefrontMaterial = null) {
             // Match the positive-world-axis tangent used by the shared interior-map view ray.
             const reverse = (Math.abs(dz) >= Math.abs(dx) ? dz : dx) < 0;
             const shopFront = storefrontMaterial && kind === WALL_KINDS.shop && top > groundFloor;
-            const bottom = shopFront ? groundFloor : foot;
+            // On a slope a wall goes on down to the ground; under a shop, one of its own does
+            const low = record.low < Infinity ? Math.min(groundAt(a.x, a.y), groundAt(b.x, b.y), groundAt((a.x + b.x) / 2, (a.y + b.y) / 2)) - lift - 0.3 : foot;
+            const sunk = low < foot - 0.32;
+            const bottom = shopFront ? groundFloor : sunk ? low : foot;
             cell.positions.push(a.x, bottom + lift, a.y, b.x, bottom + lift, b.y, a.x, top + lift, a.y, b.x, top + lift, b.y);
             for (let k = 0; k < 4; k++) {
               cell.normals.push(nx, 0, nz);
@@ -99,14 +103,14 @@ function createBuildingFootprints(buckets, storefrontMaterial = null) {
               cell.walls.push(reverse ? 1 - k % 2 : k % 2, k < 2 ? top - bottom : 0, kind, lift);
             }
             cell.indices.push(offset, offset + 1, offset + 2, offset + 2, offset + 1, offset + 3);
-            if (record.low < foot + lift - 0.3) { // down to the lowest ground on a slope
-              const under = cell.positions.length / 3, down = record.low - 0.3;
+            if (shopFront && sunk) {
+              const under = cell.positions.length / 3, down = low + lift;
               cell.positions.push(a.x, down, a.y, b.x, down, b.y, a.x, foot + lift, a.y, b.x, foot + lift, b.y);
               for (let k = 0; k < 4; k++) {
                 cell.normals.push(nx, 0, nz);
                 cell.boxes.push(width, height, height, seed);
                 cell.paints.push(...paint);
-                cell.walls.push(reverse ? 1 - k % 2 : k % 2, top - foot + (k < 2 ? foot + lift - down : 0), WALL_KINDS.lotLine, lift);
+                cell.walls.push(reverse ? 1 - k % 2 : k % 2, top - foot + (k < 2 ? foot - low : 0), WALL_KINDS.lotLine, lift);
               }
               cell.indices.push(under, under + 1, under + 2, under + 2, under + 1, under + 3);
             }

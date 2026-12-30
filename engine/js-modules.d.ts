@@ -66,3 +66,8 @@ declare module '@/cities/paris/city-pack.js' {
   import type { CityPack } from '@/engine/core/types';
   export const CITY_PACK: CityPack;
 }
+
+declare module '@/cities/san-francisco/city-pack.js' {
+  import type { CityPack } from '@/engine/core/types';
+  export const CITY_PACK: CityPack;
+}

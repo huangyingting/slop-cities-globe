@@ -11,15 +11,16 @@ import { buildBuildings } from './buildings.js';
 import { buildStreet } from './street.js';
 import { buildSurroundings } from './surroundings.js';
 import { createBoats } from './boats.js';
+import { buildTracks } from './tracks.js';
 import { drapeGroup } from '../../engine/shared/terrain.js';
 
 /**
  * A playable city from its OpenStreetMap geodata. `buildLandmarks(scene, config)` returns { colliders, footprints,
  * lots (rings), update(elapsed) }; `looks`: { palettes, street, outline } for its walls, streets and
- * surroundings; `boats`: those on its water (boats.js).
+ * surroundings; `boats`: those on its water (boats.js); `tracks`: its street railways (tracks.js).
  */
-export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, looks, boats = [], buildLandmarks }) {
-  const config = createOpenCityConfig(geodata, { vehicles, shops, cameras });
+export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, looks, boats = [], tracks, buildLandmarks }) {
+  const config = createOpenCityConfig(geodata, { vehicles, shops, cameras, tracks });
   const { CITY, places } = config;
   const [first] = places;
   let landmarks;
@@ -70,13 +71,9 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
     lighting,
     cityUniforms,
     distantVisibility: canyonSkyAONode,
-    staticGroups: ['CityGrid', 'CityBlocks', 'StreetDetails', 'Landmarks', 'Boroughs', 'RoadMarkings'],
+    staticGroups: ['CityGrid', 'CityBlocks', 'StreetDetails', 'Landmarks', 'Boroughs', 'RoadMarkings', 'Tracks'],
     build: {
-      cityGrid: (scene) => {
-        const ground = buildGround(scene, config);
-        drapeGroup(ground.group);
-        return ground;
-      },
+      cityGrid: (scene) => buildGround(scene, config),
       surroundings: (scene) => buildSurroundings(scene, config, looks.outline),
       landmarks: (scene) => {
         const built = buildLandmarks(scene, config), sail = createBoats(scene, config, boats);
@@ -90,6 +87,7 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
       roadPaint: (scene, ...rest) => {
         buildRoadPaint(scene, ...rest);
         drapeGroup(scene.getObjectByName('RoadMarkings'));
+        if (CITY.tracks) drapeGroup(buildTracks(scene, CITY.tracks));
       },
       Controllers: ThirdPersonControllerManager,
       Cameras: CameraSystem,
