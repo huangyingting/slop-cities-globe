@@ -193,3 +193,32 @@ export const kopitiamTables = () => mergeGeometries([-0.95, 0.95].flatMap((x, i)
   ...[0, 1, 2, 3].map((k) => tube(0.15, 0.19, 0.44, x + Math.cos(k * 1.57 + 0.6) * 0.62, 0.22, Math.sin(k * 1.57 + 0.6) * 0.62, [0xc23a30, 0x2d6fae][i], 10)),
   tube(0.025, 0.025, 1.7, x, 1.6, 0, 0xc9ced1, 8), painted(new THREE.ConeGeometry(1.05, 0.42, 8, 1, true).translate(x, 2.5, 0), [0xd8432f, 0x2f7d4a][i])
 ]));
+
+// ---- Tokyo ----
+
+/** Two or three drinks machines side by side */
+export const vendingMachines = () => mergeGeometries([[-1.04, 0xe9ebe8], [0, 0xc4242b], [1.04, 0x2a5fa8]].flatMap(([x, hex], m) => [
+  box(1, 1.83, 0.72, x, 0.95, -0.1, hex), box(0.84, 0.86, 0.02, x, 1.36, 0.265, 0xf6f8f4),
+  ...Array.from({ length: 21 }, (_, i) => box(0.07, 0.19, 0.03, x - 0.36 + (i % 7) * 0.12, 1.03 + Math.floor(i / 7) * 0.28, 0.285, [0x2f7d4a, 0xb23a2e, 0xd9a92c, 0x2f5f9e, 0x5a3a28, 0xe9e4d6][(i * 5 + m) % 6])),
+  box(0.6, 0.17, 0.03, x, 0.4, 0.265, 0x15181b), box(0.13, 0.3, 0.03, x + 0.32, 0.72, 0.265, 0x2b2f33)
+]));
+
+/** A red paper lantern and a banner outside a bar */
+export const barLantern = () => mergeGeometries([
+  tube(0.035, 0.035, 2.2, 0.35, 1.1, 0, 0x2a2422, 8), box(0.5, 1.5, 0.02, 0.62, 1.35, 0, 0xb3242c), box(0.34, 1.2, 0.03, 0.62, 1.35, 0, 0xf0ebdd),
+  ball(0.23, -0.25, 1.55, 0, 0xd23a2a, 1.35), tube(0.12, 0.12, 0.06, -0.25, 1.87, 0, 0x17181a), tube(0.12, 0.12, 0.06, -0.25, 1.23, 0, 0x17181a), box(0.75, 0.05, 0.05, 0, 2.1, 0, 0x2a2422)
+]);
+
+// ---- Amsterdam ----
+
+/** A row of upright black bicycles, some with a crate in front */
+export const dutchBikes = () => mergeGeometries([-0.9, -0.45, 0, 0.45, 0.9].flatMap((x, i) => {
+  const hex = [0x17191b, 0x1d3a2e, 0x17191b, 0x7a1f1c, 0x24324a][i], z = (i % 2) * 0.12;
+  return [
+    ...[-0.52, 0.52].map((w) => painted(new THREE.TorusGeometry(0.33, 0.025, 5, 16).rotateY(Math.PI / 2).translate(x, 0.35, z + w), 0x111315)),
+    painted(new THREE.CylinderGeometry(0.02, 0.02, 0.62, 5).rotateX(0.3).translate(x, 0.62, z - 0.2), hex), painted(new THREE.CylinderGeometry(0.02, 0.02, 0.72, 5).rotateX(-1.0).translate(x, 0.55, z + 0.08), hex),
+    painted(new THREE.CylinderGeometry(0.02, 0.02, 0.75, 5).rotateX(-0.3).translate(x, 0.68, z + 0.42), hex), box(0.03, 0.03, 0.5, x, 0.36, z - 0.28, hex),
+    box(0.17, 0.07, 0.26, x, 0.97, z - 0.3, 0x2b2220), box(0.56, 0.03, 0.05, x, 1.06, z + 0.3, 0x9aa0a3), box(0.13, 0.03, 0.42, x, 0.72, z - 0.56, 0x1c1e20),
+    ...(i % 2 ? [box(0.36, 0.22, 0.28, x, 0.92, z + 0.56, i === 1 ? 0x2f6fae : 0xc9a13a)] : [])
+  ];
+}));

@@ -6,6 +6,7 @@ import { createSignalLensMaterial, createWalkSignalMaterial, createSignalGeometr
 import { createStreetLamps } from '../../engine/city/street-lamps.js';
 import { createParkedCars } from '../../engine/city/parked-cars.js';
 import { createTreeField, treeSpecies, TREE_HEIGHTS } from '../../engine/shared/trees.js';
+import { buildWires } from './wires.js';
 import { hashPos } from '../../engine/shared/random.js';
 import { groundAt, leanWithGround } from '../../engine/shared/terrain.js';
 
@@ -17,7 +18,7 @@ const POLE_CELL = 8;
 
 function buildStreet(scene, config, colliders, options) {
   const { lamps, furniture, housing, sign, parkTrees, streetTrees, minTreeHeight = 4 } = options;
-  const { GEO, blockAt } = config;
+  const { GEO, blockAt, onRails } = config;
   const group = new THREE.Group();
   group.name = 'StreetDetails';
   const footprints = [], ownColliders = [];
@@ -60,7 +61,7 @@ function buildStreet(scene, config, colliders, options) {
     footprints.push({ ...box, pedestrianOnly: true });
     ownColliders.push({ ...box, minY: 0, maxY: height });
   }
-  const onCurb = (x, z, pad = 0.45) => !!blockAt(x, z) && !!blockAt(x - pad, z) && !!blockAt(x + pad, z) && !!blockAt(x, z - pad) && !!blockAt(x, z + pad);
+  const onCurb = (x, z, pad = 0.45) => !onRails(x, z) && !!blockAt(x, z) && !!blockAt(x - pad, z) && !!blockAt(x + pad, z) && !!blockAt(x, z - pad) && !!blockAt(x, z + pad);
 
   // Calls fn(x, z, ux, uz, side) every `spacing` m along both curbs of a street, `back` m behind them
   function alongCurbs(link, spacing, back, start, fn) {
@@ -81,6 +82,8 @@ function buildStreet(scene, config, colliders, options) {
     }
   }
   const streets = config.links.filter((l) => l.level === 0 && !l.bridge);
+
+  if (options.wires) buildWires(group, streets, blockAt, options.wires, { onCurb, clearOf, stand });
 
   // ---- Lamps ----
   const metal = new THREE.MeshStandardNodeMaterial({ color: lamps.color, roughness: 0.5, metalness: 0.6 });
@@ -155,7 +158,7 @@ function buildStreet(scene, config, colliders, options) {
       qz += GEO.trees.xz[i * 2 + 1];
       const x = qx / 10, z = qz / 10, s = species[GEO.trees.shape[i]];
       const block = blockAt(x, z);
-      if (!block || !clearOf(x, z, 1.4)) return;
+      if (!block || !clearOf(x, z, 1.4) || onRails(x, z)) return;
       const h = hashPos(x, 8.7, z);
       const height = Math.max(minTreeHeight, mapped > 3 ? mapped : TREE_HEIGHTS[s] * (0.55 + h * 0.4));
       sites.push({ x, y: SIDEWALK_Y + groundAt(x, z), z, species: s, scale: Math.min(1.7, height / TREE_HEIGHTS[s]), tier: block.park > 0.6 ? 0 : height >= 11 ? 1 : 2, street: block.park < 0.25 });

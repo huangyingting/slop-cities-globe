@@ -109,3 +109,11 @@ Survey's 3D Elevation Program (public domain), via Mapzen's terrain tiles: https
 
 Those of Hong Kong are derived from the 5 m Digital Terrain Model of the Lands Department, the Government of the Hong Kong
 Special Administrative Region, provided under the terms of https://data.gov.hk/en/terms-and-conditions
+
+Tokyo's buildings (cities/tokyo/js/geodata.js) are derived from the 3D city models of Project PLATEAU, Ministry of Land,
+Infrastructure, Transport and Tourism of Japan, licensed CC BY 4.0: https://www.mlit.go.jp/plateau/site-policy/
+Changes: outlines simplified, heights rounded to a decimetre. Its hills are derived from the DEM5A elevation tiles of the
+Geospatial Information Authority of Japan: https://maps.gsi.go.jp/development/ichiran.html
+
+Sydney's hills are derived from the Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid,
+(c) Commonwealth of Australia (Geoscience Australia), licensed CC BY 4.0: https://creativecommons.org/licenses/by/4.0/

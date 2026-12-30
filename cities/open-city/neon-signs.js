@@ -3,8 +3,8 @@ import { Fn, attribute, color, float, hash, instanceIndex, luminance, mix, norma
 import { cityUniforms } from '../../engine/city/tsl-materials.js';
 import { mulberry32 } from '../../engine/shared/random.js';
 
-// Hong Kong's signs: lightboxes and neon reaching out over the street from the walls above the shops, tall ones and wide
-// ones, over one another
+// Lightboxes and neon reaching out over the street from the walls above the shops, tall ones and wide ones, over one
+// another: Hong Kong's, or a city's own (`palettes.neon`: { tall, wide, high (how far up the walls, m), reach (how far out, m), font })
 
 const TALL = [
   ['大押', '#d8261f', '#ffe14a'], ['茶餐廳', '#0d6b3f', '#ffffff'], ['海鮮酒家', '#8e1015', '#ffd84f'], ['藥房', '#f4f4ee', '#d8261f'],
@@ -19,7 +19,7 @@ const FONT = '"PingFang HK", "Noto Sans HK", "Noto Sans TC", "Microsoft JhengHei
 const CELL = 256, COLUMNS = 6;
 
 // Twelve tall signs, two rows of six, and below them six wide ones, turned on their side
-function createAtlas() {
+function createAtlas({ tall = TALL, wide = WIDE, font = FONT }) {
   const canvas = document.createElement('canvas');
   canvas.width = COLUMNS * CELL;
   canvas.height = 6 * CELL;
@@ -35,19 +35,19 @@ function createAtlas() {
     ctx.fillStyle = ink;
   };
   const H = CELL * 2;
-  TALL.forEach(([text, back, ink], i) => {
+  tall.forEach(([text, back, ink], i) => {
     const x = (i % COLUMNS) * CELL, y = Math.floor(i / COLUMNS) * H;
     panel(x, y, CELL, H, back, ink);
     const letters = [...text], room = (H - 60) / letters.length, size = Math.min(170, room * 0.94);
-    ctx.font = `900 ${size}px ${FONT}`;
+    ctx.font = `900 ${size}px ${font}`;
     letters.forEach((c, k) => ctx.fillText(c, x + CELL / 2, y + 34 + room * (k + 0.5), CELL - 50));
   });
-  WIDE.forEach(([text, latin, back, ink], i) => {
+  wide.forEach(([text, latin, back, ink], i) => {
     ctx.save();
     ctx.translate(i * CELL + CELL / 2, 2 * H + H / 2);
     ctx.rotate(Math.PI / 2);
     panel(-H / 2, -CELL / 2, H, CELL, back, ink);
-    ctx.font = `900 92px ${FONT}`;
+    ctx.font = `900 92px ${font}`;
     ctx.fillText(text, 0, -26, H - 60);
     ctx.font = '800 44px sans-serif';
     ctx.fillText(latin, 0, 64, H - 70);
@@ -59,9 +59,9 @@ function createAtlas() {
   return atlas;
 }
 
-function signMaterial() {
+function signMaterial(own) {
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.4, metalness: 0.1 });
-  const atlas = createAtlas();
+  const atlas = createAtlas(own);
   const cell = attribute('signCell', 'vec3'); // column, row, 1 where it lies on its side
   const printed = Fn(() => {
     const u = uv();
@@ -79,7 +79,8 @@ function signMaterial() {
 }
 
 /** `walls`: { x, z, ux, uz (along it), nx, nz (out of it), length, height, lift (the ground's height), seed } above shops; `clear(x, z)`: whether a sign may hang there */
-export function buildNeonSigns(group, walls, clear) {
+export function buildNeonSigns(group, walls, clear, own = {}) {
+  const { high = 9, reach = 1.4 } = own;
   const signs = [], rods = [];
   const matrix = new THREE.Matrix4();
   const X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
@@ -90,9 +91,9 @@ export function buildNeonSigns(group, walls, clear) {
       if (rand() < 0.42) continue;
       const wide = rand() < 0.36, long = wide ? 2.6 + rand() * 2.6 : 2.2 + rand() * 3.4;
       const width = wide ? long : long / 2, height = wide ? long / 2 : long;
-      const low = 4.6 + rand() * Math.max(0, Math.min(w.height - height - 5.5, 9));
+      const low = 4.6 + rand() * Math.max(0, Math.min(w.height - height - 5.5, high));
       if (low + height > w.height - 0.5) continue;
-      const out = 0.35 + rand() * 1.4 + width / 2;
+      const out = 0.35 + rand() * reach + width / 2;
       const s = (k + 0.3 + rand() * 0.4) * (w.length / count) - w.length / 2;
       const x = w.x + w.ux * s + w.nx * out, z = w.z + w.uz * s + w.nz * out;
       if (!clear(x + (w.nx * width) / 2, z + (w.nz * width) / 2)) continue;
@@ -122,6 +123,6 @@ export function buildNeonSigns(group, walls, clear) {
   };
   const box = new THREE.BoxGeometry(1, 1, 1);
   box.setAttribute('signCell', new THREE.InstancedBufferAttribute(new Float32Array(signs.flatMap((s) => s.cell)), 3));
-  instances(box, signMaterial(), signs.map((s) => s.matrix), 620, 'NeonSigns');
+  instances(box, signMaterial(own), signs.map((s) => s.matrix), 620, 'NeonSigns');
   instances(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardNodeMaterial({ color: 0x3a3d40, roughness: 0.6, metalness: 0.5 }), rods, 160, 'SignRods');
 }

@@ -48,7 +48,7 @@ const cameras = (project) => [
 ];
 
 // The cable car lines
-const tracks = [
+const tracks = { car: 'cableCar', gauge: 1.067, slot: true, lines: [
   { street: 'California Street', from: [37.7940, -122.3958], to: [37.7898, -122.4228] },
   { street: 'Powell Street', from: [37.7848, -122.4070], to: [37.7955, -122.4112] },
   { street: 'Hyde Street', from: [37.7940, -122.4170], to: [37.8068, -122.4215] },
@@ -57,7 +57,7 @@ const tracks = [
   { street: 'Washington Street', from: [37.7952, -122.4100], to: [37.7932, -122.4186] },
   { street: 'Columbus Avenue', from: [37.8020, -122.4125], to: [37.8052, -122.4168] },
   { street: 'Taylor Street', from: [37.8038, -122.4140], to: [37.8068, -122.4160] }
-];
+] };
 
 const boats = [
   { model: riverClipper, speed: 9, count: 3, path: [[37.7975, -122.3895], [37.8035, -122.3930], [37.8120, -122.4060], [37.8180, -122.4250], [37.8230, -122.4400], [37.8260, -122.4330], [37.8190, -122.4100], [37.8080, -122.3860]] }

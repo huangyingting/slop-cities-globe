@@ -82,6 +82,7 @@ export default function Home() {
             {city.credit && <>Based on the city by <a href={city.credit.url} target="_blank" rel="noopener noreferrer">{city.credit.name}</a></>}
             {city.credit && city.osm && <br />}
             {city.osm && <>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></>}
+            {city.data && <>, <a href={city.data.url} target="_blank" rel="noopener noreferrer">{city.data.name}</a></>}
           </p>
         </div>
       </section>

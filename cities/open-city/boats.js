@@ -98,6 +98,67 @@ export function carFerry(g) {
   for (const z of [-8, 8]) { cylinder(g, white, 0, 14.4, z, 2, 2.3, 8, 18); cylinder(g, green, 0, 19, z, 2.06, 2.1, 2, 18); }
 }
 
+/** A Sydney ferry: green and cream, the same at either end */
+export function harbourFerry(g) {
+  const green = doubleSided(surface(0x1f5a40)), cream = surface(0xf0e3b8, 0, { floodlit: 0.12 }), glass = windows();
+  hull(g, green, 26, 8.4, 2.4, 2);
+  box(g, cream, 0, 1.8, 0, 7.8, 0.9, 19);
+  box(g, glass, 0, 2.7, 0, 7.4, 1.3, 18.4);
+  for (let k = -5; k <= 5; k++) for (const x of [-3.75, 3.75]) box(g, cream, x, 2.7, k * 1.7, 0.16, 1.3, 0.35);
+  box(g, cream, 0, 4, 0, 8.1, 0.35, 21);
+  box(g, glass, 0, 4.35, 0, 5.6, 1.2, 9);
+  box(g, cream, 0, 5.55, 0, 6.2, 0.3, 11);
+  for (const z of [-7.2, 7.2]) { box(g, cream, 0, 4.35, z, 3.4, 2.1, 2.6); box(g, glass, 0, 5.2, z, 3.5, 0.8, 2.7); }
+  box(g, green, 0, 5.85, 0, 1.8, 1.6, 2.6);
+}
+
+/** A low glass-roofed boat for tours of the canals */
+export function canalBoat(g) {
+  const glass = windows(), white = surface(0xe9eaea, 0, { roughness: 0.4 }), blue = surface(0x1d3f6e), red = surface(0xa82a26);
+  hull(g, doubleSided(blue), 19, 4, 1.05, 1, -0.4);
+  box(g, white, 0, 0.6, -1, 3.8, 0.16, 15);
+  box(g, glass, 0, 0.74, -1, 3.5, 0.72, 14);
+  for (let k = 0; k <= 7; k++) box(g, white, 0, 0.74, -8 + k * 2, 3.56, 0.74, 0.12);
+  box(g, white, 0, 1.46, -1, 3.0, 0.07, 14.2);
+  box(g, red, 0, 0.6, -9, 3.2, 0.5, 0.5);
+}
+
+/** An open wooden sloop */
+export function sloop(g) {
+  const wood = doubleSided(surface(0x7a4d2c, 0, { planks: true })), white = surface(0xefece2), seat = surface(0x2f4a5e);
+  hull(g, wood, 7.6, 2.4, 0.85, 1, -0.3);
+  box(g, white, 0, 0.5, -0.4, 2.3, 0.07, 6);
+  for (const x of [-0.8, 0.8]) box(g, seat, x, 0.56, -0.9, 0.5, 0.2, 3.6);
+  box(g, wood, 0, 0.56, 1.5, 1.1, 0.35, 1);
+}
+
+/** A round trip along a line of places and back, keeping `off` m to the right */
+export const thereAndBack = (places, off) => {
+  const KY = 111200, kx = 111320 * Math.cos((places[0][0] * Math.PI) / 180), line = [];
+  places.forEach(([lat, lon], i) => {
+    const next = places[i + 1];
+    if (!next) { line.push([lat, lon]); return; }
+    const parts = Math.max(1, Math.round(Math.hypot((next[0] - lat) * KY, (next[1] - lon) * kx) / 30));
+    for (let k = 0; k < parts; k++) line.push([lat + ((next[0] - lat) * k) / parts, lon + ((next[1] - lon) * k) / parts]);
+  });
+  const side = (list) => list.slice(1, -1).map(([lat, lon], i) => {
+    const a = list[i], b = list[i + 2], e = (b[1] - a[1]) * kx, n = (b[0] - a[0]) * KY, l = Math.hypot(e, n) || 1;
+    return [lat - ((e / l) * off) / KY, lon + ((n / l) * off) / kx];
+  });
+  return [...side(line), ...side([...line].reverse())];
+};
+
+/** A sailing yacht */
+export function yacht(g) {
+  const white = doubleSided(surface(0xf2f3f0, 0, { roughness: 0.35 })), spar = surface(0xc9ced1, 0.5, { roughness: 0.35 });
+  hull(g, white, 12, 3.4, 1.3);
+  box(g, white, 0, 0.7, -0.5, 1.9, 0.6, 4);
+  cylinder(g, spar, 0, 0.7, 0.8, 0.07, 0.09, 16, 8);
+  const sail = (points) => mesh(g, new THREE.ShapeGeometry(new THREE.Shape(points.map(([a, b]) => new THREE.Vector2(a, b)))).rotateY(-Math.PI / 2 + 0.2), white);
+  sail([[-5.2, 2], [0.4, 2], [0.4, 16]]);
+  sail([[1, 1.4], [5.2, 1.2], [0.9, 14]]);
+}
+
 /** A wooden bumboat with eyes painted on its bow */
 export function bumboat(g) {
   const wood = doubleSided(surface(0x7a4a2a, 0, { planks: true })), red = surface(0xb02a22), roof = surface(0xc9a24a), white = surface(0xf2efe4), dark = surface(0x121416);

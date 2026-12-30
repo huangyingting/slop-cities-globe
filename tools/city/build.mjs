@@ -17,6 +17,7 @@
 //   trees       { shapes, credit, xz: [dx, dz (dm) from the tree before, ...], heights (m), shape: [index into shapes] }
 //               the city's trees (or null)
 //   vehicles    the city's vehicle liveries (js/city-common.js vehiclesFor), from its config
+//   rails       [nodes [x, z, ...], [[node a, node b, level, inner points], ...]] (dm) the railway tracks above ground (or null)
 //   terrain     { near, far } a hilly city's height grids (tools/city/terrain.mjs; or null)
 //   lawns       the land inside the blocks' property lines: [points, then each point's dx dz (dm) from the one before
 //               (a ring's first from the previous ring's first), ...]
@@ -70,7 +71,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
   const city = typeof cityOrId === 'string' ? await loadCity(cityOrId) : cityOrId;
   const dir = data || dataDir(city);
   const load = (layer) => JSON.parse(fs.readFileSync(path.join(dir, `osm_${layer}.json`), 'utf8')).elements;
-  const roadsOSM = load('roads');
+  const roadsOSM = load('roads').filter((e) => !city.withoutStreets?.test(e.tags?.name || ''));
   const coastOSM = load('coast');
   const waterOSM = load('water');
   const parksOSM = load('parks');
@@ -226,12 +227,40 @@ export async function buildCity(cityOrId, { out, data } = {}) {
     const b = g.nodeByKey(p.nodes[p.nodes.length - 1], ...p.pts[p.pts.length - 1]);
     if (a === b && p.pts.length < 3) continue;
     // a bridge mostly over water carries its street across at grade (on a deck); one over land is a viaduct
-    const wet = p.level > 0 && overWater(p.pts) >= 0.4 ? 1 : 0;
+    // (`lowBridges`: a city whose bridges all lie at grade, however short)
+    const wet = p.level > 0 && overWater(p.pts) >= (city.lowBridges ? 0.02 : 0.4) ? 1 : 0;
+    if (city.lowBridges && p.level > 0) p.level = 0;
     waterBridges += wet;
     g.addLink(a, b, p.name, p.w, p.lanes, p.dir, rdp(p.pts, 0.4), [classIds.get(p.cls), wet ? 0 : p.level, wet]);
   }
   const roadGraph = { ...g.build(), classes: GRAPH_CLASSES };
   log(`road graph: ${roadGraph.nodes.length / 2} nodes, ${roadGraph.links.length} links (${waterBridges} bridges over water at grade)`);
+
+  // --- Railways (osm_rail.json): every track but those in tunnels, sidings and yards -------------------------------------
+  let rails = null;
+  if (city.railways) {
+    const nodes = [], ids = new Map(), links = [], dm = (v) => Math.round(v * 10);
+    const nodeOf = (id, [x, z]) => {
+      if (!ids.has(id)) { ids.set(id, nodes.length / 2); nodes.push(dm(x), dm(z)); }
+      return ids.get(id);
+    };
+    for (const e of load('rail')) {
+      const t = e.tags || {}, layer = parseInt(t.layer || '0', 10) || 0;
+      if (yesTag(t.tunnel) || layer < 0 || t.service === 'yard' || t.service === 'siding' || t.covered === 'yes') continue;
+      const pts = e.geometry.map((g) => toWorld(g.lon, g.lat));
+      // The stretches on the map, a link each between the nodes at their ends
+      for (let i = 0; i < pts.length;) {
+        while (i < pts.length && !pointInRing(...pts[i], fetched)) i++;
+        const from = i;
+        while (i < pts.length && pointInRing(...pts[i], fetched)) i++;
+        if (i - from < 2) continue;
+        const line = pts.slice(from, i);
+        links.push([nodeOf(e.nodes[from], line[0]), nodeOf(e.nodes[i - 1], line[line.length - 1]), yesTag(t.bridge) ? 1 : 0, rdp(line, 0.25).slice(1, -1).flatMap(([x, z]) => [dm(x), dm(z)])]);
+      }
+    }
+    rails = [nodes, links];
+    log(`${links.length} stretches of railway track (${links.filter((l) => l[2]).length} on bridges)`);
+  }
 
   // --- Neighbourhoods, places & labels from the config, in the world frame ---------------------------------------------
   const at = ([lat, lon]) => toWorld(lon, lat).map(q);
@@ -259,7 +288,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       service: 1, toilets: 1, train_station: 1, transportation: 1, roof: 1, temple: 2, church: 3, mosque: 2, chapel: 2,
       school: 4, hospital: 8, hotel: 15, industrial: 2, warehouse: 2, parking: 5, civic: 4, public: 4, government: 5
     };
-    const BY_STYLE = { 'glass-towers': 18, offices: 10, shophouses: 3, housing: 12, midrise: 6, lowrise: 3, victorian: 3, generic: 4,
+    const BY_STYLE = { 'glass-towers': 18, offices: 10, shophouses: 3, housing: 12, midrise: 6, lowrise: 3, victorian: 3, filigree: 2, sandstone: 3, canal: 4, amsterdamschool: 4, neon: 7, jutaku: 2, generic: 4,
       tenements: 9, haussmann: 7, oldtown: 6, stone: 6, terraces: 5 };
     const storeysOf = (type, style, area) => {
       if (TYPICAL[type]) return TYPICAL[type];
@@ -308,7 +337,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         let bottom = num(t.min_height) > 0 ? num(t.min_height) : num(t['building:min_level']) > 0 ? num(t['building:min_level']) * LEVEL : 0;
         if (type === 'roof') { bottom = Math.max(bottom, top - 0.6, 2.6); top = Math.max(top, bottom + 0.4); } // canopies & covered walkways
         if (top - bottom < 0.3) continue;
-        items.push({ part, type, outer: o, holes: hs, cx, cz, top, bottom, area, ...appearance(t) });
+        items.push({ part, type, outer: o, holes: hs, cx, cz, top, bottom, area, shop: !!t.shops, ...appearance(t) });
       }
     }
     // Parts without a look of their own take the building's they belong to; a shop inside makes its ground floor one
@@ -515,6 +544,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
     buildings,
     vehicles: city.vehicles || null,
     signals,
+    rails,
     terrain,
     lawns
   };
@@ -522,7 +552,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
   const header = `// Generated by tools/city/build.mjs ${city.id}; do not edit.
 // ${city.name} in the simulation's world frame (see tools/city/build.mjs for the layout): 1 unit = 1 m, x = grid east,
 // z = grid south, origin at ${city.origin.label}, axes turned ${bearingDeg}° from true north.
-// Source: © OpenStreetMap contributors (ODbL).${elevation ? ` Elevation: ${city.elevation.credit}.` : ''}
+// Source: © OpenStreetMap contributors (ODbL).${city.buildings === 'plateau' ? ' Buildings: Project PLATEAU, MLIT Japan (CC BY 4.0).' : ''}${elevation ? ` Elevation: ${city.elevation.credit}.` : ''}
 `;
   // (as a JSON string: engines parse JSON faster than an object literal this size)
   fs.writeFileSync(file, `${header}export const GEO = JSON.parse(${JSON.stringify(JSON.stringify(GEO))});\n`);

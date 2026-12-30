@@ -1,4 +1,4 @@
-import { blockAt } from './active-city.js';
+import { blockAt, CITY } from './active-city.js';
 import { createPedestrianRoutes } from './pedestrian-routes.js';
 import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './pedestrians.js';
 import { Ragdoll, RAGDOLL_POINTS, moverLocal } from './ragdoll.js';
@@ -44,10 +44,10 @@ const HOTSPOTS = [
   [-900, -6723, 470, -6723, 50, 1.5] // 125th St
 ];
 function crowdDensity(x, z) {
-  let level = z < -5300 ? 0.7 : z < -1300 ? 0.75 : z > 750 ? 0.95 : 1.15; // Harlem, uptown, downtown, Midtown
-  if (x < -1250 || x > 900) level *= 0.85; // out towards the rivers
+  let level = CITY.crowds ? 1 : z < -5300 ? 0.7 : z < -1300 ? 0.75 : z > 750 ? 0.95 : 1.15; // Harlem, uptown, downtown, Midtown
+  if (!CITY.crowds && (x < -1250 || x > 900)) level *= 0.85; // out towards the rivers
   let boost = 0;
-  for (const [x0, z0, x1, z1, reach, weight] of HOTSPOTS) {
+  for (const [x0, z0, x1, z1, reach, weight] of CITY.crowds ?? HOTSPOTS) {
     const sx = x1 - x0, sz = z1 - z0;
     const t = sx || sz ? clamp(((x - x0) * sx + (z - z0) * sz) / (sx * sx + sz * sz), 0, 1) : 0;
     const dx = x - x0 - sx * t, dz = z - z0 - sz * t;

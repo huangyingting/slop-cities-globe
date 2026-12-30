@@ -123,7 +123,7 @@ function inset(pts, d) {
 }
 
 // Merged by 500 m cells, so that only those in view are drawn
-function addChunks(group, geometries, material, { cell = 500, castShadow = false, keep = [] } = {}) {
+function addChunks(group, geometries, material, { cell = 500, castShadow = false, keep = [], cull = 0 } = {}) {
   const cells = new Map();
   for (const g of geometries) {
     for (const key of Object.keys(g.attributes)) if (key !== 'position' && key !== 'normal' && !keep.includes(key)) g.deleteAttribute(key);
@@ -137,6 +137,7 @@ function addChunks(group, geometries, material, { cell = 500, castShadow = false
     const mesh = new THREE.Mesh(mergeGeometries(list), material);
     mesh.receiveShadow = true;
     mesh.castShadow = castShadow;
+    if (cull) mesh.userData.cullDistance = cull;
     group.add(mesh);
   }
 }
@@ -161,9 +162,8 @@ function deckHeights(links) {
   return { raised, height };
 }
 
-// An elevated street's centreline every few metres: { x, y, z, nx, nz (to its right), s }
-function deckLine(link, height) {
-  const h0 = height.get(link.from), h1 = height.get(link.to), top = Math.min(link.level, 2) * DECK_RISE;
+// An elevated street's centreline every few metres, `heightAt(s)` m up: { x, y, z, nx, nz (to its right), s }
+function deckLine(link, heightAt) {
   const line = [];
   let s = 0;
   link.pts.forEach((p, i) => {
@@ -174,7 +174,7 @@ function deckLine(link, height) {
     const steps = Math.max(1, Math.ceil(length / 10));
     for (let k = i || line.length ? 1 : 0; k <= steps; k++) {
       const t = k / steps, at = s + length * t;
-      const y = Math.min(top, h0 + at * MAX_GRADE, h1 + (link.length - at) * MAX_GRADE);
+      const y = heightAt(at);
       line.push({ x: p.x + dx * t, y: Math.max(0, y), z: p.z + dz * t, nx: -dz / length, nz: dx / length, s: at });
     }
     s += length;
@@ -191,7 +191,8 @@ function buildDecks(config, group, { roadMat, concreteMat }) {
   const { raised, height } = deckHeights(config.links);
   const tops = [], sides = [], colliders = [], lines = new Map();
   for (const l of raised) {
-    const line = deckLine(l, height);
+    const h0 = height.get(l.from), h1 = height.get(l.to), most = Math.min(l.level, 2) * DECK_RISE;
+    const line = deckLine(l, (s) => Math.min(most, h0 + s * MAX_GRADE, h1 + (l.length - s) * MAX_GRADE));
     if (line.length < 2) continue;
     lines.set(l, line);
     const half = l.w / 2 + 0.6;
@@ -440,4 +441,4 @@ function buildGround(scene, config) {
   return { group, sidewalks, footprints: [], highwayLanes: deckLanes(config, decks.lines), colliders: decks.colliders };
 }
 
-export { buildGround, flatPolygon, cutIntoCells, orientedCollider, addChunks, signedArea };
+export { buildGround, flatPolygon, cutIntoCells, orientedCollider, addChunks, signedArea, Surface, deckLine };

@@ -112,7 +112,7 @@ function chainRoads(graph, linkPoints) {
 
 /** `GEO`: a city's geodata; `vehicles`, `shops`: its liveries and shop names; `cameras`: its camera presets;
  * `tracks`: its street railways (tracks.js) */
-export function createOpenCityConfig(GEO, { vehicles, shops, cameras, tracks }) {
+export function createOpenCityConfig(GEO, { vehicles, shops, cameras, tracks, crowds }) {
   const land = GEO.land.map(([outer, ...holes]) => ({ outer: toPoints(outer), holes: holes.map(toPoints) }));
   const extent = toPoints(GEO.extent); // clockwise seen from above, from its north-west corner
   const bounds = { ...boundsOf(land.flatMap((l) => l.outer)), sidewalkHeight: 0.22, waterLevel: -2.2 };
@@ -229,11 +229,30 @@ export function createOpenCityConfig(GEO, { vehicles, shops, cameras, tracks }) 
   }
 
   const project = createProjection(GEO.frame);
+  // Railway tracks (railways.js) keep people, trees and street furniture off them
+  const railGrid = createGrid(32);
+  if (GEO.rails) {
+    const [nodes, tracks] = GEO.rails, at = (i) => ({ x: nodes[i * 2] / 10, z: nodes[i * 2 + 1] / 10 });
+    for (const [from, to, , inner] of tracks) {
+      const pts = [at(from), ...toPoints(inner.map((v) => v / 10)), at(to)];
+      for (let i = 0; i + 1 < pts.length; i++) railGrid.add({ a: pts[i], b: pts[i + 1] }, boundsOf([pts[i], pts[i + 1]]));
+    }
+  }
+  const onRails = (x, z, reach = 2.6) => {
+    for (const { a, b } of railGrid.around(x, z, reach)) if (segmentDistance(a, b, x, z) < reach) return true;
+    return false;
+  };
+
+  // People gather at the places to visit, unless the city says where
+  const gatherings = (crowds ?? GEO.places.map((p) => [p, 130, 1.8])).map((c) => {
+    const { x, z } = crowds ? project(c[0], c[1]) : c[0], [reach, weight] = c.slice(-2);
+    return [x, z, x, z, reach, weight];
+  });
   const railways = tracks ? findTracks({ links, project }, tracks) : null;
   return {
     // What engine/city/ reads
     GEO,
-    CITY: { id: GEO.city, open: true, driveSide: GEO.frame.driveSide, whiteCentreLines: GEO.frame.driveSide === 'left', vehicles: cityVehicles(vehicles), shops, tracks: railways },
+    CITY: { id: GEO.city, open: true, driveSide: GEO.frame.driveSide, whiteCentreLines: GEO.frame.driveSide === 'left', vehicles: cityVehicles(vehicles), shops, tracks: railways, crowds: gatherings },
     ISLAND_BOUNDS: bounds,
     getIslandBoundsAtZ,
     BLOCKS: blocks,
@@ -252,6 +271,6 @@ export function createOpenCityConfig(GEO, { vehicles, shops, cameras, tracks }) 
     PLAYER_START: { x: places[0].arrival.x, z: places[0].arrival.z },
     CAMERA_PRESETS: cameras(project),
     // What the kit itself uses
-    terrain: unpackTerrain(GEO.terrain), land, extent, links, roads, places, districtAt, streetDirection, getLocationLabel, project
+    terrain: unpackTerrain(GEO.terrain), onRails, land, extent, links, roads, places, districtAt, streetDirection, getLocationLabel, project
   };
 }

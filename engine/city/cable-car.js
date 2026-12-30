@@ -3,10 +3,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { attribute, color, mix, smoothstep, step, vec3 } from 'three/tsl';
 import { cityUniforms } from './tsl-materials.js';
 
-// San Francisco's cable cars: open benches in front, a closed cabin behind, a clerestory along the roof
+// What runs along street tracks. San Francisco's cable cars: open benches in front, a closed cabin behind, a clerestory
+// along the roof. Trams, for the cities that have them.
 
-/** What traffic.js needs to know of one, as BUS_SPEC does for the buses (m) */
-export const CABLE_CAR = { half: 4.35, halfL: 4.2, halfWidth: 1.2, axle: 2.2, headlight: [0.32, 1.0], zFront: 4.15, zRear: -4.15, mass: 7000 };
+// What traffic.js needs to know of one, as BUS_SPEC does for the buses (m, m/s)
+const CABLE_CAR = { speed: 4.6, half: 4.35, halfL: 4.2, halfWidth: 1.2, axle: 2.2, headlight: [0.32, 1.0], zFront: 4.15, zRear: -4.15, mass: 7000 };
 
 const GLASS = 0x2a363c, MAROON = 0x7d1d27, CREAM = 0xe9dcbb, BLUE = 0x23446f, GOLD = 0xc79a3a, WOOD = 0x9a6436, IRON = 0x1d2023;
 
@@ -22,7 +23,7 @@ function painted(geometry, hex) {
   return g;
 }
 
-export function buildCableCarGeometry() {
+function buildCableCarGeometry() {
   const parts = [];
   const box = (w, h, d, x, y, z, hex) => parts.push(painted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex));
   box(2.0, 0.34, 7.6, 0, 0.5, 0, IRON); // frame and trucks
@@ -66,7 +67,7 @@ export function buildCableCarGeometry() {
   return mergeGeometries(parts);
 }
 
-export function createCableCarMaterial() {
+function createCableCarMaterial() {
   const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.42, metalness: 0.1 });
   const paint = attribute('color', 'vec3'), lit = attribute('lit', 'float');
   material.colorNode = paint;
@@ -74,3 +75,34 @@ export function createCableCarMaterial() {
   material.emissiveNode = mix(vec3(0), color(0xffc97a), step(0.5, lit)).mul(night).mul(mix(0.55, 5, step(1.5, lit)));
   return material;
 }
+
+// A tram 15 m long in white and blue, glazed all along, under its pantograph
+const TRAM = { speed: 8, half: 7.6, halfL: 7.4, halfWidth: 1.2, axle: 3.6, headlight: [0.8, 0.85], zFront: 7.4, zRear: -7.4, mass: 22000 };
+function buildTramGeometry() {
+  const parts = [], WHITE = 0xe9ecee, TRIM = 0x1f5fa8, DARK = 0x22272b, LAMP = 0xfff4d8;
+  const box = (w, h, d, x, y, z, hex) => parts.push(painted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex));
+  box(2.2, 0.4, 13.6, 0, 0.42, 0, DARK);
+  box(2.4, 0.85, 14.2, 0, 1.0, 0, WHITE);
+  box(2.42, 0.34, 14.22, 0, 0.72, 0, TRIM);
+  box(2.34, 1.25, 14.1, 0, 2.05, 0, GLASS);
+  box(2.42, 0.42, 14.3, 0, 2.86, 0, WHITE);
+  box(2.0, 0.24, 13.2, 0, 3.18, 0, 0xb4babd);
+  for (const x of [-1.19, 1.19]) for (const z of [-7, -4.6, -2.3, 0, 2.3, 4.6, 7]) box(0.06, 1.25, 0.16, x, 2.05, z, WHITE);
+  for (const x of [-1.2, 1.2]) for (const z of [-5.8, -1.1, 3.4]) { box(0.05, 1.95, 1.3, x, 1.6, z, TRIM); box(0.06, 1.6, 0.52, x, 1.75, z - 0.3, GLASS); box(0.06, 1.6, 0.52, x, 1.75, z + 0.3, GLASS); }
+  for (const s of [-1, 1]) { // noses
+    box(2.2, 0.9, 0.5, 0, 0.98, s * 7.25, WHITE);
+    box(2.1, 1.3, 0.3, 0, 2.05, s * 7.2, GLASS);
+    box(1.5, 0.28, 0.12, 0, 2.86, s * 7.2, DARK);
+    for (const x of [-0.8, 0.8]) box(0.26, 0.18, 0.08, x, 0.85, s * 7.52, s > 0 ? LAMP : 0x8e1218);
+  }
+  for (const x of [-0.5, 0.5]) { box(0.05, 0.05, 1.8, x, 3.75, 0.7, DARK); }
+  box(1.7, 0.05, 0.12, 0, 4.2, 1.6, DARK);
+  box(0.06, 0.95, 0.06, -0.5, 3.75, 1.6, DARK);
+  box(0.06, 0.95, 0.06, 0.5, 3.75, 1.6, DARK);
+  return mergeGeometries(parts);
+}
+
+export const RAILCARS = {
+  cableCar: { spec: CABLE_CAR, build: buildCableCarGeometry, material: createCableCarMaterial },
+  tram: { spec: TRAM, build: buildTramGeometry, material: createCableCarMaterial }
+};

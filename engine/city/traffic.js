@@ -37,14 +37,14 @@ import {
   createBusWheelMaterial,
   createLoftedBusMaterial
 } from './bus.js';
-import { CABLE_CAR, buildCableCarGeometry, createCableCarMaterial } from './cable-car.js';
+import { RAILCARS } from './cable-car.js';
 
 // Cars and buses follow the road graph, obey signals, yield at crossings and react to collisions.
 // Vehicles replenish around the player; pedestrian-system.js manages the nearby walking population.
 
 const NUM_CARS = 200;
 const NUM_BUSES = 12;
-const NUM_CABLE_CARS = 6; // in a city with tracks (CITY.tracks)
+const NUM_CABLE_CARS = 6; // or trams, in a city with tracks (CITY.tracks)
 
 // Intelligent Driver Model: max acceleration, comfortable braking, braking accepted to stop at a line, time headway, standstill gap; the sideways
 // acceleration drivers accept in bends, which sets how fast they take each turn or lane shift; and how hard they brake
@@ -535,7 +535,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     Object.assign(b, { variant: i, halfL: 5.72, mass: 12000 });
     buses.push(b);
   }
-  // Cable cars keep to their tracks, and otherwise drive as the buses do
+  // Cable cars and trams keep to their tracks, and otherwise drive as the buses do
+  const { spec: CABLE_CAR, build: buildCableCarGeometry, material: createCableCarMaterial } = RAILCARS[CITY.tracks?.car ?? 'cableCar'];
   const cableCars = [];
   let cableInst = null, visibleCableCars = 0;
   if (CITY.tracks) {
@@ -545,7 +546,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     cableInst.castShadow = cableInst.receiveShadow = true;
     group.add(cableInst);
     for (let i = 0; i < NUM_CABLE_CARS; i++) {
-      const c = createVehicle(true, CABLE_CAR.half, CABLE_CAR.halfWidth, CABLE_CAR.axle, BUS_DRIVER, 4.6);
+      const c = createVehicle(true, CABLE_CAR.half, CABLE_CAR.halfWidth, CABLE_CAR.axle, BUS_DRIVER, CABLE_CAR.speed);
       Object.assign(c, { cable: true, halfL: CABLE_CAR.halfL, mass: CABLE_CAR.mass });
       cableCars.push(c);
     }
@@ -569,7 +570,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   function shapeOf(kind) {
     if (!shapes[kind]) {
       const bus = kind === 'bus';
-      if (kind === 'cable') return (shapes[kind] = vehicleShape(cableInst.geometry, { wheels: [[0.6, 2.3, 0.3, 0.1], [0.6, -2.3, 0.3, 0.1]] }));
+      if (kind === 'cable') return (shapes[kind] = vehicleShape(cableInst.geometry, { wheels: [[0.6, CABLE_CAR.axle, 0.3, 0.1], [0.6, -CABLE_CAR.axle, 0.3, 0.1]] }));
       const spec = bus ? BUS_SPEC : BODY_SPECS[kind];
       const tyre = bus ? 0.16 : 0.12;
       shapes[kind] = vehicleShape(bus ? busBodyGeo : bodies[kind].near.geometry, {
@@ -2297,7 +2298,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const rotY = c.yaw + c.yawOffset, sinY = Math.sin(rotY), cosY = Math.cos(rotY);
     dummy.rotation.set(0, rotY, 0, 'YXZ');
     dummy.position.set(c.x, 0.018, c.z);
-    dummy.scale.set(2.7, 1.0, 8.9);
+    dummy.scale.set(2.7, 1.0, CABLE_CAR.half * 2.05);
     dummy.updateMatrix();
     busShadowInst.setMatrixAt(visibleBuses + visibleCableCars, dummy.matrix);
     dummy.position.set(c.x, 0, c.z);

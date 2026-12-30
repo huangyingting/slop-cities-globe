@@ -7,6 +7,8 @@ export type City = {
   text: string;
   /** Whose city it is based on */
   credit?: { name: string; url: string };
+  /** Whose data it uses besides OpenStreetMap's, where that has to be credited */
+  data?: { name: string; url: string };
   /** Built from OpenStreetMap's data */
   osm?: boolean;
   /** Not playable yet */
@@ -32,9 +34,18 @@ export const CITIES: City[] = [
     text: 'From the Eiffel Tower to Notre-Dame under zinc roofs, past green kiosks, fountains and café terraces.'
   },
   {
+    id: 'amsterdam', name: 'Amsterdam', country: 'Netherlands', lat: 52.3731, lon: 4.8926, osm: true,
+    text: 'Gabled houses leaning over the canals, blue trams, tour boats, houseboats and bicycles against every railing.'
+  },
+  {
     id: 'barcelona', name: 'Barcelona', country: 'Spain', lat: 41.3874, lon: 2.1686,
     text: 'Cerdà’s Eixample with its cut-off corners and inner courtyards, the old town, Gràcia and Sants.',
     credit: { name: 'biko8', url: 'https://github.com/biko8/slop-barcelona' }
+  },
+  {
+    id: 'sydney', name: 'Sydney', country: 'Australia', lat: -33.8675, lon: 151.2085, osm: true,
+    text: 'The Opera House and the Harbour Bridge, green ferries, and terraces of iron lace over the coves.',
+    data: { name: 'Geoscience Australia (CC BY 4.0)', url: 'https://creativecommons.org/licenses/by/4.0/' }
   },
   {
     id: 'singapore', name: 'Singapore', country: 'Singapore', lat: 1.2834, lon: 103.8607, osm: true,
@@ -51,8 +62,9 @@ export const CITIES: City[] = [
     text: 'Cable cars over hills as steep as the real ones, painted row houses, and two bridges across the bay.'
   },
   {
-    id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6764, lon: 139.65, soon: true,
-    text: 'Shibuya and Shinjuku, once we know how tall their buildings are.'
+    id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6595, lon: 139.7005, osm: true,
+    text: 'Shibuya’s crossing to the towers of Shinjuku, under neon and power lines, with green trains running through.',
+    data: { name: 'Project PLATEAU, MLIT Japan (CC BY 4.0)', url: 'https://www.mlit.go.jp/plateau/' }
   }
 ];
 

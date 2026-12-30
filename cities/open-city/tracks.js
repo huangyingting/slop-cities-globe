@@ -3,11 +3,12 @@ import * as THREE from 'three/webgpu';
 // Street railways: two tracks down the middle of the streets they run along. `lines`: [{ street, from, to ([latitude,
 // longitude]) }], the stretch of a named street between two places
 
-const TRACK = 1.8, GAUGE = 1.067; // m: a track's middle from the street's, and the width between its rails
+const TRACK = 1.8; // m, a track's middle from the street's
 const HEIGHT = 0.012; // over the asphalt, as the road paint
 
-/** { segments: [{ a, b }], along(x, z, dx, dz): whether a street here, running that way, has tracks } */
-export function findTracks({ links, project }, lines) {
+/** `car`: what runs on them (engine/city/cable-car.js), `gauge` the width between the rails (m), `slot`: whether a cable
+ * runs under them. Returns { car, segments: [{ a, b }], along(x, z, dx, dz): whether a street here, running that way, has tracks } */
+export function findTracks({ links, project }, { car, gauge, slot, lines }) {
   const segments = [];
   for (const { street, from, to } of lines) {
     const p = project(...from), q = project(...to), pad = 25;
@@ -18,7 +19,7 @@ export function findTracks({ links, project }, lines) {
     }
   }
   return {
-    segments,
+    car, gauge, slot, segments,
     along: (x, z, dx, dz) => segments.some(({ a, b }) => {
       const ux = b.x - a.x, uz = b.z - a.z, length = Math.hypot(ux, uz) || 1;
       const s = ((x - a.x) * ux + (z - a.z) * uz) / length, off = ((x - a.x) * uz - (z - a.z) * ux) / length;
@@ -28,7 +29,7 @@ export function findTracks({ links, project }, lines) {
 }
 
 /** Rails and the slot over the cable */
-export function buildTracks(scene, { segments }) {
+export function buildTracks(scene, { segments, gauge, slot }) {
   const group = new THREE.Group();
   group.name = 'Tracks';
   const cells = new Map();
@@ -42,7 +43,7 @@ export function buildTracks(scene, { segments }) {
   };
   for (const { a, b } of segments) {
     if (Math.hypot(b.x - a.x, b.z - a.z) < 0.5) continue;
-    for (const track of [-TRACK, TRACK]) for (const [off, width] of [[-GAUGE / 2, 0.09], [GAUGE / 2, 0.09], [0, 0.05]]) strip(a, b, track + off, width);
+    for (const track of [-TRACK, TRACK]) for (const [off, width] of [[-gauge / 2, 0.09], [gauge / 2, 0.09], ...(slot ? [[0, 0.05]] : [])]) strip(a, b, track + off, width);
   }
   const steel = new THREE.MeshStandardNodeMaterial({ color: 0x7d8286, roughness: 0.34, metalness: 0.75 });
   for (const position of cells.values()) {

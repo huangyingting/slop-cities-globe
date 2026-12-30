@@ -2,6 +2,8 @@
 // a fine one under the detailed city and a coarse one for the country round it.
 // Sources (the city's `elevation.source`):
 //   terrarium   Mapzen's terrain tiles on AWS (`zoom` for the city; the country round it takes zoom 12)
+//   gsi         the Geospatial Information Authority of Japan's 5 m laser survey (and terrarium round the city)
+//   ga-lidar    Geoscience Australia's 5 m laser survey (and terrarium round the city)
 //   hk-dtm      the Lands Department's 5 m terrain model of Hong Kong
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +12,8 @@ import zlib from 'node:zlib';
 const FAR_ZOOM = 12;
 const FAR_REACH = 11500; // how far the coarse grid goes beyond the detailed city (m)
 const TILES = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
+const GSI = 'https://cyberjapandata.gsi.go.jp/xyz/dem5a_png';
+const GA_LIDAR = 'https://services.ga.gov.au/gis/services/DEM_LiDAR_5m_2025/MapServer/WCSServer?service=WCS&version=1.0.0&request=GetCoverage&coverage=1&CRS=EPSG:4283&FORMAT=GeoTIFF';
 const HK_DTM = 'https://www.landsd.gov.hk/landsd_psi_data/SMO/data/Whole_HK_DTM_5m.zip';
 
 const tileAt = (lon, lat, zoom) => {
@@ -27,7 +31,7 @@ function farBox(city) {
 function tilesFor(city) {
   const [s, w, n, e] = city.detail, m = city.margin * 2;
   const list = [];
-  for (const [zoom, [s1, w1, n1, e1]] of [[city.elevation.zoom, [s - m, w - m, n + m, e + m]], [FAR_ZOOM, farBox(city)]]) {
+  for (const [zoom, [s1, w1, n1, e1]] of [...(city.elevation.zoom ? [[city.elevation.zoom, [s - m, w - m, n + m, e + m]]] : []), [FAR_ZOOM, farBox(city)]]) {
     const [x0, y0] = tileAt(w1, n1, zoom).map(Math.floor), [x1, y1] = tileAt(e1, s1, zoom).map(Math.floor);
     for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) list.push([zoom, x, y]);
   }
@@ -43,8 +47,13 @@ export async function fetchElevation(city, dir, force = false) {
     fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
   };
   if (city.elevation.source === 'hk-dtm') return download(HK_DTM, path.join(dir, 'dtm.zip'));
+  if (city.elevation.source === 'ga-lidar') {
+    const { s, w, n, e, wide, high } = lidarBox(city);
+    await download(`${GA_LIDAR}&BBOX=${w},${s},${e},${n}&WIDTH=${wide}&HEIGHT=${high}`, path.join(dir, 'lidar.tif'));
+  }
   fs.mkdirSync(path.join(dir, 'terrarium'), { recursive: true });
-  for (const [z, x, y] of tilesFor(city)) await download(`${TILES}/${z}/${x}/${y}.png`, path.join(dir, 'terrarium', `${z}_${x}_${y}.png`));
+  const base = (z) => (city.elevation.source === 'gsi' && z !== FAR_ZOOM ? GSI : TILES);
+  for (const [z, x, y] of tilesFor(city)) await download(`${base(z)}/${z}/${x}/${y}.png`, path.join(dir, 'terrarium', `${z}_${x}_${y}.png`));
 }
 
 // An 8-bit RGB(A) PNG's pixels
@@ -74,7 +83,9 @@ function readPng(file) {
       px[at] = raw[y * (stride + 1) + 1 + i] + predicted;
     }
   }
-  return { w, h, height: (x, y) => { const k = y * stride + x * channels; return px[k] * 256 + px[k + 1] + px[k + 2] / 256 - 32768; } };
+  // Centimetres in 24 bits, 2^23 where there is none
+  const centimetres = (x, y) => { const k = y * stride + x * channels, v = px[k] * 65536 + px[k + 1] * 256 + px[k + 2]; return v === 8388608 ? 0 : (v > 8388608 ? v - 16777216 : v) / 100; };
+  return { w, h, centimetres, height: (x, y) => { const k = y * stride + x * channels; return px[k] * 256 + px[k + 1] + px[k + 2] / 256 - 32768; } };
 }
 
 const bilinear = (at, u, v) => {
@@ -82,17 +93,46 @@ const bilinear = (at, u, v) => {
   return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t;
 };
 
-function terrarium(city, dir, zoom) {
+function terrarium(city, dir, zoom, code = 'height') {
   const tiles = new Map();
   const at = (px, py) => {
     const x = Math.floor(px / 256), y = Math.floor(py / 256), key = `${zoom}_${x}_${y}`;
     if (!tiles.has(key)) tiles.set(key, readPng(path.join(dir, 'terrarium', `${key}.png`)));
-    return tiles.get(key).height(px - x * 256, py - y * 256);
+    return tiles.get(key)[code](px - x * 256, py - y * 256);
   };
   return (lon, lat) => {
     const [x, y] = tileAt(lon, lat, zoom);
     return bilinear(at, x * 256 - 0.5, y * 256 - 0.5);
   };
+}
+
+function lidarBox(city) {
+  const m = city.margin * 2, STEP = 5.2e-5, [s, w, n, e] = [city.detail[0] - m, city.detail[1] - m, city.detail[2] + m, city.detail[3] + m];
+  return { s, w, n, e, wide: Math.round((e - w) / STEP), high: Math.round((n - s) / STEP) };
+}
+
+// An uncompressed GeoTIFF of 32-bit floats over lidarBox()
+function lidar(city, dir) {
+  const b = fs.readFileSync(path.join(dir, 'lidar.tif')), { s, w, n, e } = lidarBox(city), tags = new Map();
+  const at = b.readUInt32LE(4), size = { 1: 1, 2: 1, 3: 2, 4: 4, 12: 8 };
+  for (let i = 0; i < b.readUInt16LE(at); i++) {
+    const o = at + 2 + i * 12, type = b.readUInt16LE(o + 2), count = b.readUInt32LE(o + 4), from = (size[type] ?? 1) * count > 4 ? b.readUInt32LE(o + 8) : o + 8;
+    if (type === 3 || type === 4) tags.set(b.readUInt16LE(o), Array.from({ length: count }, (_, k) => (type === 3 ? b.readUInt16LE(from + k * 2) : b.readUInt32LE(from + k * 4))));
+  }
+  const [wide] = tags.get(256), [high] = tags.get(257);
+  if (b.toString('latin1', 0, 2) !== 'II' || tags.get(259)[0] !== 1 || tags.get(258)[0] !== 32) throw new Error('lidar.tif: not plain 32-bit floats');
+  const grid = new Float32Array(wide * high);
+  const [tw, th] = tags.has(322) ? [tags.get(322)[0], tags.get(323)[0]] : [wide, tags.get(278)[0]];
+  const across = Math.ceil(wide / tw);
+  (tags.get(324) ?? tags.get(273)).forEach((offset, k) => {
+    const x0 = (k % across) * tw, y0 = Math.floor(k / across) * th;
+    for (let y = 0; y < th && y0 + y < high; y++) for (let x = 0; x < tw && x0 + x < wide; x++) {
+      const v = b.readFloatLE(offset + (y * tw + x) * 4);
+      grid[(y0 + y) * wide + x0 + x] = v > -100 && v < 4000 ? v : 0; // water
+    }
+  });
+  const cell = (i, j) => grid[Math.max(0, Math.min(high - 1, j)) * wide + Math.max(0, Math.min(wide - 1, i))];
+  return (lon, lat) => bilinear(cell, ((lon - w) / (e - w)) * wide - 0.5, ((n - lat) / (n - s)) * high - 0.5);
 }
 
 // WGS84 -> the Hong Kong 1980 grid (easting, northing), from the Survey and Mapping Office's formulas
@@ -169,7 +209,8 @@ export function openElevation(city, dir) {
     const near = hongKong(dir);
     return { near, far: near };
   }
-  return { near: terrarium(city, dir, city.elevation.zoom), far: terrarium(city, dir, FAR_ZOOM) };
+  if (city.elevation.source === 'ga-lidar') return { near: lidar(city, dir), far: terrarium(city, dir, FAR_ZOOM) };
+  return { near: terrarium(city, dir, city.elevation.zoom, city.elevation.source === 'gsi' ? 'centimetres' : 'height'), far: terrarium(city, dir, FAR_ZOOM) };
 }
 
 /**

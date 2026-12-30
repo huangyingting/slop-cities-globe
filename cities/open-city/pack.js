@@ -12,15 +12,18 @@ import { buildStreet } from './street.js';
 import { buildSurroundings } from './surroundings.js';
 import { createBoats } from './boats.js';
 import { buildTracks } from './tracks.js';
+import { buildRailways, trackFootprints } from './railways.js';
 import { drapeGroup } from '../../engine/shared/terrain.js';
 
 /**
  * A playable city from its OpenStreetMap geodata. `buildLandmarks(scene, config)` returns { colliders, footprints,
  * lots (rings), update(elapsed) }; `looks`: { palettes, street, outline } for its walls, streets and
- * surroundings; `boats`: those on its water (boats.js); `tracks`: its street railways (tracks.js).
+ * surroundings; `boats`: those on its water (boats.js); `tracks`: its street railways (tracks.js);
+ * `trains`: those on its railways (railways.js); `crowds`: where people gather, [[latitude, longitude, reach (m), how many times as many], ...];
+ * `lanes(config)`: lanes of traffic on modelled bridges, [{ pts (y over the ground), speed }].
  */
-export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, looks, boats = [], tracks, buildLandmarks }) {
-  const config = createOpenCityConfig(geodata, { vehicles, shops, cameras, tracks });
+export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, looks, boats = [], tracks, trains, crowds, lanes, buildLandmarks }) {
+  const config = createOpenCityConfig(geodata, { vehicles, shops, cameras, tracks, crowds });
   const { CITY, places } = config;
   const [first] = places;
   let landmarks;
@@ -71,13 +74,20 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
     lighting,
     cityUniforms,
     distantVisibility: canyonSkyAONode,
-    staticGroups: ['CityGrid', 'CityBlocks', 'StreetDetails', 'Landmarks', 'Boroughs', 'RoadMarkings', 'Tracks'],
+    staticGroups: ['CityGrid', 'CityBlocks', 'StreetDetails', 'Landmarks', 'Boroughs', 'RoadMarkings', 'Tracks', 'Railways'],
     build: {
-      cityGrid: (scene) => buildGround(scene, config),
+      cityGrid: (scene) => {
+        const ground = buildGround(scene, config);
+        return { ...ground, highwayLanes: [...ground.highwayLanes, ...(lanes?.(config) ?? [])], footprints: [...ground.footprints, ...trackFootprints(config)] };
+      },
       surroundings: (scene) => buildSurroundings(scene, config, looks.outline),
       landmarks: (scene) => {
         const built = buildLandmarks(scene, config), sail = createBoats(scene, config, boats);
-        landmarks = { ...built, update: (elapsed) => { built.update?.(elapsed); sail(elapsed); } };
+        const railways = geodata.rails && trains ? buildRailways(scene, config, trains) : null;
+        landmarks = {
+          ...built, colliders: [...built.colliders, ...(railways?.colliders ?? [])],
+          update: (elapsed) => { built.update?.(elapsed); sail(elapsed); railways?.update(elapsed); }
+        };
         return landmarks;
       },
       cityBlocks: (scene, colliders) => buildBuildings(scene, config, colliders, looks),

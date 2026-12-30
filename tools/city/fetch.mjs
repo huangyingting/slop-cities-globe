@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadCity, dataDir } from './config.mjs';
 import { fetchElevation } from './terrain.mjs';
+import { fetchPlateau } from './plateau.mjs';
 
 // The Overpass queries of a city's layers, over its detail box grown by its margin
 export function queries(city) {
@@ -20,6 +21,7 @@ export function queries(city) {
     water: `[out:json][timeout:180];(${area('["natural"="water"]')}${area('["waterway"="riverbank"]')}${area('["landuse"~"^(reservoir|basin)$"]')});out geom;`,
     parks: `[out:json][timeout:180];(${area('["leisure"~"^(park|garden|nature_reserve|common)$"]')}${area('["landuse"="recreation_ground"]')});out geom;`,
     buildings: `[out:json][timeout:300];(${area('["building"]')}${area('["building:part"]')});out geom;`,
+    ...(city.railways && { rail: `[out:json][timeout:180];way["railway"~"^(${city.railways.join('|')})$"]${bb};out geom;` }),
     piers: `[out:json][timeout:180];(${area('["man_made"="pier"]')});out geom;`,
     // traffic signals, trees, and what makes a building's ground floor a shop
     points: `[out:json][timeout:180];(node["highway"="traffic_signals"]${bb};node["natural"="tree"]${bb};node["shop"]${bb};node["amenity"~"^(cafe|restaurant|bar|pub|fast_food|bank|pharmacy|food_court)$"]${bb};);out;`
@@ -74,6 +76,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     try { await fetchElevation(city, dir, force); } catch (e) { console.error(`[fetch] elevation: ${e.message}`); failed++; }
   }
   for (const [layer, ql] of Object.entries(queries(city))) {
+    if (layer === 'buildings' && city.buildings === 'plateau') {
+      const out = path.join(dir, 'osm_buildings.json'), [s, w, n, e] = city.detail, m = city.margin;
+      if (fs.existsSync(out) && !force) { console.log(`[fetch] buildings: have ${out}`); continue; }
+      try { await fetchPlateau([s - m, w - m, n + m, e + m], out); } catch (error) { console.error(`[fetch] buildings: ${error.message}`); failed++; }
+      continue;
+    }
     const q = path.join(dir, `q_${layer}.overpassql`);
     const out = path.join(dir, `osm_${layer}.json`);
     fs.writeFileSync(q, ql + '\n');
