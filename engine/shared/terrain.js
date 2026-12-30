@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { texture, uniform } from 'three/tsl';
+import { float, texture, uniform } from 'three/tsl';
 
 // The hills of a city. Everything that moves is worked out as if the city were flat, y being the height above the
 // ground at a place; what is drawn is then lifted onto the ground's real height there. Cities without hills have none
@@ -24,8 +24,9 @@ const noHills = flat();
 const heights = texture(noHills);
 const origin = uniform(new THREE.Vector2()), size = uniform(new THREE.Vector2(1, 1));
 
-/** Shaders: the ground's height at a world xz, to compare or subtract from positionWorld.y */
-export const terrainHeight = (xz) => heights.sample(xz.sub(origin).div(size)).level(0).r;
+/** Shaders: the ground's height at a world xz, to compare or subtract from positionWorld.y. Only for what is built anew for
+ * every city: without hills it takes no texture, of which New York's deferred lighting uses all 16 that WebGPU guarantees. */
+export const terrainHeight = (xz) => near === null ? float(0) : heights.sample(xz.sub(origin).div(size)).level(0).r;
 
 /** The grids tools/city/terrain.mjs packs, unpacked */
 export function unpackTerrain(packed) {
