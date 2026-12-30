@@ -3,12 +3,14 @@ import { Fn, positionWorld, attribute, color, float, vec3, mix, max, abs, fract,
 import { cityUniforms } from '../../engine/city/tsl-materials.js';
 import { createDistantBuildingMaterial, buildBuildingChunks, valueNoise, nightFactor } from '../../engine/city/distant-city.js';
 import { mulberry32 } from '../../engine/shared/random.js';
+import { countryAt, groundAt as cityGroundAt, hasTerrain } from '../../engine/shared/terrain.js';
 import { flatPolygon, cutIntoCells, addChunks } from './ground.js';
 
 // The country round the detailed city, out to the horizon: its coasts, hills, suburbs, far skylines and mountains, from
 // a city's rough outline of them ({ coasts, lakes, rivers, hills, density, clusters, mountains, tints, green })
 
 const REACH = 11000; // how far from the city its suburbs are built (m)
+const FAR_LAND = 80000; // farther than any land reaches
 
 function inside(polygon, x, z) {
   let hit = false;
@@ -134,14 +136,28 @@ function buildSurroundings(scene, config, outline) {
     }
     return best;
   };
-  // Hills rise away from the detailed city, which is flat, and from the water
+  // A hilly city's go on where its own end, a little lower than its rim; round a flat one they rise away from it.
+  // None stand in the water.
+  const hilly = hasTerrain();
   const groundAt = (x, z) => {
     let y = 0;
+    if (hilly) {
+      const outside = outsideBy(x, z), beyond = THREE.MathUtils.smoothstep(outside, 0, 500);
+      y = cityGroundAt(x, z) * (1 - beyond) + countryAt(x, z) * beyond;
+      return Math.max(0, Math.min(y - 2.5 * (1 - THREE.MathUtils.smoothstep(outside, 0, 90)), (toShore(x, z) - 40) * 0.4 + 200 * (1 - beyond)));
+    }
     for (const h of hills) y += h.height * Math.exp(-((x - h.x) ** 2 + (z - h.z) ** 2) / (h.radius * h.radius));
     if (y < 0.5) return 0;
     return y * THREE.MathUtils.smoothstep(outsideBy(x, z), 0, 700) * THREE.MathUtils.smoothstep(toShore(x, z), 0, 260);
   };
 
+  // Finer near a hilly city, whose rim it meets
+  const lines = (from, to) => {
+    const at = [];
+    for (let v = -FAR_LAND; v < FAR_LAND; v += v >= from - 500 && v < to + 500 ? 60 : 210) at.push(v);
+    return [...at, FAR_LAND];
+  };
+  const creases = hilly ? { x: lines(b.minX, b.maxX), z: lines(b.minZ, b.maxZ) } : null;
   const pieces = [];
   for (const ring of coasts) {
     // Beside each edge of the city in turn, less what lies beside the edges before (2 m under its rim)
@@ -151,7 +167,7 @@ function buildSurroundings(scene, config, outline) {
     for (const part of beside) {
       if (part.length < 3) continue;
       const holes = lakes.filter((lake) => lake.every((p) => inside(part, p.x, p.z)));
-      const geometry = cutIntoCells(flatPolygon(part, -0.06, holes), 220);
+      const geometry = cutIntoCells(flatPolygon(part, -0.06, holes), 220, creases);
       const { position } = geometry.attributes;
       for (let i = 0; i < position.count; i++) position.setY(i, groundAt(position.getX(i), position.getZ(i)) - 0.06);
       geometry.computeVertexNormals();
@@ -165,7 +181,7 @@ function buildSurroundings(scene, config, outline) {
   const list = [];
   const clusters = outline.clusters.map(([lat, lon, radius, height, share]) => ({ ...project(lat, lon), radius, height, share }));
   const built = (x, z) => coasts.some((c) => inside(c, x, z)) && !lakes.some((l) => inside(l, x, z));
-  const STEP = 58;
+  const STEP = 58, foot = hilly ? 4 : 0.6; // m into the ground
   for (let x = b.minX - REACH; x < b.maxX + REACH; x += STEP) {
     for (let z = b.minZ - REACH; z < b.maxZ + REACH; z += STEP) {
       const px = x + (rand() - 0.5) * 26, pz = z + (rand() - 0.5) * 26;
@@ -178,8 +194,8 @@ function buildSurroundings(scene, config, outline) {
       const kind = tall ? outline.tower : outline.house;
       const h = tall ? cluster.height * (0.55 + rand() * 0.6) : kind.height[0] + rand() * (kind.height[1] - kind.height[0]);
       list.push({
-        x: px, y: groundAt(px, pz) - 0.6, z: pz, w: kind.width[0] + rand() * (kind.width[1] - kind.width[0]), d: kind.depth[0] + rand() * (kind.depth[1] - kind.depth[0]),
-        h: h + 0.6, rot: rand() < 0.5 ? 0 : Math.PI / 2, seed: Math.floor(rand() * 1000),
+        x: px, y: groundAt(px, pz) - foot, z: pz, w: kind.width[0] + rand() * (kind.width[1] - kind.width[0]), d: kind.depth[0] + rand() * (kind.depth[1] - kind.depth[0]),
+        h: h + foot, rot: rand() < 0.5 ? 0 : Math.PI / 2, seed: Math.floor(rand() * 1000),
         tint: outline.tints[Math.floor(rand() * outline.tints.length)], style: tall ? (rand() < outline.tower.glass ? 1 : 3) : 0
       });
     }

@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { positionWorld, color, sin, smoothstep } from 'three/tsl';
 import { cityUniforms, noise2D } from '../../engine/city/tsl-materials.js';
-import { batchStatic } from './modelling.js';
+import { groundAt } from '../../engine/shared/terrain.js';
+import { batchStatic, box } from './modelling.js';
 
 /** A plain surface with the unevenness of its material; `floodlit`: how brightly it is lit at night, in `glow`'s colour */
 export function surface(tint, metalness = 0, { roughness = 0.72, grain = 0.16, planks = false, floodlit = 0, glow = 0xfff0da } = {}) {
@@ -22,17 +23,25 @@ export function surface(tint, metalness = 0, { roughness = 0.72, grain = 0.16, p
 export function placeLandmarks(scene, config, sites, palette) {
   const group = new THREE.Group();
   group.name = 'Landmarks';
-  const animations = [], colliders = [], footprints = [];
+  const animations = [], colliders = [], footprints = [], base = surface(0x8f8b83);
   for (const [build, lat, lon, turning, boxes] of sites) {
     const { x, z } = config.project(lat, lon);
     const turn = typeof turning === 'function' ? turning(config, x, z) : turning;
     const model = new THREE.Group();
     build(model, palette, animations);
-    model.position.set(x, 0.2, z);
+    const cs = Math.cos(turn), sn = Math.sin(turn);
+    // On a slope, on a base down to its lowest corner
+    const standing = boxes.filter((b) => !b[5]);
+    const heights = standing.flatMap(([bx, bz, hx, hz]) => [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => {
+      const lx = bx + u * hx, lz = bz + v * hz;
+      return groundAt(x + lx * cs + lz * sn, z - lx * sn + lz * cs);
+    }));
+    const low = Math.min(...heights), lift = heights.length ? low + (Math.max(...heights) - low) * 0.6 : groundAt(x, z);
+    if (lift - low > 0.2) for (const [bx, bz, hx, hz] of standing) box(model, base, bx, low - lift - 0.6, bz, hx * 2, lift - low + 0.55, hz * 2);
+    model.position.set(x, 0.2 + lift, z);
     model.rotation.y = turn;
     group.add(model);
     batchStatic(model);
-    const cs = Math.cos(turn), sn = Math.sin(turn);
     for (const [bx, bz, hx, hz, maxY, minY = 0] of boxes) {
       const cx = x + bx * cs + bz * sn, cz = z - bx * sn + bz * cs;
       const ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;

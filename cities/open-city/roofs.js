@@ -71,14 +71,14 @@ function createTileMaterial() {
 }
 
 /** `roofs`: { kind, box, base, eaves, top (m), colour (mapped, or none), street: its direction, if the house
- * stands in a terrace along it, tone, paint: the walls' } */
+ * stands in a terrace along it, tone, paint: the walls', lift: the ground's height } */
 function buildRoofs(group, roofs, { tiles, terraceTiles = tiles }) {
   const slopes = [], walls = [];
-  for (const { kind, box, eaves, top, colour, street, tone, paint } of roofs) {
+  for (const { kind, box, eaves, top, colour, street, tone, paint, lift } of roofs) {
     const palette = street ? terraceTiles : tiles;
     const tint = tileColour(colour ?? palette[Math.floor(tone * palette.length)], tone);
     const wall = new THREE.Color(paint[0], paint[1], paint[2]);
-    const y0 = eaves + 0.24, y1 = Math.max(top, eaves + 0.6) + 0.24;
+    const y0 = eaves + lift + 0.24, y1 = Math.max(top, eaves + 0.6) + lift + 0.24;
     const slope = new RoofMesh(), gable = new RoofMesh();
 
     if (kind === 'dome') {

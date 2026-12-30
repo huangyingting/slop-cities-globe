@@ -4,6 +4,7 @@ import {
   unpackOctahedralToNormal, isBackgroundDepth, smoothstep, mix, max, floor, fract, fwidth, hash, rtt, reflect
 } from 'three/tsl';
 import { createLookUp } from './city-light.js';
+import { terrainHeight } from '../shared/terrain.js';
 
 // What glossy surfaces mirror: what screen-space reflections find on the screen, and where they find nothing, the buildings
 // or the sky, by tracing a ray through the height map of the city (city-light.js). It is one full-screen pass, so the
@@ -122,7 +123,8 @@ function createBuildingReflections({ cityUniforms, camera, lighting, map, height
         const normal = cameraWorld.mul(vec4(unpackOctahedralToNormal(encoded), 0)).xyz.normalize().toConst();
         const position = cameraWorld.mul(vec4(viewPosition, 1)).xyz.toConst();
         const direction = reflect(position.sub(eye).normalize(), normal).toConst();
-        const city = traceCity(position.add(normal.mul(0.5)), direction, distance, spread).toConst();
+        const start = position.add(normal.mul(0.5)).sub(vec3(0, terrainHeight(position.xz), 0)).toConst(); // over the ground there
+        const city = traceCity(start, direction, distance, spread).toConst();
         const sky = pmremTexture(lighting.envRenderTarget.texture, direction, roughness).rgb.mul(skyIntensity)
           .add(skylight.mul(smoothstep(-0.2, 0.2, direction.y)).div(Math.PI));
         result.addAssign(vec4(mix(sky, city.rgb, city.a), 1).mul(amount));

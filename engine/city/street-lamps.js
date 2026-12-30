@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { cityUniforms } from './tsl-materials.js';
+import { groundAt } from '../shared/terrain.js';
 
 // The light of the street lamps nearest to and ahead of the camera, from two pools of real lights
 
@@ -43,13 +44,13 @@ function createStreetLamps(scene, { spots, points }) {
   // The lamps in range by distance, those behind the camera last; they fade out towards the first left without a light
   function light(cells, pool, camera, apply) {
     const { x, y, z } = camera.position;
-    const e = camera.matrixWorld.elements;
+    const ground = groundAt(x, z), e = camera.matrixWorld.elements;
     nearest.length = 0;
     for (let ix = Math.floor((x - RANGE) / CELL); ix <= Math.floor((x + RANGE) / CELL); ix++) {
       for (let iz = Math.floor((z - RANGE) / CELL); iz <= Math.floor((z + RANGE) / CELL); iz++) {
         for (const site of cells.get(`${ix},${iz}`) ?? []) {
           const dx = site.x - x, dz = site.z - z;
-          const distance = Math.hypot(dx, y, dz) + Math.max(0, 6 + dx * e[8] + dz * e[10]) * 2.8;
+          const distance = Math.hypot(dx, y - ground, dz) + Math.max(0, 6 + dx * e[8] + dz * e[10]) * 2.8;
           if (distance < RANGE) nearest.push({ site, distance });
         }
       }
@@ -74,7 +75,7 @@ function createStreetLamps(scene, { spots, points }) {
       off = false;
       light(spotCells, spotPool, camera, (spot, s, fade) => {
         spot.position.set(s.x, s.y, s.z);
-        spot.target.position.set(s.tx, 0, s.tz);
+        spot.target.position.set(s.tx, groundAt(s.tx, s.tz), s.tz);
         spot.target.updateMatrixWorld();
         spot.intensity = 88 * level * fade;
       });

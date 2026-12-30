@@ -3,6 +3,7 @@ import {
   Fn, If, Loop, Break, float, int, vec2, vec3, vec4, uvec3, uniform, texture3D, textureStore, instanceIndex, normalWorld, positionWorld,
   smoothstep, mix, max, renderGroup
 } from 'three/tsl';
+import { terrainHeight } from '../shared/terrain.js';
 import { createHeightTexture, createLookUp } from './city-light.js';
 
 // The light in the streets: how much of the sky each place sees, the sunlight that the buildings and the ground around it
@@ -152,7 +153,7 @@ function createStreetLight(map, shade, distantVisibility, shopLights = []) {
 
   const sampleVolume = (third) => {
     const at = positionWorld.add(normalWorld.mul(CELL * 0.6)).toConst();
-    const level = levelAt(max(at.y, 0)).clamp(0.5, LEVELS - 0.5).add(third * LEVELS);
+    const level = levelAt(max(at.y.sub(terrainHeight(at.xz)), 0)).clamp(0.5, LEVELS - 0.5).add(third * LEVELS);
     const uvw = vec3(at.x.div(CELL * SIZE), level.div(LEVELS * 3), at.z.div(CELL * SIZE));
     return max(texture3D(volume, uvw).level(0).dot(vec4(normalWorld, 1)), 0);
   };

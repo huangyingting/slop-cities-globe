@@ -1,11 +1,12 @@
 // tools/city/fetch.mjs — downloads a city's OpenStreetMap layers from Overpass (overpass.sh), and its trees where
-// its config names a tree inventory, into tools/city/data/<city>/
+// its config names a tree inventory, and its elevation where it has hills, into tools/city/data/<city>/
 // usage: node tools/city/fetch.mjs <city> [--force]
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadCity, dataDir } from './config.mjs';
+import { fetchElevation } from './terrain.mjs';
 
 // The Overpass queries of a city's layers, over its detail box grown by its margin
 export function queries(city) {
@@ -67,6 +68,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
       console.log(`[fetch] trees from ${city.trees.url} ...`);
       try { fs.writeFileSync(out, await fetchTrees(city)); console.log(`[fetch] trees: wrote ${out}`); } catch (e) { console.error(`[fetch] trees: ${e.message}`); failed++; }
     }
+  }
+  if (city.elevation) {
+    console.log('[fetch] elevation ...');
+    try { await fetchElevation(city, dir, force); } catch (e) { console.error(`[fetch] elevation: ${e.message}`); failed++; }
   }
   for (const [layer, ql] of Object.entries(queries(city))) {
     const q = path.join(dir, `q_${layer}.overpassql`);

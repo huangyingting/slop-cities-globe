@@ -106,7 +106,7 @@ function createScooter(scene) {
 
   // Skinned rider standing on the deck (see pedestrians.js ride), hands on the grips; the helmet rides on its head
   const scooterFrame = { bars, gripHalf: 0.19, deck: new THREE.Vector3(0, deckTop, -0.04) };
-  const riderCrowd = new PersonCrowd(1, { farDistance: Infinity });
+  const riderCrowd = new PersonCrowd(1, { farDistance: Infinity, riding: true });
   riderCrowd.meshes.forEach((m) => scene.add(m));
   const riderRig = new PersonRig({ seed: 27.3, scale: 0.98, girth: 1.0, hair: 0.3 });
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), helmetMat);

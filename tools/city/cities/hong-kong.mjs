@@ -11,6 +11,8 @@ export default {
   sidewalk: 3.6,
   strip: 4,
   driveSide: 'left',
+  // (the model includes flyovers and slopes' trees: the lower heights around each point are the ground's)
+  elevation: { source: 'hk-dtm', sea: 4, percentile: 0.3, reach: 20, smooth: 2, credit: 'Lands Department, the Government of the Hong Kong SAR' },
   districts: [
     { name: 'Central', at: [22.2815, 114.1580], r: 520, style: 'glass-towers' },
     { name: 'Admiralty', at: [22.2790, 114.1650], r: 420, style: 'glass-towers' },

@@ -39,6 +39,7 @@ import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBea
 import { polygonContact } from '../shared/building-collision.js';
 import { createScooter, updateScooter, poseScooterRider } from './scooter.js';
 import { resolveVehicleContact } from '../shared/vehicle-physics.js';
+import { standOnGround } from '../shared/terrain.js';
 
 // Player models, animation and movement for walking, driving, cycling and flying.
 
@@ -431,8 +432,7 @@ class ThirdPersonControllerManager {
       ent.tiltPivot.rotation.x = ent.tiltPivot.rotation.z = 0;
       ent.tiltPivot.position.y = 0;
     }
-    ent.mesh.position.copy(ent.position);
-    ent.mesh.rotation.y = ent.heading;
+    standOnGround(ent);
     return { x: ent.position.x, z: ent.position.z };
   }
 
@@ -712,7 +712,7 @@ class ThirdPersonControllerManager {
 
     // Skinned rider (see pedestrians.js), posed every frame with its hands on the grips and feet on the pedals; the
     // helmet rides on its head
-    const riderCrowd = new PersonCrowd(1, { farDistance: Infinity });
+    const riderCrowd = new PersonCrowd(1, { farDistance: Infinity, riding: true });
     riderCrowd.meshes.forEach((m) => this.scene.add(m));
     const riderRig = new PersonRig({ seed: 12.8, scale: 1.0, girth: 0.97, hair: 0.1 });
     const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), helmetMat);
@@ -1120,9 +1120,7 @@ class ThirdPersonControllerManager {
     }
 
     for (const key of Object.keys(this.entities)) {
-      const e = this.entities[key];
-      e.mesh.position.copy(e.position);
-      e.mesh.rotation.y = e.heading;
+      standOnGround(this.entities[key]);
     }
 
     // Modulate clustered vehicle & bike lights by time of day (off during Midday & Golden Hour; fade in at Dusk & Night)

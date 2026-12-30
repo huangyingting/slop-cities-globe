@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Fn, attribute, color, float, fract, max, mix, normalWorldGeometry, positionWorld, smoothstep, step, vec2, varying } from 'three/tsl';
+import { terrainHeight } from '../shared/terrain.js';
 import { AC_UNIT, STRING_COURSE, WALL_KINDS, buildingLook, filteredPulse, noise2D } from './tsl-materials.js';
 
 // What stands out of the flat walls near the camera: window sills and heads, air conditioners, string courses, plinths,
@@ -38,7 +39,7 @@ function createReliefMaterial() {
     const upright = smoothstep(0.7, 0.4, normalWorldGeometry.y.abs());
     const tone = noise2D(vec2(along.mul(1.9), positionWorld.y.mul(2.3))).sub(0.5).mul(0.2).add(1.0);
     const soot = smoothstep(0.45, 0.9, noise2D(vec2(along.mul(3.1), positionWorld.y.mul(0.3)).add(17.0))).mul(0.24).mul(upright)
-      .add(smoothstep(1.6, 0.2, positionWorld.y).mul(0.16)).add(upright.oneMinus().mul(0.1));
+      .add(smoothstep(1.6, 0.2, positionWorld.y.sub(terrainHeight(positionWorld.xz))).mul(0.16)).add(upright.oneMinus().mul(0.1));
     const stone = mix(trim.mul(tone), color(0x4a4236), soot);
     const slats = filteredPulse(fract(positionWorld.y.mul(16.0)), 0.0, 0.55, positionWorld.y.mul(16.0).fwidth());
     const casing = paint.xyz.mul(mix(1.0, 0.62, slats.mul(upright)));
@@ -75,7 +76,7 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
     const { position, normal, facadeWall } = geometry.attributes;
     for (let v = 0; v + 3 < position.count; v++) {
       // Every wall is a quad of its own, from its foot at a & b to its top; roofs come in between
-      if (normal.array[v * 3 + 1] !== 0 || facadeWall.array[v * 3 + 2] === WALL_KINDS.lotLine) continue;
+      if (normal.array[v * 3 + 1] !== 0 || facadeWall.array[v * 4 + 2] === WALL_KINDS.lotLine) continue;
       const p = position.array, o = v * 3;
       const id = walls.push({ geometry, style, v }) - 1;
       const x0 = floor(min(p[o], p[o + 3]) / CELL), x1 = floor(most(p[o], p[o + 3]) / CELL);
@@ -118,7 +119,7 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
   const matrices = mesh.instanceMatrix.array;
   const tint = new THREE.Color();
   let count = 0;
-  const wall = { ax: 0, az: 0, tx: 0, tz: 0, nx: 0, nz: 0, r: 0, g: 0, b: 0, seed: 0 };
+  const wall = { ax: 0, az: 0, tx: 0, tz: 0, nx: 0, nz: 0, r: 0, g: 0, b: 0, seed: 0, footing: 0 };
 
   /** A box w x h x d on the wall, its middle `s` m from a and `y` up */
   function put(s, y, w, h, d, part) {
@@ -127,7 +128,7 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
     matrices[o] = tx * w; matrices[o + 1] = 0; matrices[o + 2] = tz * w; matrices[o + 3] = 0;
     matrices[o + 4] = 0; matrices[o + 5] = h; matrices[o + 6] = 0; matrices[o + 7] = 0;
     matrices[o + 8] = nx * d; matrices[o + 9] = 0; matrices[o + 10] = nz * d; matrices[o + 11] = 0;
-    matrices[o + 12] = wall.ax + tx * s; matrices[o + 13] = y; matrices[o + 14] = wall.az + tz * s; matrices[o + 15] = 1;
+    matrices[o + 12] = wall.ax + tx * s; matrices[o + 13] = y + wall.footing; matrices[o + 14] = wall.az + tz * s; matrices[o + 15] = 1;
     paints.array.set([wall.r, wall.g, wall.b, wall.seed], count * 4);
     parts.array[count++] = part;
   }
@@ -138,24 +139,26 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
     for (let i = 0; i < pieces && railCount < RAILINGS; i++) {
       const at = s - w / 2 + (i + 0.5) * step;
       railings.instanceMatrix.array.set([tx * step, 0, tz * step, 0, 0, h, 0, 0, nx, 0, nz, 0,
-        wall.ax + tx * at + nx * out, y, wall.az + tz * at + nz * out, 1], railCount++ * 16);
+        wall.ax + tx * at + nx * out, y + wall.footing, wall.az + tz * at + nz * out, 1], railCount++ * 16);
     }
   }
 
-  // `reach`: how far from the camera (cx, cy, cz) parts are still drawn
-  function dress({ geometry, style, v }, cx, cy, cz, reach) {
+  // `reach`: how far from the camera (cx, eyeY, cz) parts are still drawn
+  function dress({ geometry, style, v }, cx, eyeY, cz, reach) {
     const { position, normal, box: size, facadeWall, wallPaint } = geometry.attributes;
     const p = position.array, o = v * 3;
-    const ax = p[o], az = p[o + 2], bottom = p[o + 1], top = p[o + 7];
+    // Heights are over the ground that the building stands on
+    const footing = facadeWall.array[v * 4 + 3], cy = eyeY - footing;
+    const ax = p[o], az = p[o + 2], bottom = p[o + 1] - footing, top = p[o + 7] - footing;
     const nx = normal.array[o], nz = normal.array[o + 2];
     const away = (cx - ax) * nx + (cz - az) * nz;
     if (away <= 0 || away > reach) return; // seen from behind
     const width = size.array[v * 4], seedTone = size.array[v * 4 + 3], seed = floor(seedTone);
-    const kind = facadeWall.array[o + 2], reverse = facadeWall.array[o] > 0.5;
+    const kind = facadeWall.array[v * 4 + 2], reverse = facadeWall.array[v * 4] > 0.5;
     const tx = (p[o + 3] - ax) / width, tz = (p[o + 5] - az) / width;
     const along = (cx - ax) * tx + (cz - az) * tz;
     if (along < -reach || along > width + reach || width < 1.2) return;
-    Object.assign(wall, { ax, az, tx, tz, nx, nz, seed });
+    Object.assign(wall, { ax, az, tx, tz, nx, nz, seed, footing });
 
     const { windowWidth, floorHeight, masonry } = style;
     const pier = style.cornerPier > 0 ? min(style.cornerPier, width * 0.2) : 0;

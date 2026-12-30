@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { BODY_SPECS, buildCarGeometry, buildCarProxyGeometry, createLoftedCarMaterial, carStyleCode, withCarSeed } from './cars.js';
 import { CITY } from './active-city.js';
 import { flagRange } from '../shared/batching.js';
+import { drapeInstances } from '../shared/terrain.js';
 
 // Cars parked along the curb: fully modelled near the player, coarse further out
 
@@ -27,7 +28,7 @@ function createParkedCars(group, spots) {
       mesh.castShadow = !far;
       mesh.receiveShadow = true;
       group.add(mesh);
-      return mesh;
+      return drapeInstances(mesh);
     })];
   }));
 

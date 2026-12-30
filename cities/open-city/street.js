@@ -7,6 +7,7 @@ import { createStreetLamps } from '../../engine/city/street-lamps.js';
 import { createParkedCars } from '../../engine/city/parked-cars.js';
 import { createTreeField, treeSpecies, TREE_HEIGHTS } from '../../engine/shared/trees.js';
 import { hashPos } from '../../engine/shared/random.js';
+import { groundAt, leanWithGround } from '../../engine/shared/terrain.js';
 
 // What stands on the streets of a city built from OpenStreetMap: its mapped trees and traffic signals, street lamps and
 // furniture along every sidewalk, name signs at the corners and cars parked at the curb
@@ -23,17 +24,18 @@ function buildStreet(scene, config, colliders, options) {
   const matrix = new THREE.Matrix4(), dummy = new THREE.Object3D();
   const signalClock = uniform(0);
 
-  const instances = (geometry, material, matrices, { shadow = true, cull } = {}) => {
+  const instances = (geometry, material, matrices, { shadow = true, cull, tilt = false } = {}) => {
     if (!matrices.length) return null;
     const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
-    matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+    matrices.forEach((m, i) => mesh.setMatrixAt(i, tilt ? leanWithGround(m) : m));
     mesh.castShadow = mesh.receiveShadow = shadow;
     if (cull) { mesh.computeBoundingSphere(); mesh.userData.cullDistance = cull; }
     group.add(mesh);
     return mesh;
   };
-  const place = (x, y, z, yaw = 0, sx = 1, sy = 1, sz = 1) => {
-    dummy.position.set(x, y, z);
+  // On the ground's height at `foot` where it hangs from something that stands there, else at its own place
+  const place = (x, y, z, yaw = 0, sx = 1, sy = 1, sz = 1, foot = null) => {
+    dummy.position.set(x, y + (foot ? groundAt(...foot) : groundAt(x, z)), z);
     dummy.rotation.set(0, yaw, 0);
     dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
@@ -99,10 +101,10 @@ function buildStreet(scene, config, colliders, options) {
       stand(x, z, 0.16, 8);
       if (wide) {
         masts.push(place(x, SIDEWALK_Y, z, Math.atan2(-oz, ox)));
-        spotSites.push({ x: x + ox * 2.2, y: 8.1, z: z + oz * 2.2, tx: x + ox * 3.4, tz: z + oz * 3.4 });
+        spotSites.push({ x: x + ox * 2.2, y: 8.1 + groundAt(x, z), z: z + oz * 2.2, tx: x + ox * 3.4, tz: z + oz * 3.4 });
       } else {
         posts.push(place(x, SIDEWALK_Y, z));
-        pointSites.push({ x, y: 4.05, z, color: 0xffe0aa, intensity: 30, reach: 14.5 });
+        pointSites.push({ x, y: 4.05 + groundAt(x, z), z, color: 0xffe0aa, intensity: 30, reach: 14.5 });
       }
     });
   });
@@ -141,7 +143,7 @@ function buildStreet(scene, config, colliders, options) {
     });
   });
   const painted = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15 });
-  for (const p of pieces) instances(p.geometry(), painted, p.matrices, { cull: 420 });
+  for (const p of pieces) instances(p.geometry(), painted, p.matrices, { cull: 420, tilt: true });
 
   // ---- Trees ----
   const sites = [];
@@ -156,7 +158,7 @@ function buildStreet(scene, config, colliders, options) {
       if (!block || !clearOf(x, z, 1.4)) return;
       const h = hashPos(x, 8.7, z);
       const height = Math.max(minTreeHeight, mapped > 3 ? mapped : TREE_HEIGHTS[s] * (0.55 + h * 0.4));
-      sites.push({ x, y: SIDEWALK_Y, z, species: s, scale: Math.min(1.7, height / TREE_HEIGHTS[s]), tier: block.park > 0.6 ? 0 : height >= 11 ? 1 : 2, street: block.park < 0.25 });
+      sites.push({ x, y: SIDEWALK_Y + groundAt(x, z), z, species: s, scale: Math.min(1.7, height / TREE_HEIGHTS[s]), tier: block.park > 0.6 ? 0 : height >= 11 ? 1 : 2, street: block.park < 0.25 });
     });
   }
   // Streets and parks whose trees nobody has mapped get their own
@@ -171,7 +173,7 @@ function buildStreet(scene, config, colliders, options) {
         const pick = hashPos(z, 5.1, x);
         const kinds = streetTrees.species;
         const s = treeSpecies(kinds[Math.floor(hashPos(Math.round(x / 90), 7, Math.round(z / 90)) * kinds.length)]);
-        sites.push({ x, y: SIDEWALK_Y, z, species: s, scale: 0.45 + pick * 0.4, tier: 2, street: block.park < 0.25 });
+        sites.push({ x, y: SIDEWALK_Y + groundAt(x, z), z, species: s, scale: 0.45 + pick * 0.4, tier: 2, street: block.park < 0.25 });
       });
     });
   }
@@ -184,7 +186,7 @@ function buildStreet(scene, config, colliders, options) {
           const x = gx + hashPos(gx, 1, gz) * 14, z = gz + hashPos(gz, 2, gx) * 14;
           if (hashPos(x, 4, z) > parkTrees.density || taken.has(`${Math.floor(x / 14)},${Math.floor(z / 14)}`) || blockAt(x, z) !== b || !onCurb(x, z, 5)) continue;
           const pick = hashPos(x, 6, z), kind = treeSpecies(parkTrees.species[Math.floor(pick * parkTrees.species.length)]);
-          sites.push({ x, y: SIDEWALK_Y, z, species: kind, scale: 0.7 + hashPos(z, 9, x) * 0.6, tier: 0 });
+          sites.push({ x, y: SIDEWALK_Y + groundAt(x, z), z, species: kind, scale: 0.7 + hashPos(z, 9, x) * 0.6, tier: 0 });
         }
       }
     }
@@ -197,7 +199,7 @@ function buildStreet(scene, config, colliders, options) {
     ownColliders.push({ minX: t.x - half, maxX: t.x + half, minZ: t.z - half, maxZ: t.z + half, minY: 0, maxY: 3 + t.scale * 2 });
     if (t.street && !config.blockAt(t.x, t.z).style.startsWith('hous')) pits.push(place(t.x, SIDEWALK_Y + 0.006, t.z));
   }
-  instances(new THREE.RingGeometry(0.24, 0.86, 16, 1).rotateX(-Math.PI / 2), createTreeGrateMaterial(), pits, { cull: 260 });
+  instances(new THREE.RingGeometry(0.24, 0.86, 16, 1).rotateX(-Math.PI / 2), createTreeGrateMaterial(), pits, { cull: 260, tilt: true });
 
   // ---- Cars parked along the quieter two-way streets ----
   const parking = [];
@@ -268,8 +270,8 @@ function buildSignals({ network, config, instances, place, stand, clearOf, onCur
         const armLength = Math.min(half + 1.2, 7);
         stand(x, z, 0.2, 6);
         poles.push(place(x, 3.2, z, 0, 0.11, 6.4, 0.11));
-        arms.push(place(x - (outX * armLength) / 2, 6.15, z - (outZ * armLength) / 2, Math.atan2(-outZ, outX), armLength, 0.1, 0.1));
-        for (const d of half > 7 ? [armLength * 0.5, armLength - 0.4] : [armLength - 0.4]) heads[phase].push(place(x - outX * d, HEAD_Y, z - outZ * d, yaw));
+        arms.push(place(x - (outX * armLength) / 2, 6.15, z - (outZ * armLength) / 2, Math.atan2(-outZ, outX), armLength, 0.1, 0.1, far));
+        for (const d of half > 7 ? [armLength * 0.5, armLength - 0.4] : [armLength - 0.4]) heads[phase].push(place(x - outX * d, HEAD_Y, z - outZ * d, yaw, 1, 1, 1, far));
         walks[phase].push(place(x - e.dx * 0.25, 2.9, z - e.dz * 0.25, yaw));
         audioSignals.push({ x, y: 2.9, z, isAvenue: phase === 'main' });
       }

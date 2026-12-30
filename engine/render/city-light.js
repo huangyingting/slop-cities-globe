@@ -5,6 +5,7 @@ import {
 } from 'three/tsl';
 import { SunLightNode } from 'three/addons/lights/SunLightNode.js';
 import { SoftSunShadowNode } from './soft-shadows.js';
+import { terrainHeight } from '../shared/terrain.js';
 
 // Light worked out from a height map of the city's buildings, on the CPU, and looked up by the lighting:
 // - The shadows past the reach of the shadow maps, at any distance, for one texture fetch: for every 4 m of ground, the
@@ -131,7 +132,7 @@ const distantSunlight = Fn(() => {
   const at = positionWorld.xz.add(normalWorld.xz.mul(CELL * 1.25));
   const uv = at.sub(vec2(map.minX, map.minZ)).div(vec2(map.width * CELL, map.depth * CELL));
   const height = texture(shade.texture, uv).level(0).r;
-  const lit = smoothstep(height.sub(SHADE_BIAS), height.add(SHADE_BIAS), positionWorld.y.add(SHADE_BIAS * 2));
+  const lit = smoothstep(height.sub(SHADE_BIAS), height.add(SHADE_BIAS), positionWorld.y.sub(terrainHeight(at)).add(SHADE_BIAS * 2));
   return mix(float(1), lit, smoothstep(shade.reach.mul(FADE_START), shade.reach, positionView.z.negate()));
 });
 

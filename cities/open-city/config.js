@@ -1,5 +1,6 @@
 import { cityVehicles } from '../../engine/city/liveries.js';
 import { signalPhase, walkSignal } from '../../engine/city/signals.js';
+import { unpackTerrain } from '../../engine/shared/terrain.js';
 
 // The configuration of a city built from OpenStreetMap (tools/city/build.mjs writes its geodata), as engine/city/ reads
 // it (active-city.js): its land, blocks and roads, the bounds the player and the traffic keep to and where to start.
@@ -248,6 +249,6 @@ export function createOpenCityConfig(GEO, { vehicles, shops, cameras }) {
     PLAYER_START: { x: places[0].arrival.x, z: places[0].arrival.z },
     CAMERA_PRESETS: cameras(project),
     // What the kit itself uses
-    land, extent, links, roads, places, districtAt, streetDirection, getLocationLabel, project
+    terrain: unpackTerrain(GEO.terrain), land, extent, links, roads, places, districtAt, streetDirection, getLocationLabel, project
   };
 }

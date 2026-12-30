@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { Fn, float, color, positionWorld, mod, fract, step, mix } from 'three/tsl';
+import { Fn, float, color, positionGeometry, mod, fract, step, mix } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Traffic signals: the cycle that signal heads show and traffic.js obeys, and the heads themselves (after New York's,
@@ -20,9 +20,8 @@ function signalPhase(time, isMain) {
 
 const walkSignal = (time, isMain) => wrap(time - (isMain ? 0 : SIGNAL_TIMING.mainRed)) < SIGNAL_TIMING.walk;
 
-// A head's lenses stand at these heights, by which the lens material tells them apart
-const HEAD_Y = 5.42;
-const LENS_Y = [0.36, 0, -0.36];
+const HEAD_Y = 5.42; // of a head's middle lens
+const LENS_Y = [0.36, 0, -0.36]; // over it, by which the lens material tells them apart
 const HEAD = { w: 0.4, h: 1.12, d: 0.28, lens: 0.145 };
 
 function createSignalLensMaterial(isMain, clock) {
@@ -30,8 +29,8 @@ function createSignalLensMaterial(isMain, clock) {
   const material = new THREE.MeshBasicNodeMaterial();
   material.colorNode = Fn(() => {
     const t = mod(clock, cycle);
-    const top = step(HEAD_Y + 0.18, positionWorld.y);
-    const bottom = float(1).sub(step(HEAD_Y - 0.18, positionWorld.y));
+    const top = step(0.18, positionGeometry.y);
+    const bottom = float(1).sub(step(-0.18, positionGeometry.y));
     const middle = float(1).sub(top).mul(float(1).sub(bottom));
     const green = isMain ? float(1).sub(step(mainAmber, t)) : step(mainRed, t).mul(float(1).sub(step(sideAmber, t)));
     const amber = isMain ? step(mainAmber, t).mul(float(1).sub(step(mainRed, t))) : step(sideAmber, t);

@@ -37,6 +37,7 @@ import { withPreviousPosition } from './tsl-materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RAGDOLL_POINTS } from './ragdoll.js';
 import { prand } from '../shared/random.js';
+import { groundAt, hasTerrain } from '../shared/terrain.js';
 
 // Skinned characters for pedestrian-system.js and the player controllers.
 // Each crowd level uses one instanced draw, with 15-bone poses in a storage buffer and seeded appearance.
@@ -1315,9 +1316,11 @@ function createPersonMaterial(pose, detail = 1) {
 class PersonCrowd {
   /**
    * @param {number} maxCount - most people drawn at once
-   * @param {{ farDistance?: number, castShadow?: boolean }} options - beyond farDistance (m) people use the far LOD
+   * @param {{ farDistance?: number, castShadow?: boolean, riding?: boolean }} options - beyond farDistance (m) people
+   *   use the far LOD; riders sit on something that already stands on the hills (shared/terrain.js)
    */
-  constructor(maxCount, { farDistance = 34, castShadow = true } = {}) {
+  constructor(maxCount, { farDistance = 34, castShadow = true, riding = false } = {}) {
+    this.riding = riding;
     this.farDistance = farDistance;
     this.updates = 0;
     const levels = Number.isFinite(farDistance) ? [1, 0] : [1];
@@ -1342,7 +1345,11 @@ class PersonCrowd {
   add(rig, distance = 0) {
     const l = this.lods.length > 1 && distance > this.farDistance ? this.lods[1] : this.lods[0];
     if (l.count >= l.max) return;
-    l.pose.value.array.set(rig.pose, l.count * STRIDE * 4);
+    const { array } = l.pose.value, from = l.count * STRIDE * 4;
+    array.set(rig.pose, from);
+    if (!this.riding && hasTerrain()) {
+      for (let o = from; o < from + BONE_COUNT * 8; o += 8) array[o + 5] += groundAt(array[o + 4], array[o + 6]);
+    }
     l.count++;
   }
 

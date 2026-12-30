@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { CAMERA_PRESETS } from './active-city.js';
+import { liftAt } from '../shared/terrain.js';
 
 // Chase, action, cockpit, fixed-location and aerial cameras, with mouse/touch orbit and zoom.
 
@@ -296,8 +297,15 @@ class CameraSystem {
       this.currentLookAt.lerp(desiredLook, k);
     }
 
-    this.camera.position.copy(this.currentPos);
-    this.camera.lookAt(this.currentLookAt);
+    this.stand();
+  }
+
+  /** Everything is followed as on flat ground; the camera itself is lifted onto the hills */
+  stand() {
+    const { camera, currentPos: at, currentLookAt: to } = this;
+    camera.userData.lift = liftAt(at.x, at.z, at.y);
+    camera.position.set(at.x, at.y + camera.userData.lift, at.z);
+    camera.lookAt(to.x, to.y + liftAt(to.x, to.z, to.y), to.z);
   }
 }
 

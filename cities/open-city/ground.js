@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createWaterMaterial, createRoadSurfaceMaterial, createSidewalkMaterial, createCurbMaterial, createParkLawnMaterial } from '../../engine/city/tsl-materials.js';
+import { hasTerrain } from '../../engine/shared/terrain.js';
 import { decodeRings } from './decode.js';
 
 // The ground of a city built from OpenStreetMap: water, land behind its quays, the roadway, curb islands with lawns
@@ -30,9 +31,10 @@ function flatPolygon(outer, y, holes) {
 
 /**
  * A flat geometry cut along a grid of `cell` m. Triangles kilometres long, as a whole city's roadway is made of,
- * interpolate their depth too coarsely for the markings 12 mm above them.
+ * interpolate their depth too coarsely for the markings 12 mm above them. `lines`: { x, z } (m, ascending) to cut it
+ * along instead.
  */
-function cutIntoCells(geometry, cell) {
+function cutIntoCells(geometry, cell, lines = null) {
   const source = geometry.toNonIndexed().attributes.position;
   const y = source.getY(0);
   const clip = (polygon, axis, line, sign) => polygon.flatMap((a, i) => {
@@ -50,12 +52,15 @@ function cutIntoCells(geometry, cell) {
   });
   const slices = (polygon, axis) => {
     const values = polygon.map((p) => p[axis]);
-    const from = Math.floor(Math.min(...values) / cell), to = Math.ceil(Math.max(...values) / cell);
-    const out = [];
-    for (let i = from; i < to; i++) {
-      const slice = clip(clip(polygon, axis, i * cell, 1), axis, (i + 1) * cell, -1);
+    const low = Math.min(...values), high = Math.max(...values), out = [];
+    const between = (from, to) => {
+      const slice = clip(clip(polygon, axis, from, 1), axis, to, -1);
       if (slice.length > 2) out.push(slice);
-    }
+    };
+    if (lines) {
+      const at = axis ? lines.z : lines.x;
+      for (let i = 0; i + 1 < at.length; i++) if (at[i + 1] > low && at[i] < high) between(at[i], at[i + 1]);
+    } else for (let i = Math.floor(low / cell); i < Math.ceil(high / cell); i++) between(i * cell, (i + 1) * cell);
     return out;
   };
   const position = [];
@@ -347,6 +352,7 @@ function buildGround(scene, config) {
 
   const water = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), createWaterMaterial());
   water.position.y = config.ISLAND_BOUNDS.waterLevel;
+  water.userData.level = true;
   group.add(water);
 
   const quayMat = new THREE.MeshStandardNodeMaterial({ color: 0x6b6861, roughness: 0.85 });
@@ -355,7 +361,8 @@ function buildGround(scene, config) {
   const quays = new Surface();
   const roadways = [];
   for (const { outer, holes } of config.land) {
-    roadways.push(cutIntoCells(flatPolygon(outer, 0, holes), 80));
+    const roadway = flatPolygon(outer, 0, holes);
+    roadways.push(hasTerrain() ? roadway : cutIntoCells(roadway, 80)); // (hills cut it finer still)
     for (const ring of [outer, ...holes]) {
       const flip = (signedArea(ring) > 0) !== (ring === outer);
       for (let i = 0; i < ring.length; i++) {
@@ -369,6 +376,11 @@ function buildGround(scene, config) {
     mesh.receiveShadow = true;
     group.add(mesh);
   }
+  // Hills go on beyond the edge of the map, but not quite at the same height
+  if (hasTerrain()) config.extent.forEach((p, i, all) => {
+    const q = all[(i + 1) % all.length];
+    quays.quad([p.x, -14, p.z], [q.x, -14, q.z], [q.x, 0, q.z], [p.x, 0, p.z]);
+  });
   quayMat.side = THREE.DoubleSide;
   group.add(new THREE.Mesh(quays.geometry(), quayMat));
 

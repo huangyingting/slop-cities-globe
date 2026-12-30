@@ -71,6 +71,7 @@ import {
   CITY
 } from './active-city.js';
 import { mulberry32 } from '../shared/random.js';
+import { terrainHeight } from '../shared/terrain.js';
 
 // Procedural city materials: facades and interiors, vegetation, roads, water and lighting effects.
 
@@ -271,7 +272,7 @@ const distantWindowLight = (grid, fw, probability, seed, warmth, lamps, wide) =>
  * while opening up in Central Park and on upper tower shafts.
  */
 const canyonSkyAONode = Fn(() => {
-  const wp = positionWorld;
+  const wp = positionWorld.sub(vec3(0, terrainHeight(positionWorld.xz), 0));
   // Open sky inside Central Park (city-config.js CENTRAL_PARK_BOUNDS, 5th Ave to Central Park West, 59th to 110th St)
   const cp = CENTRAL_PARK_BOUNDS;
   const inParkX = smoothstep(cp.minX - 10.0, cp.minX + 20.0, wp.x).mul(float(1.0).sub(smoothstep(cp.maxX - 20.0, cp.maxX + 10.0, wp.x)));
@@ -590,13 +591,18 @@ function facadeCell(windowWidth, floorHeight, boxLocal, cornerPier = 0, footprin
   let fromTop = float(0.0);
   let boxSeed = float(0.0);
   let readsAlong = float(1.0); // -1 where wallS runs against gridU
+  let footing = float(0.0);
 
   if (boxLocal) {
     const box = attribute('box', 'vec4'); // width, height, depth (exposed height for footprints), seed + tone
-    // Merged footprints carry normalized distance along each wall, metres below its top, and its WALL_KINDS treatment.
-    const wall = footprintLocal ? attribute('facadeWall', 'vec3') : null;
+    // Merged footprints carry normalized distance along each wall, metres below its top, its WALL_KINDS treatment
+    // and the height of the ground that the building stands on.
+    const wall = footprintLocal ? attribute('facadeWall', 'vec4') : null;
     const wallWidth = footprintLocal ? box.x : mix(box.x, box.z, alongZ);
-    if (footprintLocal) kind = wall.z;
+    if (footprintLocal) {
+      kind = wall.z;
+      footing = wall.w;
+    }
     // The seed's fraction (0.1..0.9, never near an integer so floor() is stable on inexact varyings) is the tone
     tone = fract(box.w).sub(0.1).div(0.8);
     boxSeed = floor(box.w);
@@ -627,7 +633,7 @@ function facadeCell(windowWidth, floorHeight, boxLocal, cornerPier = 0, footprin
     uCoord = gridU.mul(bayWidth);
   }
 
-  const vCoord = positionWorld.y;
+  const vCoord = positionWorld.y.sub(footing);
   const gridV = vCoord.div(floorHeight);
   const cellId = vec2(floor(gridU), floor(gridV));
   const cellUV = vec2(fract(gridU), fract(gridV));
@@ -942,7 +948,8 @@ function createStorefrontMaterial() {
   // Not interpolated: although a quad's corners agree on its shop, GPUs may round interpolated values differently from pixel
   // to pixel, which the hashes of the seed would turn into noise
   const keeper = varying(attribute('shop', 'vec4')).setInterpolation(THREE.InterpolationSamplingType.FLAT);
-  const shop = storefront(attribute('shopWall', 'vec3'), keeper, positionWorld.y);
+  const front = attribute('shopWall', 'vec4'); // its fourth: the height of the ground that the building stands on
+  const shop = storefront(front.xyz, keeper, positionWorld.y.sub(front.w));
   mat.colorNode = shop.element(0);
   mat.emissiveNode = shop.element(1);
   mat.roughnessNode = shop.element(2).x;

@@ -399,7 +399,8 @@ class CityAudioSystem {
     dt = Math.min(this.accumulator, 0.25);
     this.accumulator %= 0.1;
     const now = this.context.currentTime;
-    const position = camera.position;
+    // Over the ground, as everything that sounds (shared/terrain.js)
+    const { x, y, z } = camera.position, position = { x, y: y - (camera.userData.lift ?? 0), z };
     if (this.haveListener && Math.hypot(position.x - this.listener.x, position.y - this.listener.y, position.z - this.listener.z) > 60) this.reset();
     this.listener.x = position.x; this.listener.y = position.y; this.listener.z = position.z;
     camera.updateMatrixWorld();

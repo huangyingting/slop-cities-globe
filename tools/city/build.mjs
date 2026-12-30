@@ -17,6 +17,7 @@
 //   trees       { shapes, credit, xz: [dx, dz (dm) from the tree before, ...], heights (m), shape: [index into shapes] }
 //               the city's trees (or null)
 //   vehicles    the city's vehicle liveries (js/city-common.js vehiclesFor), from its config
+//   terrain     { near, far } a hilly city's height grids (tools/city/terrain.mjs; or null)
 //   lawns       the land inside the blocks' property lines: [points, then each point's dx dz (dm) from the one before
 //               (a ring's first from the previous ring's first), ...]
 //   signals     [x, z, ...] the mapped traffic signals
@@ -33,6 +34,7 @@ import { makeFrame, gridBearing } from './frame.mjs';
 import { bbox, centroid, pointInRing, rdp, rdpRing, ringArea } from './geom.mjs';
 import { extractBlocks, parkCoverage } from './blocks.mjs';
 import { createGraph } from './graph.mjs';
+import { openElevation, terrainGrids } from './terrain.mjs';
 import { areaPolygons, areaRings, coastLand, num, streetPieces, traceRegions, yes as yesTag, VEHICLE_CLASSES } from './osm.mjs';
 
 const log = (...a) => console.log('[city]', ...a);
@@ -105,11 +107,19 @@ export async function buildCity(cityOrId, { out, data } = {}) {
 
   // --- Land & water (2 m) ----------------------------------------------------------------------------------------------
   const land = coastLand(coastOSM, toWorld, fetched, 2);
+  const elevation = city.elevation ? openElevation(city, dir) : null;
+  // Ponds and reservoirs up on the hills are left out: all water in the game lies at the same level
+  const uphill = (ring) => {
+    if (!elevation) return false;
+    const heights = ring.filter(([x, z]) => pointInRing(x, z, fetched)).map((p) => elevation.near(...frame.toLonLat(...p))).sort((a, b) => a - b);
+    return heights[heights.length >> 1] > (city.elevation.sea ?? 3) + 8;
+  };
   const water = [];
   for (const e of waterOSM) {
     const t = e.tags || {};
     if (yesTag(t.covered) || yesTag(t.tunnel) || t.water === 'wastewater') continue;
     for (const { outer, holes } of areaPolygons(e, toWorld, 50)) {
+      if (uphill(outer)) continue;
       land.fillRing(outer, 0);
       for (const island of holes) land.fillRing(island, 1);
       if (Math.abs(ringArea(outer)) >= 400) water.push({ name: t.name || '', ring: rdpRing(outer, 0.8) });
@@ -129,8 +139,27 @@ export async function buildCity(cityOrId, { out, data } = {}) {
 
   // Buildable: land more than `strip` m from water (or the data's edge)
   const buildable = new Uint8Array(land.d.length);
+  let terrain = null;
   {
     const toWater = land.edt((v) => v === 0);
+    if (elevation) {
+      const metresToWater = (x, z) => {
+        const i = Math.floor((x - land.x0) / land.res), j = Math.floor((z - land.z0) / land.res);
+        const k = Math.max(0, Math.min(land.h - 1, j)) * land.w + Math.max(0, Math.min(land.w - 1, i));
+        return Math.sqrt(toWater[k]) * land.res;
+      };
+      const grids = terrainGrids(city, { elevation, frame, bounds: { x0: X0, z0: Z0, x1: X1, z1: Z1 }, toWater: metresToWater });
+      terrain = grids.packed;
+      const { near } = grids;
+      const heightAt = (at) => {
+        const [x, z] = toWorld(at[1], at[0]);
+        return near.values[Math.round((z - near.z0) / near.cell) * near.w + Math.round((x - near.x0) / near.cell)];
+      };
+      let steepest = 0;
+      for (let k = 1; k < near.values.length; k++) if (k % near.w) steepest = Math.max(steepest, Math.abs(near.values[k] - near.values[k - 1]) / near.cell);
+      log(`terrain: ${near.w} x ${near.h} heights every ${near.cell} m, up to ${near.values.reduce((a, b) => Math.max(a, b), 0).toFixed(0)} m, steepest ${(steepest * 100).toFixed(0)}%; ${terrain.far.w} x ${terrain.far.h} around`);
+      log(`  ${city.places.map((p) => `${p.name} ${heightAt(p.at).toFixed(0)}`).join(', ')}`);
+    }
     const rc = (city.strip / land.res) ** 2;
     for (let k = 0; k < buildable.length; k++) buildable[k] = land.d[k] && toWater[k] > rc ? 1 : 0;
   }
@@ -230,7 +259,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       service: 1, toilets: 1, train_station: 1, transportation: 1, roof: 1, temple: 2, church: 3, mosque: 2, chapel: 2,
       school: 4, hospital: 8, hotel: 15, industrial: 2, warehouse: 2, parking: 5, civic: 4, public: 4, government: 5
     };
-    const BY_STYLE = { 'glass-towers': 18, offices: 10, shophouses: 3, housing: 12, midrise: 6, lowrise: 3, generic: 4,
+    const BY_STYLE = { 'glass-towers': 18, offices: 10, shophouses: 3, housing: 12, midrise: 6, lowrise: 3, victorian: 3, generic: 4,
       tenements: 9, haussmann: 7, oldtown: 6, stone: 6, terraces: 5 };
     const storeysOf = (type, style, area) => {
       if (TYPICAL[type]) return TYPICAL[type];
@@ -486,13 +515,14 @@ export async function buildCity(cityOrId, { out, data } = {}) {
     buildings,
     vehicles: city.vehicles || null,
     signals,
+    terrain,
     lawns
   };
   const file = out || fileURLToPath(new URL(`../../cities/${city.id}/js/geodata.js`, import.meta.url));
   const header = `// Generated by tools/city/build.mjs ${city.id}; do not edit.
 // ${city.name} in the simulation's world frame (see tools/city/build.mjs for the layout): 1 unit = 1 m, x = grid east,
 // z = grid south, origin at ${city.origin.label}, axes turned ${bearingDeg}° from true north.
-// Source: © OpenStreetMap contributors (ODbL).
+// Source: © OpenStreetMap contributors (ODbL).${elevation ? ` Elevation: ${city.elevation.credit}.` : ''}
 `;
   // (as a JSON string: engines parse JSON faster than an object literal this size)
   fs.writeFileSync(file, `${header}export const GEO = JSON.parse(${JSON.stringify(JSON.stringify(GEO))});\n`);

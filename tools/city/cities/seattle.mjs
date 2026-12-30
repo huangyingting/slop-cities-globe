@@ -11,6 +11,7 @@ export default {
   sidewalk: 4.6,
   strip: 5,
   driveSide: 'right',
+  elevation: { source: 'terrarium', zoom: 15, credit: 'US Geological Survey 3DEP, via Mapzen terrain tiles' },
   districts: [
     { name: 'Downtown', at: [47.6075, -122.3350], r: 620, style: 'glass-towers' },
     { name: 'Denny Triangle', at: [47.6155, -122.3375], r: 480, style: 'glass-towers' },

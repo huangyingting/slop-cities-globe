@@ -15,6 +15,7 @@ import {
 } from './vehicle-lights.js';
 import { minStdRandom } from '../shared/random.js';
 import { flagRange } from '../shared/batching.js';
+import { groundAt, drapeMatrix, drapeInstances, standOnGround } from '../shared/terrain.js';
 import {
   BODY_SPECS,
   buildCarGeometry,
@@ -662,6 +663,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   for (const inst of [...carInstances, ...busInstances, sparkInst]) {
     inst.frustumCulled = false;
     for (let i = 0; i < inst.count; i++) inst.setMatrixAt(i, zero);
+    drapeInstances(inst, inst !== sparkInst);
   }
 
   scene.add(group);
@@ -791,7 +793,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     if (!camera) return;
     camera.updateMatrixWorld();
     camX = camera.position.x;
-    camY = camera.position.y;
+    camY = camera.position.y - (camera.userData.lift ?? 0); // over the ground, as everything here
     camZ = camera.position.z;
     const me = camera.matrixWorld.elements;
     camFwdX = -me[8];
@@ -803,9 +805,10 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   // planes depend on depth conventions, and the side planes alone already rule out everything behind the camera.
   function visible(x, z, r) {
     if (!hasView) return false;
+    const y = groundAt(x, z);
     for (let k = 0; k < 4; k++) {
       const { normal, constant } = frustum.planes[k];
-      if (normal.x * x + normal.y + normal.z * z + constant < -r) return false;
+      if (normal.x * x + normal.y * (y + 1) + normal.z * z + constant < -r) return false;
     }
     return true;
   }
@@ -2041,7 +2044,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const remainder = Math.max(0, hit.depth * (1 - pShare) + (v.x - hit.bx) * hit.nx + (v.z - hit.bz) * hit.nz);
     pe.position.x += hit.nx * remainder;
     pe.position.z += hit.nz * remainder;
-    if (pe.mesh) pe.mesh.position.copy(pe.position);
+    if (pe.mesh) standOnGround(pe);
     if (speed <= 0) return;
 
     writeTrafficVelocity(v, b);
@@ -2338,6 +2341,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
         dummy.rotation.set(v.pitch, v.yaw + v.yawOffset, v.roll, 'YXZ');
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
+        drapeMatrix(dummy.matrix.elements);
         for (let side = -1; side <= 1; side += 2) {
           const spot = headlightPool[spotUsed++];
           placeVehicleHeadlight(spot, spec, side, dummy.matrix);
@@ -2361,7 +2365,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       const side = redPhase ? -0.36 : 0.36;
       const pt = policeLightPool[policeLightsUsed++];
       pt.color.setHex(CITY.vehicles.police.lights[redPhase ? 0 : 1][1]);
-      pt.position.set(v.x + side * v._cosY - 0.25 * v._sinY, v.bodyType === 'suv' ? 2.05 : 1.85, v.z - side * v._sinY - 0.25 * v._cosY);
+      pt.position.set(v.x + side * v._cosY - 0.25 * v._sinY, (v.bodyType === 'suv' ? 2.05 : 1.85) + groundAt(v.x, v.z), v.z - side * v._sinY - 0.25 * v._cosY);
       pt.distance = 12.0;
       pt.intensity = 42.0 * tailScale * fade * pulse;
     }
@@ -2822,7 +2826,7 @@ function createHighwayTraffic(scene, lanes, crunch = () => {}) {
       const rest = Math.max(0, hit.depth * (1 - share) + (c.x - hit.bx) * hit.nx + (c.z - hit.bz) * hit.nz);
       p.x = hit.ax + hit.nx * (hit.depth * share + rest);
       p.z = hit.az + hit.nz * (hit.depth * share + rest);
-      if (entity.mesh) entity.mesh.position.copy(p);
+      if (entity.mesh) standOnGround(entity);
       if (speed <= 0) continue;
       knockPlayer(entity, a, hit);
       c.v = Math.max(0, b.vx * lx + b.vz * lz);
@@ -2938,7 +2942,8 @@ function createHighwayTraffic(scene, lanes, crunch = () => {}) {
       c.placed = true;
       const dx = x - cam.x;
       const dz = z - cam.z;
-      const dy = y - cam.y;
+      const ground = groundAt(x, z);
+      const dy = y + ground - cam.y;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > HWY_FAR_CULL * HWY_FAR_CULL) continue;
       const lod = d2 < HWY_NEAR_LOD * HWY_NEAR_LOD ? 0 : 1;
@@ -2951,6 +2956,7 @@ function createHighwayTraffic(scene, lanes, crunch = () => {}) {
       const mesh = meshes[c.kind][lod];
       const slot = mesh.count++;
       m4.toArray(mesh.instanceMatrix.array, slot * 16);
+      drapeMatrix(mesh.instanceMatrix.array, slot * 16);
       // Paint & brake lights (no turn signals on the highway)
       carAttributes.write(mesh, slot, c.col, c.acc < -1.2 ? 1 : 0, 0, 0, c.style);
 
@@ -2978,7 +2984,7 @@ function createHighwayTraffic(scene, lanes, crunch = () => {}) {
         const front = e === 0;
         const w = k * (0.3 + 0.7 * flareFacing(front ? facing : -facing));
         const lz = front ? spec.zFront + 0.3 : spec.zRear - 0.3;
-        const ly = y + (front ? spec.lamps[0] : spec.lamps[1]);
+        const ly = y + ground + (front ? spec.lamps[0] : spec.lamps[1]);
         for (let s = -1; s <= 1; s += 2) {
           const lx = s * spec.lampX[front ? 0 : 1];
           if (front) addFlare(x + lx * cy + lz * sy, ly, z - lx * sy + lz * cy, size, 4.4 * w, 4.1 * w, 3.6 * w);

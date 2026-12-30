@@ -11,6 +11,7 @@ import { buildBuildings } from './buildings.js';
 import { buildStreet } from './street.js';
 import { buildSurroundings } from './surroundings.js';
 import { createBoats } from './boats.js';
+import { drapeGroup } from '../../engine/shared/terrain.js';
 
 /**
  * A playable city from its OpenStreetMap geodata. `buildLandmarks(scene, config)` returns { colliders, footprints,
@@ -71,7 +72,11 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
     distantVisibility: canyonSkyAONode,
     staticGroups: ['CityGrid', 'CityBlocks', 'StreetDetails', 'Landmarks', 'Boroughs', 'RoadMarkings'],
     build: {
-      cityGrid: (scene) => buildGround(scene, config),
+      cityGrid: (scene) => {
+        const ground = buildGround(scene, config);
+        drapeGroup(ground.group);
+        return ground;
+      },
       surroundings: (scene) => buildSurroundings(scene, config, looks.outline),
       landmarks: (scene) => {
         const built = buildLandmarks(scene, config), sail = createBoats(scene, config, boats);
@@ -82,7 +87,10 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
       streetDetails: (scene, colliders) => buildStreet(scene, config, colliders, looks.street),
       traffic: createTrafficSystem,
       highwayTraffic: createHighwayTraffic,
-      roadPaint: buildRoadPaint,
+      roadPaint: (scene, ...rest) => {
+        buildRoadPaint(scene, ...rest);
+        drapeGroup(scene.getObjectByName('RoadMarkings'));
+      },
       Controllers: ThirdPersonControllerManager,
       Cameras: CameraSystem,
       CityMap

@@ -6,6 +6,7 @@ import { addBuildingDetails } from '../../engine/city/building-details.js';
 import { createBuildingDetails } from '../../engine/city/building-stream.js';
 import { polygonContains } from '../../engine/shared/building-collision.js';
 import { mulberry32 } from '../../engine/shared/random.js';
+import { footingOf, groundAt, hasTerrain } from '../../engine/shared/terrain.js';
 import { createReader } from './decode.js';
 import { buildRoofs, boxOf } from './roofs.js';
 import { buildMansards } from './mansards.js';
@@ -140,7 +141,9 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
     return [...found];
   };
 
-  for (const b of decodeBuildings(config.GEO.buildings)) {
+  const buildings = [...decodeBuildings(config.GEO.buildings)];
+  const footings = standBuildings(buildings);
+  for (const b of buildings) {
     const { outer } = b.polygons[0];
     const seed = Math.round(b.cx * 31 + b.cz * 17);
     const rand = mulberry32(seed), tone = rand(), pick = rand();
@@ -175,10 +178,11 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
     const paint = paintOf(b, facade, style, palettes, tone);
     const storefronts = !base && height >= 4.4 && (b.shop || b.type === 'retail' || b.type === 'commercial'
       || facade === 'shophouse' || (facade === 'tenement' && tone < 0.88) || (MANSARD[facade] && tone < 0.6) || (facade === 'georgian' && tone < 0.45) || (style === 'glass-towers' && masonry && tone < 0.6) || (style === 'brick' && tone < 0.7));
-    const record = { ...b, height, base, tone, seed, storefronts, paint };
+    const { lift, low } = footings.get(b);
+    const record = { ...b, height, base, tone, seed, storefronts, paint, lift, low: base ? Infinity : low };
     records[facade].push(record);
-    if (roofs.length && roofs[roofs.length - 1].box === box) roofs[roofs.length - 1].paint = paint;
-    if (mansard) mansards.push({ ring: outer, holes: b.polygons[0].holes, eaves: height, rise: MANSARD[facade], tone, seed, paint });
+    if (roofs.length && roofs[roofs.length - 1].box === box) Object.assign(roofs[roofs.length - 1], { paint, lift });
+    if (mansard) mansards.push({ ring: outer, holes: b.polygons[0].holes, eaves: height + lift, rise: MANSARD[facade], tone, seed, paint });
     if (palettes.neon && storefronts) signWalls.push(record);
 
     const top = height + 0.22;
@@ -191,7 +195,7 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
     allBlocks.push(detail);
     if (!base) {
       record.awnings = detail.awnings;
-      reserve({ x0: b.minX, x1: b.maxX, z0: b.minZ, z1: b.maxZ, height: top, polygons: b.polygons });
+      reserve({ x0: b.minX, x1: b.maxX, z0: b.minZ, z1: b.maxZ, height: top, lift, polygons: b.polygons });
       toDetail.push({ record, detail, masonry, rand, flat: height === b.top, groundFloor: FACADES[facade][1].floorHeight });
     }
 
@@ -200,12 +204,12 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
       const share = 0.5 + tone * 0.22;
       const crown = outer.map((p) => ({ x: b.cx + (p.x - b.cx) * share, z: b.cz + (p.z - b.cz) * share }));
       if (crown.every((p) => polygonContains({ outer, holes: b.polygons[0].holes }, p.x, p.z))) {
-        records[facade].push({ ...record, polygons: [{ outer: crown, holes: [] }], base: top - 0.22, height: b.top + 4 + tone * 4, storefronts: false, awnings: [] });
+        records[facade].push({ ...record, polygons: [{ outer: crown, holes: [] }], base: top - 0.22, height: b.top + 4 + tone * 4, storefronts: false, awnings: [], low: Infinity });
       }
     }
   }
   for (const c of landmarkColliders) {
-    reserve({ x0: c.minX, x1: c.maxX, z0: c.minZ, z1: c.maxZ, height: c.maxY, polygons: [{ outer: [
+    reserve({ x0: c.minX, x1: c.maxX, z0: c.minZ, z1: c.maxZ, height: c.maxY, lift: groundAt((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2), polygons: [{ outer: [
       { x: c.minX, z: c.minZ }, { x: c.maxX, z: c.minZ }, { x: c.maxX, z: c.maxZ }, { x: c.minX, z: c.maxZ }
     ], holes: [] }] });
   }
@@ -218,6 +222,8 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
     detail.awnings = keepOnCurb(detail.awnings, config);
     record.awnings = detail.awnings;
     detail.scaffoldSheds = keepOnCurb(detail.scaffoldSheds, config);
+    for (const list of [detail.cornices, detail.hvacUnits, detail.fireEscapes, detail.awnings]) for (const item of list) item.y += record.lift;
+    for (const shed of detail.scaffoldSheds) shed.y += groundAt(shed.x, shed.z);
     details.add(detail);
   }
 
@@ -237,15 +243,39 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
   group.add(footprints);
   buildRoofs(group, roofs, palettes);
   const standsAt = (x, z, height) => (cells.get(Math.floor(x / 64) * 100000 + Math.floor(z / 64)) ?? []).some((r) =>
-    r.height > height && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && r.polygons.some((p) => polygonContains(p, x, z)));
+    r.height + r.lift > height && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && r.polygons.some((p) => polygonContains(p, x, z)));
   buildMansards(group, mansards, standsAt);
-  if (palettes.neon) buildNeonSigns(group, signWalls.flatMap((b) => streetWalls(b, config, standsAt)), (x, z) => !standsAt(x, z, 3));
+  if (palettes.neon) buildNeonSigns(group, signWalls.flatMap((b) => streetWalls(b, config, standsAt)), (x, z) => !standsAt(x, z, 3 + groundAt(x, z)));
   scene.add(group);
   return { group, colliders, allBlocks, update: details.update, updateLights: details.updateLights, updateRelief: relief.update, shopLights: footprints.userData.shopLights };
 }
 
-/** The walls of a building over a sidewalk: { x, z, ux, uz, nx, nz, length, height, seed } */
-function streetWalls({ polygons, height, seed }, config, standsAt) {
+/** What every building stands at on the hills: { lift, low } (footingOf). Parts over others stand as those do. */
+function standBuildings(buildings) {
+  const footings = new Map(buildings.map((b) => [b, footingOf(b.polygons[0].outer)]));
+  if (!hasTerrain()) return footings;
+  const cells = new Map(), key = (x, z) => Math.floor(x / 64) * 100000 + Math.floor(z / 64);
+  for (const b of buildings) {
+    for (let x = b.minX; x < b.maxX + 64; x += 64) for (let z = b.minZ; z < b.maxZ + 64; z += 64) {
+      const k = key(x, z);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(b);
+    }
+  }
+  const holds = (b, { x, z }) => x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && polygonContains(b.polygons[0], x, z);
+  for (const part of buildings.filter((b) => b.base > 0.5).sort((a, b) => a.base - b.base)) {
+    const middle = { x: part.cx, z: part.cz };
+    let under = null;
+    for (const b of cells.get(key(part.cx, part.cz)) ?? []) {
+      if (b !== part && b.base < part.base && holds(b, middle) && (!under || Math.abs(b.top - part.base) < Math.abs(under.top - part.base))) under = b;
+    }
+    if (under) footings.set(part, footings.get(under));
+  }
+  return footings;
+}
+
+/** The walls of a building over a sidewalk: { x, z, ux, uz, nx, nz, length, height, lift, seed } */
+function streetWalls({ polygons, height, seed, lift }, config, standsAt) {
   const { outer } = polygons[0], walls = [];
   let area = 0;
   for (let i = 0, j = outer.length - 1; i < outer.length; j = i++) area += outer[j].x * outer[i].z - outer[i].x * outer[j].z;
@@ -255,7 +285,7 @@ function streetWalls({ polygons, height, seed }, config, standsAt) {
     const ux = (b.x - a.x) / length, uz = (b.z - a.z) / length;
     const nx = uz * Math.sign(area), nz = -ux * Math.sign(area), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
     const roadway = [5, 7.5, 10].some((d) => !config.blockAt(x + nx * d, z + nz * d));
-    if (roadway && !standsAt(x + nx * 2, z + nz * 2, 3)) walls.push({ x, z, ux, uz, nx, nz, length, height, seed: seed ^ (i * 7919) });
+    if (roadway && !standsAt(x + nx * 2, z + nz * 2, 3 + lift)) walls.push({ x, z, ux, uz, nx, nz, length, height, lift, seed: seed ^ (i * 7919) });
   });
   return walls;
 }

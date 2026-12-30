@@ -78,7 +78,7 @@ function signMaterial() {
   return material;
 }
 
-/** `walls`: { x, z, ux, uz (along it), nx, nz (out of it), length, height, seed } above shops; `clear(x, z)`: whether a sign may hang there */
+/** `walls`: { x, z, ux, uz (along it), nx, nz (out of it), length, height, lift (the ground's height), seed } above shops; `clear(x, z)`: whether a sign may hang there */
 export function buildNeonSigns(group, walls, clear) {
   const signs = [], rods = [];
   const matrix = new THREE.Matrix4();
@@ -100,13 +100,13 @@ export function buildNeonSigns(group, walls, clear) {
       X.set(w.ux, 0, w.uz).multiplyScalar(0.22);
       Z.set(w.nx, 0, w.nz).multiplyScalar(width);
       signs.push({
-        matrix: matrix.makeBasis(X, Y.set(0, height, 0), Z).setPosition(x, low + height / 2, z).clone(),
+        matrix: matrix.makeBasis(X, Y.set(0, height, 0), Z).setPosition(x, w.lift + low + height / 2, z).clone(),
         cell: wide ? [Math.floor(rand() * 6), 2, 1] : [Math.floor(rand() * 6), Math.floor(rand() * 2), 0]
       });
       for (const y of [low + height * 0.12, low + height * 0.88]) {
         X.set(w.ux, 0, w.uz).multiplyScalar(0.07);
         Z.set(w.nx, 0, w.nz).multiplyScalar(out);
-        rods.push(matrix.makeBasis(X, Y.set(0, 0.07, 0), Z).setPosition(w.x + w.ux * s + (w.nx * out) / 2, y, w.z + w.uz * s + (w.nz * out) / 2).clone());
+        rods.push(matrix.makeBasis(X, Y.set(0, 0.07, 0), Z).setPosition(w.x + w.ux * s + (w.nx * out) / 2, w.lift + y, w.z + w.uz * s + (w.nz * out) / 2).clone());
       }
     }
   }

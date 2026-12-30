@@ -181,11 +181,11 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
     cityBlocks.updateLights?.(camera);
     cityBlocks.updateRelief?.(camera, settings.relief);
     streetDetails.update?.(camera);
-    lightingSystem.update(eye);
+    lightingSystem.update(camera.position);
     streetLight.update(renderer, eye, lightingSystem.sunLight, city.cityUniforms.uInteriorGlow.value);
     if (billboards?.update(renderer, camera, elapsed)) screenLight?.update(renderer);
     rain.update(dt, camera, settings.rain);
-    rendering.update(dt, player.position);
+    rendering.update(dt, player.mesh?.position ?? player.position);
     audioSystem.update(dt, elapsed, camera, lightingSystem.activePresetId === 'midnight');
     mapSystem.update();
     if (!document.hidden && now >= nextSave) {

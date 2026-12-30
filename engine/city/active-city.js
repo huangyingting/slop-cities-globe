@@ -2,6 +2,8 @@
 // (cities/<id>/js/city-config.js) is switched in with activateCity() before a world is built, and read through these
 // live bindings: read them inside functions, never while a module loads.
 
+import { activateTerrain } from '../shared/terrain.js';
+
 export let GEO; // roadGraph: { nodes, links, names, classes }
 export let CITY; // { id, open: built from OpenStreetMap, driveSide, vehicles }
 export let ISLAND_BOUNDS;
@@ -41,4 +43,5 @@ export function activateCity(config) {
   raisedGroundAt = config.raisedGroundAt;
   PLAYER_START = config.PLAYER_START;
   CAMERA_PRESETS = config.CAMERA_PRESETS;
+  activateTerrain(config.terrain ?? null);
 }
