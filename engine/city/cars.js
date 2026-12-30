@@ -1152,8 +1152,18 @@ function taxiSignPlacement(spec) {
   return { z, y: c.railY + c.h };
 }
 
+// Elsewhere cabs carry a lit box across the roof
+const ROOF_BOX = { width: 0.46, height: 0.17, depth: 0.15, lift: 0.03 };
+
 function buildTaxiSign(spec) {
   const { z, y } = taxiSignPlacement(spec);
+  if (CITY.vehicles.taxi.roofBox) {
+    const { width, height, depth, lift } = ROOF_BOX;
+    return [
+      part(roundedBox(width / 2, height / 2, depth, 0.025).translate(0, y + lift + height / 2, z), CAR_PARTS.SIGN),
+      part(new THREE.BoxGeometry(width * 0.8, lift + 0.01, depth * 0.8).translate(0, y + lift / 2 - 0.005, z), CAR_PARTS.TRIM)
+    ];
+  }
   const { length, base, top, height, lift } = TOPPER;
   const shape = new THREE.Shape();
   const r = 0.035;
@@ -1801,7 +1811,7 @@ function taxiTopperTexture() {
   ctx.textBaseline = 'middle';
   // medallion numbers: black on the lit panel
   numbers.forEach((number, i) => {
-    ctx.fillStyle = '#fff3c4';
+    ctx.fillStyle = CITY.vehicles.taxi.roofBox ?? '#fff3c4';
     ctx.fillRect(i * 256, 0, 256, 128);
     text(number, i * 256 + 128, 70, 'bold 92px sans-serif', '#15171a', 236);
   });
@@ -2169,6 +2179,13 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
   // (taxiTopperTexture's rows), taken outside the part branches, shared by the colour & emissive graphs
   const topper = spec.sign ? (() => {
     const { z: tz, y: ty } = taxiSignPlacement(spec);
+    if (CITY.vehicles.taxi.roofBox) {
+      const { width, height, lift } = ROOF_BOX;
+      const u = float(0.5).add(step(0.0, n.z).mul(2.0).sub(1.0).mul(p.x).div(width - 0.04)), v = p.y.sub(ty + lift + 0.015).div(height - 0.03);
+      const face = smoothstep(0.6, 0.85, abs(n.z)).mul(cov(abs(p.x).sub((width - 0.05) / 2), fwX)).mul(cov(abs(v.sub(0.5)).sub(0.5).mul(height), fwY));
+      const lettering = vec2(clamp(u, 0.02, 0.98).mul(0.5), clamp(v, 0.02, 0.98).add(TOPPER_ADS).div(1 + TOPPER_ADS));
+      return { y0: ty + lift, panel: face, end: face, col: texture(taxiTopperTexture(), lettering).bias(cityUniforms.uMipBias).rgb };
+    }
     const y0 = ty + TOPPER.lift;
     const rel = p.z.sub(tz);
     const side = smoothstep(0.6, 0.85, abs(n.x));
@@ -2610,6 +2627,13 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
             .mul(band(p.z.sub(doorMid), 0.24, fwZ));
           const polMask = isPolice.mul(isSide).mul(ao);
           bCol.assign(mix(mix(bCol, color(0x1b3d8a), max(stripe, lettering).mul(polMask)), color(0x6ba5dc), pin.mul(polMask)));
+
+          const { doors } = CITY.vehicles.taxi;
+          if (doors && spec.sign) {
+            const panels = smoothstep(spec.doors[2] + 0.01, spec.doors[2] + 0.03, p.z).mul(smoothstep(spec.doors[0] - 0.01, spec.doors[0] - 0.03, p.z))
+              .mul(smoothstep(0.36, 0.38, p.y)).mul(smoothstep(0.92, 0.9, p.y)).mul(smoothstep(archR + 0.05, archR + 0.07, wheelDist));
+            bCol.assign(mix(bCol, color(doors).mul(ao), panels.mul(isSide)));
+          }
 
           const hasTaxiBadge = max(float(spec.sign ? 1.0 : 0.0), isBoro).mul(isSide);
           const badge = rrect(vec2(p.z.sub(doorMid), p.y.sub(0.66)), vec2(0.21, 0.052), 0.012, fwZY).mul(hasTaxiBadge);

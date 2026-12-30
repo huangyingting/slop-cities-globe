@@ -995,7 +995,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     hasView = view;
     mode = activeMode;
     frame++;
-    pedRange = player.active && (activeMode === 'car' || activeMode === 'cyclist') && player.entity.position.y > -1
+    pedRange = player.active && (activeMode === 'car' || activeMode === 'cyclist' || activeMode === 'scooter') && player.entity.position.y > -1
       ? Math.sqrt(player.vx * player.vx + player.vz * player.vz) * PED_LOOKAHEAD + player.halfL + 6 : 0;
     rebuildGrid();
 

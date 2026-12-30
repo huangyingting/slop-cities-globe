@@ -2609,9 +2609,9 @@ class PersonRig {
 
   /**
    * Riding a bicycle: `root` (Object3D) is the bike frame (pose in its parent's space, e.g. the scene), `crank` the
-   * pedal crank angle. Seat, bars and bottom bracket in the frame's space (metres, +Z forward).
+   * pedal crank angle. Riding a scooter: a `deck` (its top, mid-stance) instead of the seat & bracket. Seat, bars and bottom bracket in the frame's space (metres, +Z forward).
    */
-  ride(root, crank, { seat, bars, gripHalf = 0.22, bracket, crankLength = 0.17 }) {
+  ride(root, crank, { seat, bars, gripHalf = 0.22, bracket, crankLength = 0.17, deck = null }) {
     const s = this.s;
     this.gait = 0;
     this.run = 0;
@@ -2620,10 +2620,13 @@ class PersonRig {
     const toWorld = (local) => local.applyQuaternion(_qRoot).add(_rootPos);
 
     // Pelvis on the saddle, leaning forward; chest further forward, head up looking ahead
-    qX(_qPelvis, 0.42).premultiply(_qRoot);
-    toWorld(_pelvis.set(0, seat.y + 0.055 * s, seat.z + 0.03));
+    // (standing on a deck: hips over the feet a little below full height, barely leaning)
+    qX(_qPelvis, deck ? 0.06 : 0.42).premultiply(_qRoot);
+    if (deck) _pelvis.set(0, deck.y + (PELVIS_Y - 0.05) * s, deck.z - 0.04);
+    else _pelvis.set(0, seat.y + 0.055 * s, seat.z + 0.03);
+    toWorld(_pelvis);
     this.writeBone(BONE.PELVIS, _qPelvis, _pelvis);
-    _qChest.copy(_qPelvis).multiply(qX(_q, 0.2));
+    _qChest.copy(_qPelvis).multiply(qX(_q, deck ? 0.1 : 0.2));
     this.writeBone(BONE.CHEST, _qChest, this.jointFrom(BONE.PELVIS, BONE.CHEST, _qPelvis, _pelvis, _chest));
     _qa.copy(_qRoot).multiply(qX(_q, -0.12));
     this.jointFrom(BONE.CHEST, BONE.HEAD, _qChest, _chest, _v);
@@ -2644,11 +2647,13 @@ class PersonRig {
 
       // pedals go round bottom, back, top, front as `crank` grows (pedalling forwards)
       const a = crank + (i === 0 ? 0 : Math.PI);
-      const footPitch = 0.16 + 0.16 * Math.cos(a) - 0.1 * Math.sin(a);
+      const footPitch = deck ? 0 : 0.16 + 0.16 * Math.cos(a) - 0.1 * Math.sin(a);
       qX(_q2, footPitch);
       // ball of the foot on the pedal: ankle = pedal - R * (ball offset from the ankle)
       _v2.set(0, TOE_JOINT.y * s - 0.012, TOE_JOINT.z * s * 0.85).applyQuaternion(_q2);
-      _target.set(side * 0.1, bracket.y - Math.cos(a) * crankLength, bracket.z - Math.sin(a) * crankLength).sub(_v2);
+      if (deck) _target.set(side * 0.05, deck.y, deck.z + (i === 0 ? 0.16 : -0.14)); // the left foot leads
+      else _target.set(side * 0.1, bracket.y - Math.cos(a) * crankLength, bracket.z - Math.sin(a) * crankLength);
+      _target.sub(_v2);
       toWorld(_target);
       this.jointFrom(BONE.PELVIS, LIMB.thigh[i], _qPelvis, _pelvis, _hip);
       const ankle = this.solveLeg(i, _hip, _target, this.yaw);

@@ -25,7 +25,8 @@ function partyWallHeight(record, a, b, neighbours) {
 // 1 km cell. Explicit wall coordinates keep window bays metre-sized on any angle. With a `storefrontMaterial`, the
 // ground floor of every shop wall (up to its bucket's `groundFloor` height) goes into one storefront mesh per cell
 // instead, a quad per shop, so the facade shaders never run the shop fronts. Records list their `awnings`
-// (building-details.js): the shops under them leave their names to the awnings.
+// (building-details.js): the shops under them leave their names to the awnings. A record's `paint` ([r, g, b, finish])
+// colours its walls where the material is painted, and one with a `base` hangs over the ground (m, its underside).
 function createBuildingFootprints(buckets, storefrontMaterial = null) {
   const group = new THREE.Group();
   group.name = 'SurveyedBuildings';
@@ -56,8 +57,9 @@ function createBuildingFootprints(buckets, storefrontMaterial = null) {
       if (!(record.height > 0)) return;
       const key = cellKey(record);
       let cell = cells.get(key);
-      if (!cell) cells.set(key, (cell = { positions: [], normals: [], indices: [], boxes: [], walls: [] }));
-      const height = record.height, top = height + 0.22;
+      if (!cell) cells.set(key, (cell = { positions: [], normals: [], indices: [], boxes: [], walls: [], paints: [] }));
+      const height = record.height, top = height + 0.22, foot = (record.base ?? 0) + 0.22;
+      const paint = record.paint ?? [1, 1, 1, 0];
       const seed = Math.floor(record.seed ?? index * 29) % 1000 + 0.1 + 0.8 * (record.tone ?? 0.5);
       const neighbours = getNeighbours && height <= 60 ? getNeighbours(record) : [];
       const awningShops = new Set((record.awnings ?? []).map(a => a.shop));
@@ -80,17 +82,18 @@ function createBuildingFootprints(buckets, storefrontMaterial = null) {
             const offset = cell.positions.length / 3;
             const adjacentHeight = !i && neighbours.length ? partyWallHeight(record, a, b, neighbours) : 0;
             const kind = i ? WALL_KINDS.rear : adjacentHeight ? WALL_KINDS.lotLine
-              : record.storefronts ? WALL_KINDS.shop : WALL_KINDS.front;
+              : record.storefronts && !record.base ? WALL_KINDS.shop : WALL_KINDS.front;
             const exposedHeight = adjacentHeight ? Math.max(0, top - adjacentHeight) : height;
             // Match the positive-world-axis tangent used by the shared interior-map view ray.
             const reverse = (Math.abs(dz) >= Math.abs(dx) ? dz : dx) < 0;
             const shopFront = storefrontMaterial && kind === WALL_KINDS.shop && top > groundFloor;
-            const bottom = shopFront ? groundFloor : 0.22;
+            const bottom = shopFront ? groundFloor : foot;
             cell.positions.push(a.x, bottom, a.y, b.x, bottom, b.y, a.x, top, a.y, b.x, top, b.y);
             for (let k = 0; k < 4; k++) {
               cell.normals.push(nx, 0, nz);
               // Footprint walls use the box's unused depth for the exposed height above adjoining roofs.
               cell.boxes.push(width, height, exposedHeight, seed);
+              cell.paints.push(...paint);
               cell.walls.push(reverse ? 1 - k % 2 : k % 2, k < 2 ? top - bottom : 0, kind);
             }
             cell.indices.push(offset, offset + 1, offset + 2, offset + 2, offset + 1, offset + 3);
@@ -122,15 +125,27 @@ function createBuildingFootprints(buckets, storefrontMaterial = null) {
           cell.positions.push(p.x, top, p.y);
           cell.normals.push(0, 1, 0);
           cell.boxes.push(1, height, height, seed);
+          cell.paints.push(...paint);
           cell.walls.push(0, 0, WALL_KINDS.front);
         }
         for (const [a, b, c] of triangles) cell.indices.push(offset + a, offset + c, offset + b);
+        if (record.base) {
+          const under = cell.positions.length / 3;
+          for (const p of points) {
+            cell.positions.push(p.x, foot, p.y);
+            cell.normals.push(0, -1, 0);
+            cell.boxes.push(1, height, height, seed);
+            cell.paints.push(...paint);
+            cell.walls.push(0, 0, WALL_KINDS.lotLine);
+          }
+          for (const [a, b, c] of triangles) cell.indices.push(under + a, under + b, under + c);
+        }
       }
     });
     for (const cell of cells.values()) {
       if (!cell.indices.length) continue;
       addChunk('SurveyedBuildingChunk', material, { position: [cell.positions, 3], normal: [cell.normals, 3],
-        box: [cell.boxes, 4], facadeWall: [cell.walls, 3] }, cell.indices);
+        box: [cell.boxes, 4], facadeWall: [cell.walls, 3], ...(material.userData.painted && { wallPaint: [cell.paints, 4] }) }, cell.indices);
     }
   }
 

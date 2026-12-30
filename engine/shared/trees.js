@@ -406,6 +406,51 @@ const SPECIES = [
   }
 ];
 
+// Tropical evergreens, grown from the species above: crowns twice as dense with larger sprays, in deeper greens (from
+// zz85/slop-singapore, MIT)
+const tropical = (base, name, over) => ({ ...base, name, ...over, cards: { ...base.cards, perTwig: 4, scale: [1.1, 1.45] } });
+SPECIES.push(
+  // 3: Rain tree (and the other big legumes): short trunk under long, near-level limbs, a broad umbrella
+  tropical(SPECIES[1], 'raintree', {
+    tile: 0,
+    trunk: { r: 0.32, top: 4.2, lean: 0.05, segs: 7 },
+    limbs: { n: 6, y: [2.8, 4.2], tilt: [1.2, 0.85], len: [6.4, 4.8], r: 0.62, up: 0.05, out: 0.02, droop: 0, jitter: 0.12, segs: 6 },
+    twigs: { ...SPECIES[1].twigs, n: 4 },
+    tints: [0x3f6322, 0x4a6e27, 0x36561d]
+  }),
+  // 4: Evergreen: a dense rounded crown on a clear trunk
+  tropical(SPECIES[0], 'evergreen', {
+    twigs: { ...SPECIES[0].twigs, n: 4 },
+    tints: [0x2f5520, 0x3b6326, 0x2a4b1c]
+  }),
+  // 5: Weeping: the elm's arching vase, densely leaved (crape myrtles, trumpet trees)
+  tropical(SPECIES[2], 'weeping', {
+    tints: [0x3b6124, 0x48702b, 0x33561f]
+  }),
+  // 6: Palm: a tall, bare, slightly leaning trunk; at its top a dozen long fronds spiral out, from upright to arching
+  //    down, their leaflets hanging off both sides
+  {
+    name: 'palm', tile: 1, fronds: { step: [0.32, 0.7], roll: 1.05 },
+    trunk: { r: 0.2, top: 9.2, lean: 0.06, segs: 8 },
+    limbs: { n: 14, y: [8.7, 9.15], tilt: [0.3, 1.55], len: [3.2, 4.2], r: 0.16, up: 0, out: 0.02, droop: 0.13, jitter: 0.05, segs: 8 },
+    cards: { perTwig: 0, scale: [1.2, 1.5], droop: 0 },
+    tints: [0x4f7a2a, 0x5e8a30, 0x456e25]
+  },
+  // 7: Conifer (Douglas fir, western red cedar): a straight leader under whorls of drooping boughs, long below and short
+  //    at the top
+  {
+    name: 'conifer', tile: 1, fronds: { step: [0.55, 1.1], roll: 0.55 },
+    trunk: { r: 0.26, top: 13.6, lean: 0.015, segs: 8 },
+    limbs: { n: 40, y: [1.6, 13.2], tilt: [1.75, 0.75], len: [3.3, 0.55], r: 0.2, up: 0.02, out: 0, droop: 0.03, jitter: 0.05, segs: 3 },
+    cards: { perTwig: 0, scale: [1.0, 1.3], droop: 0 },
+    tints: [0x2f4a2a, 0x38552f, 0x274023]
+  }
+);
+/** The index of a species by name, or -1 */
+const treeSpecies = (name) => SPECIES.findIndex((sp) => sp.name === name);
+/** How tall each species stands at scale 1 (m) */
+const TREE_HEIGHTS = [12, 9.5, 12, 8, 12, 12, 11, 15];
+
 // =====================================================================================================================
 // 3. SKELETON
 // =====================================================================================================================
@@ -491,6 +536,7 @@ function growTree(sp, seed) {
     const limb = growBranch(base.p, dir, len, base.r * L.r, 0.035, L.segs, L, rng, 1);
     branches.push(limb);
 
+    if (sp.fronds) continue; // the limbs carry the leaves themselves
     const nb = B.n + (rng() < 0.5 ? 1 : 0);
     let baz = R(0, Math.PI * 2);
     for (let j = 0; j < nb; j++) {
@@ -690,7 +736,24 @@ function placeCards(sp, branches, lod, tileMeters, rng, crown) {
     return { up, face: face.normalize() };
   };
   const size = tileMeters[sp.tile];
-  if (lod === 0) {
+  if (sp.fronds && lod < 2) {
+    // Overlapping sprays strung along each frond or bough, lying along it with their leaflets hanging down both sides
+    const worldUp = new V3(0, 1, 0);
+    for (const b of branches) {
+      if (b.level !== 1) continue;
+      for (let s = 0.25; s < b.len - 0.2; s += sp.fronds.step[lod] * R(0.85, 1.15)) {
+        const a = along(b, s / b.len);
+        const flat = worldUp.clone().addScaledVector(a.d, -a.d.y);
+        if (flat.lengthSq() < 1e-4) flat.set(1, 0, 0);
+        flat.normalize();
+        for (const side of [-1, 1]) {
+          const face = flat.clone().applyAxisAngle(a.d, side * sp.fronds.roll * (lod ? 0.75 : 1) + R(-0.15, 0.15));
+          const k = lod === 0 ? R(sp.cards.scale[0], sp.cards.scale[1]) : R(1.5, 1.8);
+          cards.push({ at: a.p, up: a.d.clone(), face, size: size * k, tile: sp.tile });
+        }
+      }
+    }
+  } else if (lod === 0) {
     for (const b of branches) {
       if (b.level !== 3) continue;
       const n = sp.cards.perTwig;
@@ -749,7 +812,7 @@ function buildTreeGeometries(speciesIndex, variant, tileMeters) {
   // Crown from the full-detail foliage: card anchors pushed out by half a card
   const rngC = mulberry32(seed ^ 0x5bd1e995);
   const tips = [];
-  for (const b of branches) if (b.level === 3) tips.push(b.pts[b.pts.length - 1]);
+  for (const b of branches) if (b.level === (sp.fronds ? 1 : 3)) tips.push(b.pts[b.pts.length - 1]);
   const roughCrown = makeCrown(tips);
   const cards0 = placeCards(sp, branches, 0, tileMeters, rngC, roughCrown);
   const pts = [];
@@ -854,9 +917,10 @@ function createTreeField(createTreeMaterial, sites, colliders = []) {
   const material = createTreeMaterial(atlas.texture);
 
   // Geometries: [species][variant][lod]
-  const geos = SPECIES.map((_, s) => [0, 1].map((v) => buildTreeGeometries(s, v, atlas.tileMeters)));
+  const planted = new Set(sites.map((t) => t.species || 0));
+  const geos = SPECIES.map((_, s) => (planted.has(s) ? [0, 1].map((v) => buildTreeGeometries(s, v, atlas.tileMeters)) : null));
   const clearOfBuildings = createTreeClearance(colliders);
-  const treeBounds = geos.map((variants) => variants.map((levels) => {
+  const treeBounds = geos.map((variants) => variants?.map((levels) => {
     const bounds = new THREE.Box3();
     for (const g of levels) bounds.union(g.boundingBox);
     const height = Math.max(Math.abs(bounds.min.y), Math.abs(bounds.max.y));
@@ -889,7 +953,7 @@ function createTreeField(createTreeMaterial, sites, colliders = []) {
     types.push(type);
     return type;
   };
-  const meshIndex = SPECIES.map((sp, s) => ({
+  const meshIndex = SPECIES.map((sp, s) => geos[s] && ({
     l0: [0, 1].map((v) => makeType(geos[s][v][0], `Trees_${sp.name}_v${v}_lod0`)),
     l1: [0, 1].map((v) => makeType(geos[s][v][1], `Trees_${sp.name}_v${v}_lod1`)),
     l2: [0, 1].map((v) => makeType(geos[s][v][2], `Trees_${sp.name}_v${v}_lod2`))
@@ -1214,10 +1278,10 @@ function createTreeField(createTreeMaterial, sites, colliders = []) {
 
   const stats = {
     trees: N,
-    triangles: geos.map((v) => v.map((l) => l.map((g) => g && g.userData.triangles))),
-    cards: geos.map((v) => v.map((l) => l.map((g) => g && g.userData.cards)))
+    triangles: geos.map((v) => v?.map((l) => l.map((g) => g && g.userData.triangles))),
+    cards: geos.map((v) => v?.map((l) => l.map((g) => g && g.userData.cards)))
   };
   return { group, material, atlas, update, meshes: instanced, stats, sites: plantedSites };
 }
 
-export { createTreeField };
+export { createTreeField, treeSpecies, TREE_HEIGHTS };

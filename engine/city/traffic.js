@@ -182,7 +182,7 @@ function playerBody(pe, halfW, halfL, body) {
   body.prevX = pe.prevX ?? body.x; body.prevZ = pe.prevZ ?? body.z;
   body.sin = Math.sin(heading); body.cos = Math.cos(heading);
   body.halfW = halfW; body.halfL = halfL;
-  body.mass = pe.type === 'car' ? 1700 : pe.type === 'cyclist' ? 95 : 80;
+  body.mass = pe.type === 'car' ? 1700 : pe.type === 'cyclist' || pe.type === 'scooter' ? 95 : 80;
   body.vx = body.sin * (pe.speed || 0) + (pe.vx || 0);
   body.vz = body.cos * (pe.speed || 0) + (pe.vz || 0);
   body.angularVel = pe.type === 'car' ? pe.angularVel || 0 : 0;
@@ -2442,8 +2442,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       player.vx = player.fx * speed + (playerEntity.vx || 0);
       player.vz = player.fz * speed + (playerEntity.vz || 0);
     }
-    player.halfW = activeMode === 'cyclist' ? 0.35 : activeMode === 'person' ? 0.32 : 0.86;
-    player.halfL = activeMode === 'cyclist' ? 0.85 : activeMode === 'person' ? 0.32 : 2.18;
+    player.halfW = activeMode === 'cyclist' ? 0.35 : activeMode === 'person' || activeMode === 'scooter' ? 0.32 : 0.86;
+    player.halfL = activeMode === 'cyclist' ? 0.85 : activeMode === 'scooter' ? 0.62 : activeMode === 'person' ? 0.32 : 2.18;
 
     // 1. Cars & buses
     // Limit attempted placements, not just successes, and rotate through the pool so an awkward location
@@ -2793,7 +2793,7 @@ function createHighwayTraffic(scene, lanes, crunch = () => {}) {
   const mine = {}, theirs = {}, hit = {};
   function collide(entity, mode) {
     const halfW = mode === 'car' ? 0.86 : mode === 'cyclist' ? 0.35 : 0.32;
-    const halfL = mode === 'car' ? 2.18 : mode === 'cyclist' ? 0.85 : 0.32;
+    const halfL = mode === 'car' ? 2.18 : mode === 'cyclist' ? 0.85 : mode === 'scooter' ? 0.62 : 0.32;
     const p = entity.position;
     for (const c of cars) {
       if (!c.placed || Math.abs(c.x - p.x) > 8 || Math.abs(c.z - p.z) > 8 || Math.abs(c.y - p.y) > 1.6) continue;

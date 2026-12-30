@@ -1,0 +1,234 @@
+import * as THREE from 'three/webgpu';
+import { createPreWarBuildingMaterial, createCurtainWallMaterial, createStorefrontMaterial } from '../../engine/city/tsl-materials.js';
+import { createBuildingFootprints } from '../../engine/city/building-footprints.js';
+import { addBuildingDetails } from '../../engine/city/building-details.js';
+import { createBuildingDetails } from '../../engine/city/building-stream.js';
+import { polygonContains } from '../../engine/shared/building-collision.js';
+import { mulberry32 } from '../../engine/shared/random.js';
+import { createReader } from './decode.js';
+import { buildRoofs, boxOf } from './roofs.js';
+
+// OpenStreetMap's buildings in the shared facades: walls take the colour and finish they are mapped with, or those of
+// their neighbourhood, storeys and windows follow what each is used for, shops open where the map has shops
+
+const STONE = 0, BRICK = 1, RENDER = 2; // wallPaint's finishes
+const FACADES = {
+  glassBlue: [createCurtainWallMaterial, { glassTint: 0x1d3f57, frameTint: 0x4d5b67, windowWidth: 2.7, floorHeight: 3.9, litProbability: 0.6, warmth: 0.5, reflectivity: 0.92, seed: 13.1 }],
+  glassSilver: [createCurtainWallMaterial, { glassTint: 0x2b4f6c, frameTint: 0xb4c0cb, windowWidth: 2.9, floorHeight: 4.1, litProbability: 0.58, warmth: 0.46, reflectivity: 0.95, seed: 31.7 }],
+  glassDark: [createCurtainWallMaterial, { glassTint: 0x1c2327, frameTint: 0x363d42, windowWidth: 2.5, floorHeight: 3.8, litProbability: 0.62, warmth: 0.6, reflectivity: 0.88, seed: 52.3 }],
+  glassGreen: [createCurtainWallMaterial, { glassTint: 0x27453f, frameTint: 0x8a9691, windowWidth: 3.0, floorHeight: 3.9, litProbability: 0.6, warmth: 0.55, reflectivity: 0.9, seed: 71.9 }],
+  // House fronts and shophouses, flats, offices and hotels, older commercial blocks
+  house: [createPreWarBuildingMaterial, { windowWidth: 1.8, floorHeight: 3.3, windowRatioX: 0.5, windowRatioY: 0.6, litProbability: 0.52, warmth: 0.88, seed: 19.3, cornerPier: 0.5 }],
+  shophouse: [createPreWarBuildingMaterial, { windowWidth: 1.9, floorHeight: 3.6, windowRatioX: 0.44, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.88, seed: 23.9, cornerPier: 0.35, shutters: true }],
+  flat: [createPreWarBuildingMaterial, { windowWidth: 2.7, floorHeight: 3.0, windowRatioX: 0.62, windowRatioY: 0.52, litProbability: 0.6, warmth: 0.82, seed: 7.9, cornerPier: 0.7 }],
+  office: [createPreWarBuildingMaterial, { windowWidth: 3.1, floorHeight: 3.7, windowRatioX: 0.78, windowRatioY: 0.56, litProbability: 0.56, warmth: 0.62, seed: 43.3, cornerPier: 0.8 }],
+  block: [createPreWarBuildingMaterial, { windowWidth: 2.5, floorHeight: 3.9, windowRatioX: 0.54, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.84, seed: 61.1 }]
+};
+const HOMES = new Set(['house', 'terrace', 'detached', 'semidetached_house', 'bungalow', 'residential', 'shed', 'garage', 'garages']);
+const FLATS = new Set(['apartments', 'dormitory', 'hotel']);
+const WORK = new Set(['office', 'commercial', 'retail', 'hospital', 'university', 'parking', 'train_station', 'transportation', 'school', 'college']);
+const CIVIC = new Set(['public', 'civic', 'government', 'church', 'cathedral', 'chapel', 'mosque', 'temple', 'religious', 'museum', 'library']);
+const SHEDS = new Set(['industrial', 'warehouse', 'service', 'garage', 'garages', 'shed']);
+
+const linear = (hex) => new THREE.Color(hex);
+
+/** The geodata's buildings: { polygons, base, top (m), type, colour, finish, roof, roofColour, year, shop, bounds } */
+function decodeBuildings({ types, colours, roofs, data }) {
+  const reader = createReader(data), out = [];
+  while (!reader.done()) {
+    const rings = reader.next();
+    const [top, base, type, colour, finish, roof, roofColour, year, shop] = Array.from({ length: 9 }, reader.next);
+    const [outer, ...holes] = Array.from({ length: rings }, reader.ring);
+    const xs = outer.map((p) => p.x), zs = outer.map((p) => p.z);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+    out.push({
+      polygons: [{ outer, holes }], top: top / 10, base: base / 10, type: types[type], colour: colours[colour], finish,
+      roof: roofs[roof], roofColour: colours[roofColour], year, shop: !!shop,
+      minX, maxX, minZ, maxZ, cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2
+    });
+  }
+  return out;
+}
+
+// Which facade a building gets, before terraces of `house` fronts become shophouses: glass for the towers of the last fifty years, masonry for the rest
+function facadeOf(b, style, r) {
+  const height = b.top;
+  const glass = () => ['glassBlue', 'glassSilver', 'glassDark', 'glassGreen'][Math.floor(r * 4)];
+  if (b.finish === 4) return glass();
+  if (HOMES.has(b.type) && height < 16) return 'house';
+  if (b.year && b.year < 1950) return height < 13 && style !== 'brick' ? 'house' : 'block';
+  if (FLATS.has(b.type) || b.type === 'residential') return height > 90 && r < 0.45 ? glass() : height < 11 ? 'house' : 'flat';
+  if (CIVIC.has(b.type)) return height > 45 ? 'office' : 'block';
+  if (height >= 70) return r < 0.72 ? glass() : 'office';
+  if (style === 'glass-towers') return height > 26 && r < 0.62 ? glass() : height > 14 ? 'office' : 'block';
+  if (style === 'shophouses' || style === 'houses') return height < 17 ? 'house' : 'flat';
+  if (style === 'housing') return height < 11 ? 'house' : 'flat';
+  if (style === 'brick' || style === 'warehouses') return 'block';
+  if (style === 'offices') return height > 18 && r < 0.45 ? glass() : 'office';
+  if (WORK.has(b.type)) return height > 30 && r < 0.35 ? glass() : 'office';
+  return height < 10 ? 'house' : r < 0.5 ? 'flat' : 'office';
+}
+
+// A mapped colour made a paint: no fluorescent walls, no walls brighter than whitewash
+function wallColour(hex) {
+  const c = linear(hex), hsl = {};
+  c.getHSL(hsl, THREE.SRGBColorSpace);
+  return c.setHSL(hsl.h, Math.min(hsl.s, 0.5), THREE.MathUtils.clamp(hsl.l, 0.16, 0.86), THREE.SRGBColorSpace);
+}
+
+function paintOf(b, facade, style, palettes, r) {
+  const brick = b.finish === 2 || (!b.finish && !b.colour && (facade === 'block' || (b.year && b.year < 1935)) && r < palettes.brickShare);
+  const finish = b.finish === 1 ? STONE : brick ? BRICK : facade === 'block' && b.finish !== 3 ? STONE : RENDER;
+  let colour;
+  if (b.colour) colour = wallColour(b.colour);
+  else {
+    const palette = brick ? palettes.brick : palettes[facade] ?? palettes.office;
+    colour = linear(palette[Math.floor(((r * 7.31) % 1) * palette.length)]);
+    colour.multiplyScalar(0.92 + ((r * 13.7) % 1) * 0.16);
+  }
+  return [colour.r, colour.g, colour.b, finish];
+}
+
+// Whether a building without a mapped roof has a pitched one
+function pitched(b, facade, style, palettes, r) {
+  if (b.base > 0.5 || b.polygons[0].holes.length || b.top > 17 || SHEDS.has(b.type) || b.type === 'roof') return null;
+  if (facade !== 'house') return null;
+  if (style === 'shophouses') return 'gabled';
+  if (HOMES.has(b.type) || style === 'houses') return r < palettes.pitchedShare ? (r < palettes.pitchedShare * 0.7 ? 'gabled' : 'hipped') : null;
+  return null;
+}
+
+function buildBuildings(scene, config, landmarkColliders, { palettes }) {
+  const group = new THREE.Group();
+  group.name = 'CityBlocks';
+  const records = Object.fromEntries(Object.keys(FACADES).map((k) => [k, []]));
+  const colliders = [], allBlocks = [], roofs = [], toDetail = [];
+  const details = createBuildingDetails(group, scene, config.ISLAND_BOUNDS);
+
+  // What stands where, for party walls and for keeping details clear of the neighbours
+  const cells = new Map();
+  const reserve = (r) => {
+    for (let ix = Math.floor(r.x0 / 64); ix <= Math.floor(r.x1 / 64); ix++) {
+      for (let iz = Math.floor(r.z0 / 64); iz <= Math.floor(r.z1 / 64); iz++) {
+        const key = ix * 100000 + iz;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push(r);
+      }
+    }
+  };
+  const nearby = (b, padding) => {
+    const x0 = b.minX - padding, x1 = b.maxX + padding, z0 = b.minZ - padding, z1 = b.maxZ + padding;
+    const found = new Set();
+    for (let ix = Math.floor(x0 / 64); ix <= Math.floor(x1 / 64); ix++) {
+      for (let iz = Math.floor(z0 / 64); iz <= Math.floor(z1 / 64); iz++) {
+        for (const r of cells.get(ix * 100000 + iz) ?? []) if (r.x0 < x1 && r.x1 > x0 && r.z0 < z1 && r.z1 > z0) found.add(r);
+      }
+    }
+    return [...found];
+  };
+
+  for (const b of decodeBuildings(config.GEO.buildings)) {
+    const { outer } = b.polygons[0];
+    const seed = Math.round(b.cx * 31 + b.cz * 17);
+    const rand = mulberry32(seed), tone = rand(), pick = rand();
+    const style = config.districtAt(b.cx, b.cz)?.style ?? 'generic';
+    const kind = facadeOf(b, style, pick);
+    const facade = kind === 'house' && style === 'shophouses' ? 'shophouse' : kind;
+    const masonry = !facade.startsWith('glass');
+    const base = b.base > 0.5 ? b.base : 0;
+
+    // Pitched roofs stand on walls that end lower, within the mapped height
+    const box = boxOf(outer);
+    const filled = box.fill > 0.8;
+    const roofKind = b.roof && b.roof !== 'flat' ? b.roof : pitched(b, kind, style, palettes, pick);
+    let height = b.top;
+    if (roofKind && filled && b.top - base < 60) {
+      const roof = { kind: roofKind, box, base, top: b.top, colour: b.roofColour, street: facade === 'shophouse' ? config.streetDirection(b.cx, b.cz) : null, tone };
+      const rise = roofRise(roof);
+      height = Math.max(base + 2.4, b.top - rise);
+      if (kind === 'house') { // whole storeys under the eaves
+        const storey = FACADES[facade][1].floorHeight;
+        height = Math.max(facade === 'shophouse' ? 2 : 1, Math.round((b.top - rise * 0.5) / storey)) * storey + 0.25;
+      }
+      roof.eaves = height;
+      roof.top = height + rise;
+      roofs.push(roof);
+    }
+
+    const paint = paintOf(b, facade, style, palettes, tone);
+    const storefronts = !base && height >= 4.4 && (b.shop || b.type === 'retail' || b.type === 'commercial'
+      || facade === 'shophouse' || (style === 'glass-towers' && masonry && tone < 0.6) || (style === 'brick' && tone < 0.7));
+    const record = { ...b, height, base, tone, seed, storefronts, paint };
+    records[facade].push(record);
+    if (roofs.length && roofs[roofs.length - 1].box === box) roofs[roofs.length - 1].paint = paint;
+
+    const top = height + 0.22;
+    if (b.type !== 'roof') colliders.push({ minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, minY: base, maxY: top, polygon: b.polygons[0] });
+    const detail = {
+      cx: b.cx, cz: b.cz, minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ,
+      cornices: [], waterTowers: [], hvacUnits: [], fireEscapes: [], awnings: [], scaffoldSheds: [],
+      footprints: base > 3 ? [] : [{ h: top, pts: outer }]
+    };
+    allBlocks.push(detail);
+    if (!base) {
+      record.awnings = detail.awnings;
+      reserve({ x0: b.minX, x1: b.maxX, z0: b.minZ, z1: b.maxZ, height: top, polygons: b.polygons });
+      toDetail.push({ record, detail, masonry, rand, flat: height === b.top, groundFloor: FACADES[facade][1].floorHeight });
+    }
+
+    // Towers end in a plant storey set back from their edges
+    if (!b.roof && b.top - base > 45 && box.hx > 9 && box.hz > 9) {
+      const share = 0.5 + tone * 0.22;
+      const crown = outer.map((p) => ({ x: b.cx + (p.x - b.cx) * share, z: b.cz + (p.z - b.cz) * share }));
+      if (crown.every((p) => polygonContains({ outer, holes: b.polygons[0].holes }, p.x, p.z))) {
+        records[facade].push({ ...record, polygons: [{ outer: crown, holes: [] }], base: top - 0.22, height: b.top + 4 + tone * 4, storefronts: false, awnings: [] });
+      }
+    }
+  }
+  for (const c of landmarkColliders) {
+    reserve({ x0: c.minX, x1: c.maxX, z0: c.minZ, z1: c.maxZ, height: c.maxY, polygons: [{ outer: [
+      { x: c.minX, z: c.minZ }, { x: c.maxX, z: c.minZ }, { x: c.maxX, z: c.maxZ }, { x: c.minX, z: c.maxZ }
+    ], holes: [] }] });
+  }
+
+  for (const { record, detail, masonry, rand, flat, groundFloor } of toDetail) {
+    for (const r of addBuildingDetails(record, detail, { masonry, rand, neighbours: nearby(record, 6), groundFloor })) reserve(r);
+    detail.waterTowers.length = 0;
+    if (!flat) detail.cornices.length = detail.hvacUnits.length = 0;
+    // Awnings and scaffolds hang over sidewalks, not over the roadway
+    detail.awnings = keepOnCurb(detail.awnings, config);
+    record.awnings = detail.awnings;
+    detail.scaffoldSheds = keepOnCurb(detail.scaffoldSheds, config);
+    details.add(detail);
+  }
+
+  const buckets = Object.entries(records).filter(([, list]) => list.length).map(([name, list]) => {
+    const [create, options] = FACADES[name];
+    const masonry = create === createPreWarBuildingMaterial;
+    return {
+      material: create({ ...options, footprintLocal: true, ...(masonry && { painted: true, airConditioners: palettes.airConditioners }) }),
+      records: list,
+      getNeighbours: masonry ? (b) => nearby(b, 2) : undefined,
+      groundFloor: options.floorHeight
+    };
+  });
+  group.add(createBuildingFootprints(buckets, createStorefrontMaterial()));
+  buildRoofs(group, roofs, palettes);
+  scene.add(group);
+  return { group, colliders, allBlocks, update: details.update, updateLights: details.updateLights };
+}
+
+const keepOnCurb = (items, config) => items.filter((a) => {
+  const nx = Math.cos(a.ry), nz = -Math.sin(a.ry);
+  return !!config.blockAt(a.x + nx * a.w * 0.5, a.z + nz * a.w * 0.5);
+});
+
+/** How far a pitched roof rises over its eaves (m) */
+function roofRise({ kind, box, top, base, street }) {
+  const across = street ? 5 : Math.min(box.hx, box.hz);
+  if (kind === 'dome') return Math.min(across, (top - base) * 0.75);
+  if (kind === 'skillion') return Math.min(across * 0.35, (top - base) * 0.35);
+  return Math.min(across * (kind === 'pyramidal' ? 1 : 0.7), street ? 3 : 6, (top - base) * 0.55);
+}
+
+export { buildBuildings };

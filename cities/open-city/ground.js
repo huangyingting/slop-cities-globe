@@ -1,0 +1,407 @@
+import * as THREE from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createWaterMaterial, createRoadSurfaceMaterial, createSidewalkMaterial, createCurbMaterial, createParkLawnMaterial } from '../../engine/city/tsl-materials.js';
+import { decodeRings } from './decode.js';
+
+// The ground of a city built from OpenStreetMap: water, land behind its quays, the roadway, curb islands with lawns
+// inside, bridges, and the elevated highways with the lanes their traffic follows.
+
+const SIDEWALK_Y = 0.22;
+const CURB = 0.18; // the granite curb's width (m)
+const LAWN_STYLES = new Set(['houses', 'housing', 'generic', 'midrise', 'lowrise']);
+const DECK_RISE = 6.2; // m a level
+const MAX_GRADE = 0.07;
+
+const shapeOf = (outer, holes = []) => {
+  const ring = (pts, path) => {
+    pts.forEach((p, i) => (i ? path.lineTo(p.x, -p.z) : path.moveTo(p.x, -p.z)));
+    path.closePath();
+    return path;
+  };
+  const shape = ring(outer, new THREE.Shape());
+  shape.holes = holes.map((h) => ring(h, new THREE.Path()));
+  return shape;
+};
+
+/** A flat polygon at height y, facing up */
+function flatPolygon(outer, y, holes) {
+  return new THREE.ShapeGeometry(shapeOf(outer, holes), 1).rotateX(-Math.PI / 2).translate(0, y, 0);
+}
+
+/**
+ * A flat geometry cut along a grid of `cell` m. Triangles kilometres long, as a whole city's roadway is made of,
+ * interpolate their depth too coarsely for the markings 12 mm above them.
+ */
+function cutIntoCells(geometry, cell) {
+  const source = geometry.toNonIndexed().attributes.position;
+  const y = source.getY(0);
+  const clip = (polygon, axis, line, sign) => polygon.flatMap((a, i) => {
+    const b = polygon[(i + 1) % polygon.length];
+    const da = (a[axis] - line) * sign, db = (b[axis] - line) * sign;
+    const out = da >= 0 ? [a] : [];
+    if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
+      const [p, q] = a[axis] < b[axis] ? [a, b] : [b, a]; // the same point for both triangles that share an edge
+      const t = (line - p[axis]) / (q[axis] - p[axis]);
+      const point = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+      point[axis] = line;
+      out.push(point);
+    }
+    return out;
+  });
+  const slices = (polygon, axis) => {
+    const values = polygon.map((p) => p[axis]);
+    const from = Math.floor(Math.min(...values) / cell), to = Math.ceil(Math.max(...values) / cell);
+    const out = [];
+    for (let i = from; i < to; i++) {
+      const slice = clip(clip(polygon, axis, i * cell, 1), axis, (i + 1) * cell, -1);
+      if (slice.length > 2) out.push(slice);
+    }
+    return out;
+  };
+  const position = [];
+  for (let i = 0; i < source.count; i += 3) {
+    const triangle = [0, 1, 2].map((k) => [source.getX(i + k), source.getZ(i + k)]);
+    for (const row of slices(triangle, 0)) {
+      for (const piece of slices(row, 1)) {
+        for (let k = 2; k < piece.length; k++) for (const [x, z] of [piece[0], piece[k - 1], piece[k]]) position.push(x, y, z);
+      }
+    }
+  }
+  const cut = new THREE.BufferGeometry();
+  cut.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  const normal = new Float32Array(position.length);
+  for (let i = 1; i < normal.length; i += 3) normal[i] = 1;
+  cut.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  return cut;
+}
+
+// Collects quads and triangles into one geometry
+class Surface {
+  constructor() { this.position = []; this.normal = []; }
+  quad(a, b, c, d) { // anticlockwise seen from its front
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+    let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const l = Math.hypot(...n) || 1;
+    n = n.map((v) => v / l);
+    for (const p of [a, b, c, a, c, d]) { this.position.push(...p); this.normal.push(...n); }
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.position, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
+    return g;
+  }
+}
+
+const signedArea = (pts) => {
+  let a = 0;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += pts[j].x * pts[i].z - pts[i].x * pts[j].z;
+  return a / 2;
+};
+
+// A ring moved `d` m towards its inside, corners mitred
+function inset(pts, d) {
+  const sign = Math.sign(signedArea(pts));
+  const n = pts.length;
+  const normals = pts.map((a, i) => {
+    const b = pts[(i + 1) % n], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    return { x: (-(b.z - a.z) / l) * sign, z: ((b.x - a.x) / l) * sign };
+  });
+  return pts.map((p, i) => {
+    const a = normals[(i + n - 1) % n], b = normals[i];
+    const k = Math.min(1 / Math.max(1 + a.x * b.x + a.z * b.z, 0.4), 1.6) * d;
+    return { x: p.x + (a.x + b.x) * k, z: p.z + (a.z + b.z) * k };
+  });
+}
+
+// Merged by 500 m cells, so that only those in view are drawn
+function addChunks(group, geometries, material, { cell = 500, castShadow = false, keep = [] } = {}) {
+  const cells = new Map();
+  for (const g of geometries) {
+    for (const key of Object.keys(g.attributes)) if (key !== 'position' && key !== 'normal' && !keep.includes(key)) g.deleteAttribute(key);
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox;
+    const key = `${Math.floor((min.x + max.x) / 2 / cell)},${Math.floor((min.z + max.z) / 2 / cell)}`;
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push(g.index ? g.toNonIndexed() : g);
+  }
+  for (const list of cells.values()) {
+    const mesh = new THREE.Mesh(mergeGeometries(list), material);
+    mesh.receiveShadow = true;
+    mesh.castShadow = castShadow;
+    group.add(mesh);
+  }
+}
+
+// Heights of the elevated streets' ends: up at their level, and down to the ground where they meet a street on it
+function deckHeights(links) {
+  const height = new Map();
+  const raised = links.filter((l) => l.level > 0 && !l.bridge);
+  for (const l of raised) for (const n of [l.from, l.to]) height.set(n, Math.max(height.get(n) ?? 0, Math.min(l.level, 2) * DECK_RISE));
+  for (const l of links) if (l.level <= 0 || l.bridge) for (const n of [l.from, l.to]) if (height.has(n)) height.set(n, 0);
+  for (const l of raised) {
+    l.length = 0;
+    for (let i = 1; i < l.pts.length; i++) l.length += Math.hypot(l.pts[i].x - l.pts[i - 1].x, l.pts[i].z - l.pts[i - 1].z);
+  }
+  for (let pass = 0; pass < 40; pass++) {
+    for (const l of raised) {
+      const a = height.get(l.from), b = height.get(l.to), climb = l.length * MAX_GRADE;
+      if (a > b + climb) height.set(l.from, b + climb);
+      if (b > a + climb) height.set(l.to, a + climb);
+    }
+  }
+  return { raised, height };
+}
+
+// An elevated street's centreline every few metres: { x, y, z, nx, nz (to its right), s }
+function deckLine(link, height) {
+  const h0 = height.get(link.from), h1 = height.get(link.to), top = Math.min(link.level, 2) * DECK_RISE;
+  const line = [];
+  let s = 0;
+  link.pts.forEach((p, i) => {
+    const q = link.pts[i + 1];
+    if (!q) return;
+    const dx = q.x - p.x, dz = q.z - p.z, length = Math.hypot(dx, dz);
+    if (length < 0.05) return;
+    const steps = Math.max(1, Math.ceil(length / 10));
+    for (let k = i || line.length ? 1 : 0; k <= steps; k++) {
+      const t = k / steps, at = s + length * t;
+      const y = Math.min(top, h0 + at * MAX_GRADE, h1 + (link.length - at) * MAX_GRADE);
+      line.push({ x: p.x + dx * t, y: Math.max(0, y), z: p.z + dz * t, nx: -dz / length, nz: dx / length, s: at });
+    }
+    s += length;
+  });
+  // Bends share the mean of the normals on either side
+  for (let i = 1; i + 1 < line.length; i++) {
+    const nx = line[i].nx + line[i + 1].nx, nz = line[i].nz + line[i + 1].nz, l = Math.hypot(nx, nz) || 1;
+    line[i] = { ...line[i], nx: nx / l, nz: nz / l };
+  }
+  return line;
+}
+
+function buildDecks(config, group, { roadMat, concreteMat }) {
+  const { raised, height } = deckHeights(config.links);
+  const tops = [], sides = [], colliders = [], lines = new Map();
+  for (const l of raised) {
+    const line = deckLine(l, height);
+    if (line.length < 2) continue;
+    lines.set(l, line);
+    const half = l.w / 2 + 0.6;
+    const top = new Surface(), concrete = new Surface();
+    const at = (p, o, y) => [p.x + p.nx * o, y, p.z + p.nz * o];
+    for (let i = 0; i + 1 < line.length; i++) {
+      const a = line[i], b = line[i + 1];
+      const ya = a.y + 0.02, yb = b.y + 0.02;
+      if (Math.max(a.y, b.y) < 0.05) continue;
+      top.quad(at(a, -half, ya), at(a, half, ya), at(b, half, yb), at(b, -half, yb));
+      for (const side of [-1, 1]) {
+        const outer = side * (half + 0.3), inner = side * half;
+        const quad = (p, q, r, t) => (side > 0 ? concrete.quad(p, q, r, t) : concrete.quad(q, p, t, r));
+        // On low ramps the parapet's outside runs down to the ground
+        const under = (y) => (y < 2.6 ? 0 : y - 1.1);
+        quad(at(a, outer, under(a.y)), at(b, outer, under(b.y)), at(b, outer, yb + 0.85), at(a, outer, ya + 0.85));
+        quad(at(b, inner, yb), at(a, inner, ya), at(a, inner, ya + 0.85), at(b, inner, yb + 0.85));
+        quad(at(a, outer, ya + 0.85), at(b, outer, yb + 0.85), at(b, inner, yb + 0.85), at(a, inner, ya + 0.85));
+      }
+      if (Math.min(a.y, b.y) >= 2.6) concrete.quad(at(a, half + 0.3, a.y - 1.1), at(a, -half - 0.3, a.y - 1.1), at(b, -half - 0.3, b.y - 1.1), at(b, half + 0.3, b.y - 1.1));
+      const low = Math.min(a.y, b.y);
+      if (low < 2.6 && Math.max(a.y, b.y) > 0.5) {
+        const length = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / length, uz = (b.z - a.z) / length;
+        colliders.push(orientedCollider((a.x + b.x) / 2, (a.z + b.z) / 2, length / 2, half + 0.3, ux, uz, 0, low + 0.9));
+      }
+    }
+    if (top.position.length) tops.push(top.geometry());
+    if (concrete.position.length) sides.push(concrete.geometry());
+    // Columns every 28 m, where they don't stand in a street
+    for (let s = 14; s < l.length; s += 28) {
+      const p = line.find((q) => q.s >= s);
+      if (!p || p.y < 4) continue;
+      const column = (x, z) => {
+        sides.push(new THREE.CylinderGeometry(0.75, 0.75, p.y - 1, 10, 1, true).translate(x, (p.y - 1) / 2, z).toNonIndexed());
+        colliders.push({ minX: x - 0.75, maxX: x + 0.75, minZ: z - 0.75, maxZ: z + 0.75, minY: 0, maxY: p.y - 1 });
+      };
+      const feet = l.w > 11 ? [-l.w * 0.3, l.w * 0.3] : [0];
+      const spots = feet.map((o) => [p.x + p.nx * o, p.z + p.nz * o]);
+      if (!spots.every(([x, z]) => config.blockAt(x, z))) continue;
+      for (const [x, z] of spots) column(x, z);
+      const cap = new THREE.BoxGeometry(l.w + 0.8, 1.1, 1.8).rotateY(Math.atan2(-p.nz, p.nx)).translate(p.x, p.y - 1.65, p.z);
+      sides.push(cap.toNonIndexed());
+    }
+  }
+  addChunks(group, tops, roadMat);
+  addChunks(group, sides, concreteMat, { castShadow: true });
+  return { lines, colliders };
+}
+
+// Lanes for the traffic of engine/city/traffic.js's highways: the elevated streets chained end to end, straight on
+function deckLanes(config, lines) {
+  const left = config.CITY.driveSide === 'left';
+  const byNode = new Map();
+  for (const l of lines.keys()) for (const n of [l.from, l.to]) {
+    if (!byNode.has(n)) byNode.set(n, []);
+    byNode.get(n).push(l);
+  }
+  const lanes = [];
+  const used = new Set();
+  const oriented = (l, forward) => (forward ? lines.get(l) : [...lines.get(l)].reverse().map((p) => ({ ...p, nx: -p.nx, nz: -p.nz })));
+  for (const l0 of lines.keys()) {
+    if (!l0.dir || used.has(l0)) continue;
+    used.add(l0);
+    const chain = [l0];
+    for (const ahead of [true, false]) {
+      for (;;) {
+        const l = ahead ? chain[chain.length - 1] : chain[0];
+        const node = (l.dir > 0) === ahead ? l.to : l.from;
+        const next = byNode.get(node).find((m) => !used.has(m) && m.dir && m.lanes === l.lanes && ((m.dir > 0) === ahead ? m.from : m.to) === node);
+        if (!next) break;
+        used.add(next);
+        if (ahead) chain.push(next);
+        else chain.unshift(next);
+      }
+    }
+    const line = chain.flatMap((l) => oriented(l, l.dir > 0));
+    let length = 0;
+    for (let i = 1; i < line.length; i++) length += Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z);
+    if (length < 220) continue;
+    const count = Math.max(1, Math.min(4, l0.lanes || 1));
+    for (let k = 0; k < count; k++) {
+      const o = (k - (count - 1) / 2) * 3.5;
+      const slow = left ? k === 0 : k === count - 1;
+      const pts = line.map((p) => new THREE.Vector3(p.x + p.nx * o, p.y + 0.02, p.z + p.nz * o))
+        .filter((p, i, all) => !i || p.distanceTo(all[i - 1]) > 0.5);
+      lanes.push({ pts, speed: slow ? 19 : 23 });
+    }
+  }
+  return lanes;
+}
+
+function orientedCollider(cx, cz, hx, hz, ux, uz, minY, maxY) {
+  const ex = Math.abs(ux) * hx + Math.abs(uz) * hz, ez = Math.abs(uz) * hx + Math.abs(ux) * hz;
+  return { minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, minY, maxY, obb: { cx, cz, hx, hz, cs: ux, sn: -uz } };
+}
+
+// Iron railings along the water, but not along the edges of the map
+function buildRailings(config, group) {
+  const { ISLAND_BOUNDS: b } = config;
+  const rails = [], posts = [];
+  const offMap = (p) => p.x < b.minX + 6 || p.x > b.maxX - 6 || p.z < b.minZ + 6 || p.z > b.maxZ - 6;
+  for (const { outer, holes } of config.land) {
+    for (const ring of [outer, ...holes]) {
+      const line = inset(ring, ring === outer ? 0.7 : -0.7);
+      for (let i = 0; i < line.length; i++) {
+        const p = line[i], q = line[(i + 1) % line.length];
+        const length = Math.hypot(q.x - p.x, q.z - p.z);
+        if (length < 1 || offMap(p) || offMap(q)) continue;
+        // Streets cross the water on bridges
+        if (config.links.some((l) => l.bridge && Math.abs(l.pts[0].x - p.x) < 400 && l.pts.some((r, k) => k && nearSegment(l.pts[k - 1], r, (p.x + q.x) / 2, (p.z + q.z) / 2) < l.w / 2 + 3))) continue;
+        const angle = -Math.atan2(q.z - p.z, q.x - p.x);
+        for (const [y, h] of [[1.05, 0.07], [0.62, 0.035], [0.3, 0.035]]) {
+          rails.push(new THREE.BoxGeometry(length, h, 0.05).rotateY(angle).translate((p.x + q.x) / 2, y, (p.z + q.z) / 2));
+        }
+        for (let s = 0; s < length; s += 2.4) posts.push([p.x + ((q.x - p.x) * s) / length, p.z + ((q.z - p.z) * s) / length]);
+      }
+    }
+  }
+  const iron = new THREE.MeshStandardNodeMaterial({ color: 0x3c4246, roughness: 0.5, metalness: 0.7 });
+  addChunks(group, rails, iron);
+  const instanced = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 1.06, 0.06), iron, posts.length);
+  const m = new THREE.Matrix4();
+  posts.forEach(([x, z], i) => instanced.setMatrixAt(i, m.makeTranslation(x, 0.53, z)));
+  instanced.userData.cullDistance = 700;
+  group.add(instanced);
+}
+
+function nearSegment(a, b, x, z) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+}
+
+function buildGround(scene, config) {
+  const group = new THREE.Group();
+  group.name = 'CityGrid';
+
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000).rotateX(-Math.PI / 2), createWaterMaterial());
+  water.position.y = config.ISLAND_BOUNDS.waterLevel;
+  group.add(water);
+
+  const quayMat = new THREE.MeshStandardNodeMaterial({ color: 0x6b6861, roughness: 0.85 });
+  const concreteMat = new THREE.MeshStandardNodeMaterial({ color: 0x9a978e, roughness: 0.82 });
+  const roadMat = createRoadSurfaceMaterial();
+  const quays = new Surface();
+  const roadways = [];
+  for (const { outer, holes } of config.land) {
+    roadways.push(cutIntoCells(flatPolygon(outer, 0, holes), 80));
+    for (const ring of [outer, ...holes]) {
+      const flip = (signedArea(ring) > 0) !== (ring === outer);
+      for (let i = 0; i < ring.length; i++) {
+        const [p, q] = flip ? [ring[(i + 1) % ring.length], ring[i]] : [ring[i], ring[(i + 1) % ring.length]];
+        quays.quad([q.x, -3, q.z], [p.x, -3, p.z], [p.x, 0, p.z], [q.x, 0, q.z]);
+      }
+    }
+  }
+  for (const geometry of roadways) {
+    const mesh = new THREE.Mesh(geometry, roadMat);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  quayMat.side = THREE.DoubleSide;
+  group.add(new THREE.Mesh(quays.geometry(), quayMat));
+
+  // Curb islands: a granite curb round the sidewalk
+  const curbs = [], walks = [], sidewalks = [];
+  for (const b of config.BLOCKS) {
+    const inner = inset(b.poly, CURB);
+    const curb = new Surface();
+    const inward = signedArea(b.poly) > 0;
+    const n = b.poly.length;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const [k, m] = inward ? [i, j] : [j, i];
+      const p = b.poly[k], q = b.poly[m], r = inner[k], t = inner[m];
+      curb.quad([q.x, 0, q.z], [p.x, 0, p.z], [p.x, SIDEWALK_Y, p.z], [q.x, SIDEWALK_Y, q.z]);
+      curb.quad([q.x, SIDEWALK_Y, q.z], [p.x, SIDEWALK_Y, p.z], [r.x, SIDEWALK_Y, r.z], [t.x, SIDEWALK_Y, t.z]);
+    }
+    curbs.push(curb.geometry());
+    walks.push(flatPolygon(inner, SIDEWALK_Y));
+    sidewalks.push({ minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, polygon: { outer: b.poly, holes: [] } });
+  }
+  addChunks(group, curbs, createCurbMaterial());
+  addChunks(group, walks, createSidewalkMaterial());
+
+  // Lawns inside the property lines, but not where the city is paved from wall to wall
+  const lawns = [];
+  for (const ring of decodeRings(config.GEO.lawns)) {
+    if (ring.length < 3) continue;
+    const block = config.blockAt(ring[0].x, ring[0].z) ?? config.blockAt(ring[1].x, ring[1].z);
+    if (block && !LAWN_STYLES.has(block.style) && block.park < 0.25) continue;
+    lawns.push(flatPolygon(ring, SIDEWALK_Y + 0.015));
+  }
+  addChunks(group, lawns, createParkLawnMaterial(false));
+
+  // Streets across the water at grade
+  const bridges = [], parapets = [];
+  for (const l of config.links) {
+    if (!l.bridge) continue;
+    const half = l.w / 2 + 2;
+    for (let i = 0; i + 1 < l.pts.length; i++) {
+      const a = l.pts[i], b = l.pts[i + 1];
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      if (length < 0.5) continue;
+      const angle = -Math.atan2(b.z - a.z, b.x - a.x);
+      const place = (g, side) => g.translate(0, 0, side).rotateY(angle).translate((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
+      bridges.push(place(new THREE.BoxGeometry(length + l.w * 0.5, 0.1, half * 2).translate(0, -0.06, 0), 0));
+      parapets.push(place(new THREE.BoxGeometry(length + l.w * 0.5, 1.1, half * 2 + 0.6).translate(0, -0.68, 0), 0));
+      for (const side of [-1, 1]) parapets.push(place(new THREE.BoxGeometry(length + 0.4, 1.15, 0.32).translate(0, 0.45, 0), side * (half + 0.16)));
+    }
+  }
+  addChunks(group, bridges, roadMat);
+  addChunks(group, parapets, concreteMat, { castShadow: true });
+
+  const decks = buildDecks(config, group, { roadMat, concreteMat });
+  buildRailings(config, group);
+  scene.add(group);
+  return { group, sidewalks, footprints: [], highwayLanes: deckLanes(config, decks.lines), colliders: decks.colliders };
+}
+
+export { buildGround, flatPolygon, cutIntoCells, orientedCollider, addChunks, signedArea };

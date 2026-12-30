@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { Fn, float, vec2, vec3, color, uv, attribute, texture, normalLocal, abs, fract, step, smoothstep, mix, min, luminance } from 'three/tsl';
-import { cityUniforms, storefrontLabel, STOREFRONTS, SHOP_NIGHT, shopNightFactor } from './tsl-materials.js';
+import { cityUniforms, storefrontLabel, storefronts, SHOP_NIGHT, shopNightFactor } from './tsl-materials.js';
 import { AWNING_PROJECTION } from './building-details.js';
 import { flagRange } from '../shared/batching.js';
 
@@ -51,7 +51,8 @@ function awningGeometry() {
   return geometry;
 }
 
-const nameRow = (a) => Math.floor(a.namePick * STOREFRONTS.length);
+const SHOP_COUNT = 16;
+const nameRow = (a) => Math.floor(a.namePick * SHOP_COUNT);
 
 // Letters stand out from the shop's colour: dark on light canvas, cream on dark
 const inkOn = (canvasColor) => mix(color(0xf6f0e2), color(0x1b1a19), step(0.32, luminance(canvasColor)));
@@ -96,14 +97,14 @@ function awningMaterial() {
 function bladeAtlas() {
   const cellW = 128, cellH = 192;
   const canvas = document.createElement('canvas');
-  canvas.width = cellW * STOREFRONTS.length;
+  canvas.width = cellW * SHOP_COUNT;
   canvas.height = cellH;
   const ctx = canvas.getContext('2d');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = ctx.strokeStyle = '#fff';
   ctx.lineWidth = 5;
-  STOREFRONTS.forEach(({ blade: word }, i) => {
+  storefronts().forEach(({ blade: word }, i) => {
     const x = i * cellW;
     ctx.strokeRect(x + 9, 9, cellW - 18, cellH - 18);
     // Short words stack their letters like a vertical marquee; long ones run sideways in a smaller face
@@ -135,7 +136,7 @@ function bladeMaterial() {
   const face = step(0.5, abs(normalLocal.z));
   const printed = Fn(() => {
     const u = uv();
-    const letters = texture(atlas, vec2(sign.x.add(u.x).div(STOREFRONTS.length), u.y)).bias(cityUniforms.uMipBias).a;
+    const letters = texture(atlas, vec2(sign.x.add(u.x).div(SHOP_COUNT), u.y)).bias(cityUniforms.uMipBias).a;
     return mix(signColor, inkOn(signColor), letters);
   })().toVar();
   material.colorNode = mix(color(0x1a1b1d), printed, face);

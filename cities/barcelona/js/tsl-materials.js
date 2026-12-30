@@ -56,19 +56,15 @@ import {
   specularColorBlended,
   specularF90
 } from 'three/tsl';
+import { cityUniforms as sharedUniforms } from '../../../engine/city/tsl-materials.js';
 import { CENTRAL_PARK_BOUNDS, ISLAND_BOUNDS, getIslandBoundsAtZ } from './city-config.js';
 
 // Procedural city materials: facades and interiors, vegetation, roads, water and lighting effects.
 
 // Shared live uniforms controlled by lighting / time-of-day presets
 const cityUniforms = {
-  uSunColor: uniform(new THREE.Color(0xffca92)),
-  uSkyTopColor: uniform(new THREE.Color(0x2c568c)),
-  uSkyHorizonColor: uniform(new THREE.Color(0xebd1b5)),
-  uSkySunDir: uniform(new THREE.Vector3(-0.66, 0.34, -0.67).normalize()),
-  uInteriorGlow: uniform(0.78),
-  uRoadWetness: uniform(0.38),
-  uMipBias: uniform(0) // for lettering: picks its mipmaps for the full resolution instead of the scene's lower one
+  ...sharedUniforms, // the shared vehicles, people and roads follow the same light
+  uSkySunDir: uniform(new THREE.Vector3(-0.66, 0.34, -0.67).normalize())
 };
 
 // Fast deterministic 2D -> 1D hash in TSL

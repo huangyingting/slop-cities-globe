@@ -37,6 +37,7 @@ import {
 import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBeamScale } from './vehicle-lights.js';
 import { polygonContact } from '../shared/building-collision.js';
+import { createScooter, updateScooter, poseScooterRider } from './scooter.js';
 import { resolveVehicleContact } from '../shared/vehicle-physics.js';
 
 // Player models, animation and movement for walking, driving, cycling and flying.
@@ -241,6 +242,7 @@ class ThirdPersonControllerManager {
       person: this.createPersonEntity(),
       car: this.createCarEntity(),
       cyclist: this.createCyclistEntity(),
+      ...(CITY.scooters && { scooter: createScooter(this.scene) }),
       helicopter: this.createHelicopterEntity()
     };
 
@@ -415,7 +417,7 @@ class ThirdPersonControllerManager {
         wheel.ground = undefined; // (stands on the ground where it arrives)
       }
       if (ent.carState) ent.carState.value.x = ent.carState.value.w = 0;
-    } else if (this.activeMode === 'cyclist') {
+    } else if (this.activeMode === 'cyclist' || this.activeMode === 'scooter') {
       ent.leanAngle = ent.leanPivot.rotation.z = 0;
       ent._brakeHold = 0;
       ent._riderHidden = false;
@@ -443,7 +445,7 @@ class ThirdPersonControllerManager {
     const margin = heli ? 6000 : 0;
     const entity = this.getActiveEntity();
     // Conservative body cylinders, including the taxi's corners, bicycle wheels and helicopter tail/rotor.
-    const body = { person: [0.48, 1.9], car: [2.4, 1.9], cyclist: [1.0, 1.9], helicopter: [6.2, 3.2] };
+    const body = { person: [0.48, 1.9], car: [2.4, 1.9], cyclist: [1.0, 1.9], scooter: [0.7, 2.0], helicopter: [6.2, 3.2] };
     const others = Object.values(this.entities).filter(e => e !== entity).map(e => ({
       x: e.position.x, z: e.position.z, radius: body[e.type][0],
       bottom: e.position.y - (e.type === 'helicopter' ? 0.7 : 0), top: e.position.y + body[e.type][1]
@@ -1107,8 +1109,9 @@ class ThirdPersonControllerManager {
 
     if (this.activeMode === 'car') {
       this.updateCar(dt, elapsed);
-    } else if (this.activeMode === 'cyclist') {
-      this.updateCyclist(dt, elapsed);
+    } else if (this.activeMode === 'cyclist' || this.activeMode === 'scooter') {
+      if (this.activeMode === 'scooter') updateScooter(this, this.entities.scooter, dt, driveSpeed);
+      else this.updateCyclist(dt, elapsed);
     } else if (this.activeMode === 'helicopter') {
       this.updateHelicopter(dt, elapsed);
     }
@@ -1133,6 +1136,11 @@ class ThirdPersonControllerManager {
     if (bike.headLight) {
       const bikeActive = this.activeMode === 'cyclist';
       bike.headLight.intensity = bikeActive ? 115 * beamScale : 0;
+    }
+
+    if (this.entities.scooter) {
+      this.entities.scooter.headLight.intensity = this.activeMode === 'scooter' ? 90 * beamScale : 0;
+      poseScooterRider(this.entities.scooter);
     }
 
     this.poseCharacters(dt, focusPos);

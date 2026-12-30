@@ -3,7 +3,8 @@
 
 const NEW_YORK_VEHICLES = {
   labels: { car: 'Yellow cab', cyclist: 'Bicycle' },
-  taxi: { paints: [0xffbe14], player: 0xffbe14, badge: 0xffbe14, numbers: ['5J22', '7Y48'], tours: 'SEE NEW YORK FROM THE TOP' },
+  // roofBox: the colour of a lit box across the roof, instead of New York's advertising topper; doors: painted so
+  taxi: { roofBox: null, doors: null, paints: [0xffbe14], player: 0xffbe14, badge: 0xffbe14, numbers: ['5J22', '7Y48'], tours: 'SEE NEW YORK FROM THE TOP' },
   boroTaxis: true,
   plates: {
     region: 'NEW YORK',

@@ -236,6 +236,9 @@ class CameraSystem {
         if (entity.type === 'car') {
           fwdOffset = 0.55;
           eyeY = 1.52;
+        } else if (entity.type === 'scooter') {
+          fwdOffset = 0.3;
+          eyeY = 1.72;
         } else if (entity.type === 'cyclist') {
           fwdOffset = 0.35;
           eyeY = 1.55;

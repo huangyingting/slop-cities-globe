@@ -26,6 +26,8 @@ export type Place = {
 const NATIVE_CITIES: Record<string, { cityId: string; name: string; takeIndex: number }> = {
   'new-york': { cityId: 'new-york', name: 'New York', takeIndex: 0 },
   barcelona: { cityId: 'barcelona', name: 'Barcelona', takeIndex: 0 },
+  singapore: { cityId: 'singapore', name: 'Singapore', takeIndex: 0 },
+  seattle: { cityId: 'seattle', name: 'Seattle', takeIndex: 0 },
 };
 
 export const isNativePlace = (placeId: string) => Object.hasOwn(NATIVE_CITIES, placeId);

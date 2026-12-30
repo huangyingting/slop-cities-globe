@@ -10,8 +10,6 @@ import { ridgeHeightAt } from './boroughs.js';
 // hotel's sail, the Olympic port's twin towers, the Gothic cathedral & Santa Maria del Mar, and Plaça d'Espanya's
 // Venetian towers. Each stands in a group whose local -z faces the street it fronts.
 
-// No lawn raised above the sidewalks (controllers.js reads one landmarks.js may lay out)
-const bryantParkLawn = null;
 
 function buildLandmarks(scene) {
   const group = new THREE.Group();
@@ -522,4 +520,4 @@ function buildLandmarks(scene) {
   return { group, colliders };
 }
 
-export { buildLandmarks, bryantParkLawn };
+export { buildLandmarks };

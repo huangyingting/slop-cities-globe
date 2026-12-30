@@ -33,9 +33,13 @@ function restorePlayer(key, controllerManager, spawn) {
     }
   } catch { /* Missing or unavailable storage does not prevent playing. */ }
   if (!spawn) return;
+  // The car starts in its lane, the others on the sidewalk beside it: [forward, to the curb] (m)
+  const beside = { person: [2, 8.5], cyclist: [-9, 7.5], scooter: [-6, 8], helicopter: [-55, 0] };
+  const heading = spawn.heading ?? 0, sin = Math.sin(heading), cos = Math.cos(heading);
   for (const mode of Object.keys(controllerManager.entities)) {
+    const [ahead, across] = beside[mode] ?? [0, 0], side = across * (spawn.curb ?? 1);
     controllerManager.setMode(mode);
-    controllerManager.teleportActiveTo(spawn.x, spawn.z, spawn.heading ?? 0);
+    controllerManager.teleportActiveTo(spawn.x + sin * ahead - cos * side, spawn.z + cos * ahead + sin * side, heading);
   }
   controllerManager.setMode('car');
 }
@@ -70,7 +74,8 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
   if (await stage(18, 'Raising the surroundings')) return null;
   const boroughs = build.surroundings(scene, { sidewalks: cityGrid.sidewalks });
   if (await stage(24, 'Building landmarks')) return null;
-  const { colliders: landmarkColliders } = build.landmarks(scene);
+  const landmarks = build.landmarks(scene);
+  const { colliders: landmarkColliders } = landmarks;
   if (await stage(30, 'Building city blocks')) return null;
   const cityBlocks = build.cityBlocks(scene, landmarkColliders);
 
@@ -91,11 +96,13 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
     ...streetDetails.footprints,
     ...colliders.filter((c) => !c.obb && (c.minY ?? 0) < 3.5),
   ], streetDetails.signalIntersections);
+  streetDetails.attach?.(trafficSystem.network);
   const highwayTraffic = build.highwayTraffic(scene, cityGrid.highwayLanes, trafficSystem.crunch);
   build.roadPaint(scene, trafficSystem.network, cityGrid.roadPaint);
 
   if (await stage(56, 'Getting your ride ready')) return null;
-  const controllerManager = new build.Controllers(scene, colliders);
+  // (trunks, poles and parked cars stop the player, but not the traffic, whose lanes run clear of them)
+  const controllerManager = new build.Controllers(scene, [...colliders, ...(streetDetails.colliders ?? [])]);
   trafficSystem.setWorld?.({
     ground: (x, z) => controllerManager.getGroundHeight(x, z, 'person'),
     colliders: (x, z, r) => controllerManager.nearColliders(x, z, r),
@@ -169,6 +176,7 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
     trafficSystem.update(dt, elapsed, eye, player, controllerManager.activeMode, camera);
     highwayTraffic.update(dt, camera, player, controllerManager.activeMode);
     boroughs.update?.(elapsed);
+    landmarks.update?.(elapsed);
     cityBlocks.update(eye.x, eye.z);
     cityBlocks.updateLights?.(camera);
     streetDetails.update?.(camera);

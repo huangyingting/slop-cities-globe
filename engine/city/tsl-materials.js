@@ -67,7 +67,8 @@ import {
   getIslandBoundsAtZ,
   NJ_SHORELINE_POLYGON,
   LONG_ISLAND_POLYGONS,
-  streetZ
+  streetZ,
+  CITY
 } from './active-city.js';
 import { mulberry32 } from '../shared/random.js';
 
@@ -611,32 +612,36 @@ function facadeCell(windowWidth, floorHeight, boxLocal, cornerPier = 0, footprin
 
 // The shops: the name on their sign bands and awnings (a 64 px row each of the label atlas, white on clear) and the
 // word on their blade signs (js/storefront-details.js)
-const STOREFRONTS = [
+const SHOP_NAMES = [
   ['CORNER MARKET', 'DELI'], ['COFFEE & BAKERY', 'CAFE'], ['BOOKS & RECORDS', 'BOOKS'], ['NEIGHBORHOOD DELI', 'DELI'],
   ['CLEANERS', 'CLEANERS'], ['FLOWERS', 'FLOWERS'], ['HARDWARE', 'HARDWARE'], ['PIZZA', 'PIZZA'],
   ['NAIL SALON', 'NAILS'], ['WINE & LIQUORS', 'WINE'], ['PHARMACY', 'PHARMACY'], ['BAGELS', 'BAGELS'],
   ['LAUNDROMAT', 'LAUNDRY'], ['OPTICIAN', 'OPTICAL'], ['SHOE REPAIR', 'SHOES'], ['THAI KITCHEN', 'THAI']
-].map(([name, blade]) => ({ name, blade }));
-let _storefrontSignTexture;
+];
+// The city's own sixteen shops, or these
+const storefronts = () => (CITY.shops ?? SHOP_NAMES).map(([name, blade]) => ({ name, blade }));
+const _storefrontSignTextures = new Map(); // by city
 
 function getStorefrontSignTexture() {
-  if (_storefrontSignTexture) return _storefrontSignTexture;
+  if (_storefrontSignTextures.has(CITY.id)) return _storefrontSignTextures.get(CITY.id);
+  const shops = storefronts();
   const canvas = document.createElement('canvas');
   canvas.width = 512;
-  canvas.height = 64 * STOREFRONTS.length;
+  canvas.height = 64 * shops.length;
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.font = '700 32px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  STOREFRONTS.forEach(({ name }, i) => ctx.fillText(name, 256, i * 64 + 32, 464));
-  _storefrontSignTexture = new THREE.CanvasTexture(canvas);
-  return _storefrontSignTexture;
+  shops.forEach(({ name }, i) => ctx.fillText(name, 256, i * 64 + 32, 464));
+  const signs = new THREE.CanvasTexture(canvas);
+  _storefrontSignTextures.set(CITY.id, signs);
+  return signs;
 }
 
 // The shop name in `row` of the label atlas, at u (0..1 left to right) and v (0..1 down the letters)
 function storefrontLabel(row, u, v) {
-  const rows = STOREFRONTS.length;
+  const rows = SHOP_NAMES.length;
   return texture(getStorefrontSignTexture(), vec2(u.clamp(0, 1), float(1).sub(row.add(v.clamp(0, 1)).div(rows)))).bias(cityUniforms.uMipBias);
 }
 
@@ -738,7 +743,7 @@ function storefront(wall, shop, y) {
         .mul(band(signUV.y, 0, 1, fw.y.div(textH))).mul(float(1).sub(smoothstep(4, 6, signLod))).mul(lettered);
       const signInk = float(0).toVar();
       If(signMask.greaterThan(0.001), () => {
-        const row = floor(shop.y.mul(STOREFRONTS.length));
+        const row = floor(shop.y.mul(SHOP_NAMES.length));
         signInk.assign(storefrontLabel(row, signUV.x, float(1).sub(signUV.y)).level(signLod.clamp(0, 5)).a.mul(signMask));
       });
 
@@ -1173,10 +1178,13 @@ function createPreWarBuildingMaterial(opts = {}) {
     boxLocal = false,
     footprintLocal = false,
     brickShare = 0.0, // share of the buildings built of brick instead of limestone; a style of brick alone (1) takes its reds from stoneColor
+    airConditioners = 0.12, // share of the windows with a unit in them
+    shutters = false, // louvred shutters folded back beside the windows, painted per building
+    painted = false, // each building's own wall colour & finish, from the attribute `wallPaint`: rgb, and 0 dressed stone, 1 brick or 2 smooth render
     cornerPier = 1.2 // solid masonry at both ends of every wall above the shopfronts (box-local mode)
   } = opts;
 
-  const cacheKey = `${stoneColor}_${trimColor}_${windowWidth}_${floorHeight}_${litProbability}_${warmth}_${seed}_${boxLocal}_${footprintLocal}_${cornerPier}_${brickShare}`;
+  const cacheKey = `${stoneColor}_${trimColor}_${windowWidth}_${floorHeight}_${litProbability}_${warmth}_${seed}_${boxLocal}_${footprintLocal}_${cornerPier}_${brickShare}_${windowRatioX}_${windowRatioY}_${painted}_${shutters}_${airConditioners}`;
   if (_preWarCache.has(cacheKey)) {
     return _preWarCache.get(cacheKey);
   }
@@ -1185,6 +1193,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     metalness: 0.06,
     roughness: 0.76
   });
+  mat.userData.painted = painted;
 
   // The style's parameters are uniforms (not baked-in constants), so every masonry style compiles to one shader
   const cStone = uniform(new THREE.Color(stoneColor));
@@ -1196,10 +1205,13 @@ function createPreWarBuildingMaterial(opts = {}) {
   const uWarmth = uniform(warmth);
   const uSeed = uniform(seed);
   const uBrickShare = uniform(brickShare);
+  const uAcShare = uniform(airConditioners);
   const cSoot = color(0x4a4236);
 
-  const halfWinX = (1.0 - windowRatioX) * 0.5;
-  const halfWinY = (1.0 - windowRatioY) * 0.5;
+  const effHalfX = uniform((1.0 - windowRatioX) * 0.5);
+  const effHalfY = uniform((1.0 - windowRatioY) * 0.5);
+  const paint = painted ? varying(attribute('wallPaint', 'vec4')) : null;
+  const isRender = painted ? step(1.5, paint.w) : float(0.0);
 
   // The facade cell, the window opening and the apartment behind it are built once and shared by every output below,
   // so the shader carries a single copy of them (and evaluates the interior mapping once per pixel)
@@ -1208,8 +1220,6 @@ function createPreWarBuildingMaterial(opts = {}) {
   const { wallS, wallW, wallH, exposedHeight, fromTop, boxSeed } = facade;
   const open = float(1.0).sub(solid);
   const front = float(1.0).sub(back);
-  const effHalfX = float(halfWinX);
-  const effHalfY = float(halfWinY);
   // Glazing UV inside the apartment window opening.
   const winUV = clamp(
     vec2(
@@ -1223,11 +1233,17 @@ function createPreWarBuildingMaterial(opts = {}) {
   const look = buildingLook(boxLocal || footprintLocal ? facade.boxSeed : floor(uSeed));
   const wallX = filteredPulse(cellUV.x, effHalfX, float(1.0).sub(effHalfX), fw.x).mul(open);
   const wallY = filteredPulse(cellUV.y, effHalfY, float(1.0).sub(effHalfY), fw.y);
+  const SHUTTER = 0.2; // of the bay
+  const shutterMask = (w) => max(
+    filteredPulse(cellUV.x, effHalfX.sub(SHUTTER), effHalfX.sub(0.012), w.x),
+    filteredPulse(cellUV.x, float(1.012).sub(effHalfX), float(1.0 + SHUTTER).sub(effHalfX), w.x)
+  ).mul(filteredPulse(cellUV.y, effHalfY.sub(0.01), float(1.01).sub(effHalfY), w.y))
+    .mul(open).mul(front).mul(float(1.0).sub(isGroundFloor)).mul(float(1.0).sub(isRoof));
   // Shop fascia at the top of the ground floor, where the storefront material doesn't draw it
   const fascia = isGroundFloor.mul(filteredPulse(cellUV.y, 0.86, 1.0, fw.y));
   // Window AC units (~12% of upper-floor windows), sitting on the sill
   const acRand = roomCell(cellId.add(vec2(uSeed.mul(1.3).add(7.1), 91.7))).x;
-  const hasAC = step(0.88, acRand).mul(float(1.0).sub(isGroundFloor)).mul(float(1.0).sub(isRoof)).mul(open);
+  const hasAC = step(uAcShare.oneMinus(), acRand).mul(float(1.0).sub(isGroundFloor)).mul(float(1.0).sub(isRoof)).mul(open);
   const inACBox = filteredPulse(cellUV.x, 0.31, 0.69, fw.x)
     .mul(filteredPulse(cellUV.y, effHalfY, effHalfY.add(0.22), fw.y))
     .mul(hasAC);
@@ -1251,6 +1267,14 @@ function createPreWarBuildingMaterial(opts = {}) {
   // sixth, or limestone ashlar with six courses to the floor. Colours are per building; brick buildings may stand on a
   // stone base. Courtyard & party walls use common brick, with weathered parging on some party walls
   const tones = (() => {
+    if (painted) {
+      return {
+        brick: paint.xyz,
+        stone: paint.xyz,
+        dressed: mix(paint.xyz, color(0xe6e0d3), mix(float(0.55), float(0.8), look.z)),
+        mortar: mix(paint.xyz.mul(0.62), color(0xa39b8d), 0.4)
+      };
+    }
     const brickOnly = step(0.99, uBrickShare);
     const reds = pickNode(look.y, [cStone, 0x7a4537, 0x8d5444, 0x65382f, 0x9a6248, 0x84503f]);
     const buffs = pickNode(look.y, [0xb39c78, 0xa08562, 0xaaa08c, 0x8f5442, 0xc6bda8, 0x76543f, 0x99755a]);
@@ -1261,7 +1285,7 @@ function createPreWarBuildingMaterial(opts = {}) {
       mortar: mix(color(0x4e4944), color(0xa39b8d), step(0.3, fract(look.z.mul(9.1))))
     };
   })();
-  const isBrick = max(step(look.x, uBrickShare).mul(float(1.0).sub(step(gridV, 1.0).mul(step(0.4, look.z)))), back);
+  const isBrick = painted ? step(0.5, paint.w).mul(float(1.0).sub(isRender)) : max(step(look.x, uBrickShare).mul(float(1.0).sub(step(gridV, 1.0).mul(step(0.4, look.z)))), back);
   // x..z: colour, then x: roughness, y: relief (m)
   const masonry = Fn(() => {
     const colour = vec3(0.0).toVar();
@@ -1293,7 +1317,7 @@ function createPreWarBuildingMaterial(opts = {}) {
         const shade = cell.x.sub(0.5).mul(0.34).sub(step(0.93, cell.y).mul(0.3)).mul(each).add(grain.x.sub(0.5).mul(0.22)).add(weather).add(1.0);
         const warmth = cell.z.sub(0.5).mul(0.14).mul(each);
         const brick = tones.brick.toVar();
-        If(back.greaterThan(0.5), () => {
+        if (!painted) If(back.greaterThan(0.5), () => {
           brick.assign(mix(
             mix(color(0x6c4236), color(0x83523f), fract(tone.mul(7.31))),
             mix(color(0x8f7c62), color(0xa38f72), fract(tone.mul(5.17))),
@@ -1319,11 +1343,11 @@ function createPreWarBuildingMaterial(opts = {}) {
         // Rusticated ground floor: wide, deep joints
         const rustic = step(gridV, 1.0).mul(front);
         const wide = mix(float(0.012), float(0.075), rustic);
-        const joint = joints(col, row, 1.24, blockH, wide, foot);
-        const shade = cell.x.sub(0.5).mul(0.11).mul(each).add(grain.x.sub(0.5).mul(0.1)).add(weather.mul(0.8)).add(1.0);
-        const warmth = cell.y.sub(0.5).mul(0.05).mul(each);
+        const joint = joints(col, row, 1.24, blockH, wide, foot).mul(isRender.oneMinus());
+        const shade = cell.x.sub(0.5).mul(0.11).mul(each).mul(isRender.oneMinus()).add(grain.x.sub(0.5).mul(0.1)).add(weather.mul(0.8)).add(1.0);
+        const warmth = cell.y.sub(0.5).mul(0.05).mul(each).mul(isRender.oneMinus());
         colour.assign(tones.stone.mul(shade).mul(vec3(warmth.add(1.0), 1.0, warmth.oneMinus())).mul(joint.mul(0.5).oneMinus()));
-        const relief = joints(col, row, 1.24, blockH, wide, foot.mul(2.0)).mul(mix(float(-0.004), float(-0.02), rustic)).add(grain.y.mul(0.0012).mul(fine));
+        const relief = joints(col, row, 1.24, blockH, wide, foot.mul(2.0)).mul(mix(float(-0.004), float(-0.02), rustic)).mul(isRender.oneMinus()).add(grain.y.mul(0.0012).mul(fine));
         finish.assign(vec3(0.76, relief, 0.0));
       });
     });
@@ -1417,7 +1441,7 @@ function createPreWarBuildingMaterial(opts = {}) {
 
     const wallTint = mix(masonry.element(0), signPaint.xyz, signPaint.w);
     // Dressed stone on the string courses, lintels, sills, the shop fascia and the coping capping every wall
-    const dressed = tones.stone.mul(0.94);
+    const dressed = (tones.dressed ?? tones.stone).mul(0.94);
     const trimMix = max(max(max(stringCourse, lintel), max(isSillTop, fascia)), coping);
     const masonryWeathered = mix(mix(wallTint, dressed, trimMix), cSoot, sootDirt)
       .mul(float(1.0).sub(ledgeShade))
@@ -1440,14 +1464,20 @@ function createPreWarBuildingMaterial(opts = {}) {
       frameCol.assign(pickNode(look.w, [0xc9c4b6, 0x35302b, 0x26302b, 0x8d9093, 0x4a3426]).mul(recessShade));
     });
 
-    const wallOrRoof = mix(masonryWeathered, roof, isRoof);
+    let wallOrRoof = mix(masonryWeathered, roof, isRoof);
+    if (shutters) {
+      const leaf = shutterMask(fw);
+      const slat = filteredPulse(fract(vCoord.div(0.075)), 0.0, 0.62, fwidth(vCoord).div(0.075));
+      const paintwork = pickNode(fract(look.y.mul(5.7)), [0x2f5a4a, 0x7b8f86, 0x3f6d8a, 0xe9e4d6, 0x6b3f2b, 0x8c2f2a, 0xc8b04c]);
+      wallOrRoof = mix(wallOrRoof, paintwork.mul(slat.mul(0.42).add(0.6)), leaf);
+    }
     const withFrames = mix(wallOrRoof, frameCol, windowOpening);
     const withGlass = mix(withFrames, glassCol, glazing.div(max(windowOpening, 0.001)).clamp(0.0, 1.0).mul(windowOpening));
     return mix(mix(withGlass, acColor, inACBox), entrance.color, entrance.mask);
   })();
 
   mat.roughnessNode = Fn(() => {
-    const winY = clamp(cellUV.y.sub(halfWinY).div(max(0.01, 1.0 - 2.0 * halfWinY)), 0.0, 1.0);
+    const winY = clamp(cellUV.y.sub(effHalfY).div(max(0.01, float(1.0).sub(effHalfY.mul(2.0)))), 0.0, 1.0);
     const pooledRough = float(1.0).sub(smoothstep(0.0, 0.32, winY)).mul(0.3);
     const glassRough = float(0.1).add(pooledRough);
     const wall = mix(masonry.element(1).x, float(0.45), windowOpening);
@@ -1480,7 +1510,7 @@ function createPreWarBuildingMaterial(opts = {}) {
       .mul(float(1.0).sub(smoothstep(0.012, 0.025, footprint)));
 
     // Walls stand proud of the frames, the frames of the glass
-    const wallHeight = masonry.element(1).y.mul(float(1.0).sub(coping)).add(0.03).add(sillLedge).add(corniceLedge).add(coping.mul(0.024));
+    const wallHeight = masonry.element(1).y.mul(float(1.0).sub(coping)).add(shutters ? shutterMask(ramp).mul(0.035).add(0.03) : 0.03).add(sillLedge).add(corniceLedge).add(coping.mul(0.024));
     const totalHeight = mix(wallHeight, acLouverHeight.mul(acBox), isWindow);
 
     return bumpNormal(mix(totalHeight, entrance.relief, entrance.mask).mul(detailFade));
@@ -3066,7 +3096,9 @@ function createWaterMaterial() {
 
         // Nearest Manhattan face entered from outside
         const tIsland = float(1e5).toVar();
-        for (const [x0, z0, x1, z1] of MANHATTAN_BOXES) {
+        // (in a city wound round its water, the skyline is a few hundred metres off whichever way one looks)
+        if (CITY.open) tIsland.assign(420.0);
+        else for (const [x0, z0, x1, z1] of MANHATTAN_BOXES) {
           const ta = vec2(x0, z0).sub(P).mul(inv);
           const tb = vec2(x1, z1).sub(P).mul(inv);
           const tn = max(min(ta.x, tb.x), min(ta.y, tb.y));
@@ -3091,12 +3123,15 @@ function createWaterMaterial() {
         const u = hit.x.add(hit.y); // runs along whichever face was hit
 
         // Skyline heights: Midtown (60th to 28th St) & the Financial District (south of Chambers St) stand tallest
+        const skyline = () => {
         const midtown = smoothstep(zSt(80), zSt(60), hit.y).mul(float(1.0).sub(smoothstep(zSt(28), zSt(14), hit.y)));
         const manhattanS = mix(float(70.0), float(215.0), max(midtown, smoothstep(4400.0, 4950.0, hit.y)));
         // Across the rivers: the Jersey City towers (Newport to Exchange Place) & Long Island City (opposite 60th-26th St)
         const jerseyCity = smoothstep(3300.0, 3900.0, hit.y).mul(float(1.0).sub(smoothstep(6100.0, 6500.0, hit.y))).mul(step(hit.x, 0.0));
         const lic = smoothstep(zSt(62), zSt(57), hit.y).mul(float(1.0).sub(smoothstep(zSt(30), zSt(25), hit.y))).mul(step(0.0, hit.x));
-        const S = mix(mix(mix(float(30.0), float(120.0), max(jerseyCity, lic)), manhattanS, onIsland), float(120.0), lake);
+        return mix(mix(mix(float(30.0), float(120.0), max(jerseyCity, lic)), manhattanS, onIsland), float(120.0), lake);
+        };
+        const S = CITY.open ? mix(float(28.0), float(150.0), onIsland) : skyline();
         const brightness = mix(mix(float(0.6), float(1.0), onIsland), float(0.8), lake);
 
         // Footprint on the facades (m): unresolved slopes tilt the reflection ±2σ, laterally foreshortened at grazing views
@@ -3543,7 +3578,7 @@ export {
   cityUniforms,
   WALL_KINDS,
   filteredPulse,
-  STOREFRONTS,
+  storefronts,
   storefrontLabel,
   SHOP_NIGHT,
   shopNightFactor,
@@ -3575,5 +3610,8 @@ export {
   createGodRayMaterial,
   createContactShadowMaterial,
   createCarFlareMaterial,
-  withPreviousPosition
+  withPreviousPosition,
+  bumpNormal,
+  hash2D,
+  noise2D
 };

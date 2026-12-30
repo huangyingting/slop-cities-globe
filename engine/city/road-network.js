@@ -892,9 +892,10 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
   const CARD = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   function sidesAndGroups(n) {
     const arms = n.arms;
+    const compass = !n.general || (n.signal && CITY.compassSignals);
     let next = 4;
     for (const a of arms) a.side = -1;
-    if (!n.general) {
+    if (compass) {
       // each compass side goes to the arm best aligned with it, within 15°
       CARD.forEach(([cx, cz], c) => {
         let best = null;
@@ -939,7 +940,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
       roads.push({ members, group: -1, rank: Math.max(...members.map((m) => (m.ave ? 100 : 0) + m.half)) });
     }
     let groups = 0;
-    if (!n.general) {
+    if (compass) {
       // on the grid the road with a north-south arm is the avenue (0), the one with an east-west arm the street (1)
       for (const r of roads) {
         if (r.members.some((m) => m.side === 2 || m.side === 3)) r.group = 0;

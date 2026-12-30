@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu';
 import { CROSSWALK } from './road-network.js';
 import { createRoadPaintMaterial } from './tsl-materials.js';
+import { CITY } from './active-city.js';
 
 // Road markings generated from the drivable road network (js/road-network.js), so the paint matches where traffic
-// actually drives and stops: dashed lane lines, double yellow centre lines on two-way roads, stop bars at the stop
+// actually drives and stops: dashed lane lines, double centre lines on two-way roads, stop bars at the stop
 // lines, continental crosswalks across every intersection approach and green bike lanes along wide one-way avenues.
 
 const WHITE = new THREE.Color(0xe6e2d6);
@@ -159,8 +160,9 @@ function buildRoadPaint(scene, network, sharedBuilder = null) {
       if (p.dir === q.dir) {
         along(e, mid, 0.13, WHITE, 12, 0.25);
       } else {
-        along(e, mid - 0.12, 0.11, YELLOW);
-        along(e, mid + 0.12, 0.11, YELLOW);
+        const centre = CITY.whiteCentreLines ? WHITE : YELLOW;
+        along(e, mid - 0.12, 0.11, centre);
+        along(e, mid + 0.12, 0.11, centre);
       }
     }
 
