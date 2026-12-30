@@ -42,6 +42,7 @@ export default {
   trees: { shape: 'elm', shapes: { Ulmus: 'elm', Tilia: 'elm', Platanus: 'plane', Acer: 'plane', Quercus: 'plane', Robinia: 'locust', Prunus: 'locust', Pinus: 'conifer', needleleaved: 'conifer' } },
   landmarks: [
     { id: 'palace', at: [52.37315, 4.89140], r: 30 },
+    { id: 'monument', at: [52.37281, 4.89372], r: 14 },
     { id: 'centraal', at: [52.37880, 4.90030], r: 40 },
     { id: 'westerkerk', at: [52.37445, 4.88385], r: 24 },
     { id: 'rijks', at: [52.35998, 4.88520], r: 60 }

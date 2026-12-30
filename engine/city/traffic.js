@@ -2153,9 +2153,10 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   // Put v in a free lane around the focus. Normal replenishment protects the near view; teleports can fill it.
   function spawnVehicle(v, rMin, rMax, protectView) {
+    const choices = v.cable ? nearEdges.filter((e) => e.tracks) : nearEdges;
     for (let attempt = 0; attempt < 12; attempt++) {
-      const e = nearEdges[Math.floor(Math.random() * nearEdges.length)];
-      if (!e || (v.cable ? !e.tracks : v.bus && e.axis !== 'ave') || e.len < 2 * v.half + 10) continue;
+      const e = choices[Math.floor(Math.random() * choices.length)];
+      if (!e || (v.bus && !v.cable && e.axis !== 'ave') || e.len < 2 * v.half + 10) continue;
       const lane = Math.floor(Math.random() * e.lanes.length);
       const along = (focusX - e.sx) * e.dx + (focusZ - e.sz) * e.dz;
       const minS = Math.max(v.half + 5, along - rMax);

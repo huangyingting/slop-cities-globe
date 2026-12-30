@@ -92,6 +92,16 @@ function palace(g, p) {
   dome.position.z = 6;
 }
 
+// The National Monument: a white cone of 22 m on rings of steps, a wall curving behind it
+function monument(g, p) {
+  for (let k = 0; k < 4; k++) cylinder(g, p.white, 0, k * 0.24, 0, 11 - k * 1.5, 11 - k * 1.5, 0.26, 40);
+  cylinder(g, p.white, 0, 0.9, 0, 1.0, 1.9, 20.6, 24);
+  mesh(g, new THREE.SphereGeometry(1.0, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), p.white, 0, 21.5, 0);
+  box(g, p.white, 0, 0.9, 2, 5.4, 3, 1.2);
+  for (const x of [-1.6, 0, 1.6]) box(g, p.pale, x, 3.6, 2, 0.6, x ? 1.8 : 3.2, 0.6);
+  mesh(g, new THREE.CylinderGeometry(8, 8, 3.4, 24, 1, true, Math.PI * 0.72, Math.PI * 0.56), doubleSided(surface(0xe9e6dc, 0, { floodlit: 0.2 })), 0, 2.4, 0);
+}
+
 // Centraal Station's middle: +z looks to the city, between two towers with a clock and a wind dial
 function centraal(g, p) {
   const brick = p.brick;
@@ -221,6 +231,7 @@ function magereBrug(g, p) {
 
 const SITES = [
   [palace, 52.37315, 4.89140, 1.45, [[0, 0, 40, 28, 30]]],
+  [monument, 52.37281, 4.89372, 1.45 + Math.PI, [[0, 0, 2.4, 2.4, 22]]],
   [centraal, 52.37880, 4.90030, -0.42, [[0, 0, 39, 12, 19]]],
   [westerkerk, 52.37445, 4.88385, Math.PI / 2 + 0.05, [[0, 18, 13, 23, 20], [0, -10, 5, 5, 80]]],
   [rijksmuseum, 52.35998, 4.88520, 2.36, [[-34, 0, 26, 34, 24], [34, 0, 26, 34, 24]]],

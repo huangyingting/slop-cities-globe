@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, mix, positionWorld, smoothstep, step, vec3 } from 'three/tsl';
 import { noise2D } from '../../engine/city/tsl-materials.js';
+import { polygonContains } from '../../engine/shared/building-collision.js';
 import { mulberry32 } from '../../engine/shared/random.js';
 import { addChunks } from './ground.js';
 
@@ -89,6 +90,10 @@ export function buildGables(group, houses) {
     let deep = 0;
     for (const p of polygons[0].outer) deep = Math.max(deep, -((p.x - x) * nx + (p.z - z) * nz));
     deep = Math.min(deep, 15);
+    if (deep < 3) continue;
+    // Only over a house that is as wide as its front all the way back
+    const holds = (u, d) => polygonContains(polygons[0], x + ux * u - nx * d, z + uz * u - nz * d);
+    while (deep >= 3 && ![-0.8, 0, 0.8].every((s) => holds(s * half, deep - 0.6) && holds(s * half, deep / 2))) deep -= 1.5;
     if (deep < 3) continue;
     const roof = new Pieces(), tint = TILES[Math.floor(rand() * 3)], w = half * 0.97, top = kind === 'cornice' ? rise * 0.85 : rise * 0.86, start = -0.25, hip = kind === 'cornice' ? Math.min(2.6, deep * 0.3) : 0;
     const both = (a, b, c, d) => roof.quad(a, b, c, d, tint);

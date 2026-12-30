@@ -171,12 +171,13 @@ export function bumboat(g) {
   for (const x of [-1.6, 1.6]) for (let k = -2; k <= 2; k++) mesh(g, new THREE.SphereGeometry(0.17, 8, 6), lantern, x, 2.55, k * 1.7 + 0.85);
 }
 
-/** `fleet`: { model, path: [[latitude, longitude], ...] a loop, speed (m/s), count }. Returns update(elapsed). */
+/** `fleet`: { model, path: [[latitude, longitude], ...] a loop, speed (m/s), count, phase: how far round
+ * the first one starts (0..1) }. Returns update(elapsed). */
 export function createBoats(scene, { project }, fleet) {
   const boats = [], at = new THREE.Vector3(), ahead = new THREE.Vector3();
   const group = new THREE.Group();
   group.name = 'Boats';
-  for (const { model, path, speed, count = 1 } of fleet) {
+  for (const { model, path, speed, count = 1, phase = 0 } of fleet) {
     const curve = new THREE.CatmullRomCurve3(path.map((p) => { const { x, z } = project(...p); return new THREE.Vector3(x, 0, z); }), true, 'centripetal');
     const length = curve.getLength();
     for (let i = 0; i < count; i++) {
@@ -184,7 +185,7 @@ export function createBoats(scene, { project }, fleet) {
       model(boat);
       batchStatic(boat);
       group.add(boat);
-      boats.push({ boat, curve, length, speed, start: i / count, seed: i * 2.1 + path[0][0] });
+      boats.push({ boat, curve, length, speed, start: i / count + phase, seed: i * 2.1 + path[0][0] });
     }
   }
   scene.add(group);

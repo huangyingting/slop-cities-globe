@@ -506,14 +506,21 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     }
     return onCurb <= samples * CURB_SHARE;
   };
-  function addEdgeGeneral(from, to, axis, lanes, half, divided) {
+  function addEdgeGeneral(from, to, axis, lanes, half, divided, shared) {
     const x0 = from.x;
     const z0 = from.z;
     const span = Math.hypot(to.x - x0, to.z - z0);
     if (span < 8) return;
     const dx = (to.x - x0) / span;
     const dz = (to.z - z0) / span;
-    const open = lanes.filter((o) => laneOpen(x0, z0, dx, dz, span, o));
+    let open = lanes.filter((o) => laneOpen(x0, z0, dx, dz, span, o));
+    // In an OpenStreetMap city, junctions drawn together pull the streets between them a little off their roadway, and
+    // each one lost cuts off the one-way streets around it: such a street moves over to it, if nothing comes the other
+    // way, and else stays where it is
+    if (!open.length && openCity) {
+      const over = [1, -1, 2, -2, 3, -3].find((d) => lanes.every((o) => laneOpen(x0, z0, dx, dz, span, o + d)));
+      if (over !== undefined) open = lanes.map((o) => (shared ? o : o + over));
+    }
     if (!open.length) return;
     edges.push({ from, to, axis, x0, z0, dx, dz, rx: -dz, rz: dx, span, half, lanes: open.sort((p, q) => p - q), moves: [], general: true, cand: lanes, divided: !!divided });
   }
@@ -565,8 +572,9 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     if (r.half >= 7.25) r.axis = o.axis = 'ave'; // as wide as a major road (see lanesOf)
   }
   for (const r of genRuns) {
-    if (r.fwd.length) addEdgeGeneral(r.from, r.to, r.axis, r.fwd, r.half, r.divided);
-    if (r.back.length) addEdgeGeneral(r.to, r.from, r.axis, r.back, r.half, r.divided);
+    const shared = r.divided || (r.fwd.length > 0 && r.back.length > 0);
+    if (r.fwd.length) addEdgeGeneral(r.from, r.to, r.axis, r.fwd, r.half, r.divided, shared);
+    if (r.back.length) addEdgeGeneral(r.to, r.from, r.axis, r.back, r.half, r.divided, shared);
   }
   // Two edges from one node to the same next one (a service road whose ends were drawn onto its main road's junctions)
   // would drive through each other: keep the grid's, else the one with the most lanes

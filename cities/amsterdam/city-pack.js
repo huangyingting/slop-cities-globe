@@ -53,8 +53,8 @@ const cameras = (project) => [
 ];
 
 const boats = [
-  ...['Prinsengracht', 'Keizersgracht', 'Herengracht', 'Singel'].map((name) => ({ model: canalBoat, speed: 2.6, count: 4, path: thereAndBack(CANALS[name], 2.8) })),
-  ...['Prinsengracht', 'Brouwersgracht', 'Oudezijds Voorburgwal', 'Herengracht', 'Oudeschans'].map((name, i) => ({ model: sloop, speed: 2 + i * 0.13, count: 3, path: thereAndBack(CANALS[name], 2.4) })),
+  ...['Prinsengracht', 'Keizersgracht', 'Herengracht', 'Singel'].map((name) => ({ model: canalBoat, speed: 2.4, count: 4, path: thereAndBack(CANALS[name], 3.4) })),
+  ...['Prinsengracht', 'Brouwersgracht', 'Oudezijds Voorburgwal', 'Herengracht', 'Oudeschans'].map((name) => ({ model: sloop, speed: 2.4, count: 3, phase: 0.125, path: thereAndBack(CANALS[name], 3.2) })),
   { model: canalBoat, speed: 3, count: 3, path: thereAndBack(CANALS.Amstel, 7) }
 ];
 
