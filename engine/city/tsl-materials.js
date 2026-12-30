@@ -1249,8 +1249,9 @@ function createPreWarBuildingMaterial(opts = {}) {
     footprintLocal = false,
     brickShare = 0.0, // share of the buildings built of brick instead of limestone; a style of brick alone (1) takes its reds from stoneColor
     airConditioners = 0.12, // share of the windows with a unit in them
-    shutters = false, // louvred shutters folded back beside the windows, painted per building
+    shutters = false, // louvred shutters folded back beside the windows, painted per building (true, or a list of colours)
     painted = false, // each building's own wall colour & finish, from the attribute `wallPaint`: rgb, and 0 dressed stone, 1 brick or 2 smooth render
+    balconies = null, // storeys with a balcony all along the front (facade-relief.js); the windows above the ground then have railings
     cornerPier = 1.2 // solid masonry at both ends of every wall above the shopfronts (box-local mode)
   } = opts;
 
@@ -1265,7 +1266,7 @@ function createPreWarBuildingMaterial(opts = {}) {
   });
   mat.userData.painted = painted;
   // For the parts that stand out of the wall near the camera (facade-relief.js)
-  mat.userData.facade = { masonry: true, windowWidth, floorHeight, windowRatioX, windowRatioY, cornerPier, seed, brickShare, airConditioners, stoneColor, trimColor };
+  mat.userData.facade = { masonry: true, windowWidth, floorHeight, windowRatioX, windowRatioY, cornerPier, seed, brickShare, airConditioners, stoneColor, trimColor, balconies };
 
   // The style's parameters are uniforms (not baked-in constants), so every masonry style compiles to one shader
   const cStone = uniform(new THREE.Color(stoneColor));
@@ -1546,7 +1547,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     if (shutters) {
       const leaf = shutterMask(fw);
       const slat = filteredPulse(fract(vCoord.div(0.075)), 0.0, 0.62, fwidth(vCoord).div(0.075));
-      const paintwork = pickNode(fract(look.y.mul(5.7)), [0x2f5a4a, 0x7b8f86, 0x3f6d8a, 0xe9e4d6, 0x6b3f2b, 0x8c2f2a, 0xc8b04c]);
+      const paintwork = pickNode(fract(look.y.mul(5.7)), Array.isArray(shutters) ? shutters : [0x2f5a4a, 0x7b8f86, 0x3f6d8a, 0xe9e4d6, 0x6b3f2b, 0x8c2f2a, 0xc8b04c]);
       wallOrRoof = mix(wallOrRoof, paintwork.mul(slat.mul(0.42).add(0.6)), leaf);
     }
     // The reveal is of the wall's own material, on a dressed sill

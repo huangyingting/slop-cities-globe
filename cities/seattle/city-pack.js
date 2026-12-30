@@ -1,5 +1,6 @@
 import { FOLLOW_CAMERAS } from '../../engine/city/cameras.js';
 import { createOpenCity } from '../open-city/pack.js';
+import { carFerry } from '../open-city/boats.js';
 import { scenic, orbit } from '../open-city/scenic.js';
 import { GEO } from './js/geodata.js';
 import { buildLandmarks } from './js/landmarks.js';
@@ -8,7 +9,7 @@ import { palettes, street, outline } from './js/looks.js';
 
 const vehicles = {
   labels: { car: 'Taxi' },
-  taxi: { roofBox: '#fff3c4', paints: [0xf2a51e, 0xf2a51e, 0x2f7a4a, 0xf2a51e], player: 0xf2a51e, badge: 0xf2a51e, numbers: ['TAXI', 'TAXI'] },
+  taxi: { body: 'hatch', roofBox: '#fff3c4', paints: [0xf2a51e, 0xf2a51e, 0x2f7a4a, 0xf2a51e], player: 0xf2a51e, badge: 0xf2a51e, numbers: ['TAXI', 'TAXI'] },
   boroTaxis: false,
   plates: {
     region: 'WASHINGTON',
@@ -44,6 +45,10 @@ const cameras = (project) => [
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 50, around: [47.6075, -122.3375], radius: 1150, height: 430, look: 90 })
 ];
 
+const boats = [
+  { model: carFerry, speed: 6, count: 2, path: [[47.6025, -122.3425], [47.6040, -122.3520], [47.6085, -122.3700], [47.6130, -122.3950], [47.6110, -122.3960], [47.6060, -122.3710], [47.6020, -122.3530]] }
+];
+
 export const CITY_PACK = createOpenCity({
-  geodata: GEO, vehicles, shops, cameras, lighting: TIME_PRESETS, looks: { palettes, street, outline }, buildLandmarks
+  geodata: GEO, vehicles, shops, cameras, boats, lighting: TIME_PRESETS, looks: { palettes, street, outline }, buildLandmarks
 });

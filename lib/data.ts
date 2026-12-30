@@ -1,72 +1,63 @@
-export type Take = {
-  title: string;
-  links: { play?: string; source?: string; tweet?: string };
-  author?: string;
-  authorUrl?: string;
-  desc: string;
-  flags: string[];
-  screenshot?: string | null;
-  pick?: boolean;
-  added?: string;
-};
-
-export type Place = {
-  id: string;
-  city: string;
+export type City = {
+  id: string; // also its city pack (cities/registry.ts) and its picture (public/shots)
+  name: string;
   country: string;
-  region: string;
   lat: number;
   lon: number;
-  original?: boolean;
-  entries: Take[];
-  remixes: Take[];
+  text: string;
+  /** Whose city it is based on */
+  credit?: { name: string; url: string };
+  /** Built from OpenStreetMap's data */
+  osm?: boolean;
+  /** Not playable yet */
+  soon?: boolean;
 };
 
-/** The cities that run in this site's own engine (cities/registry.ts). The others open in a frame. */
-const NATIVE_CITIES: Record<string, { cityId: string; name: string; takeIndex: number }> = {
-  'new-york': { cityId: 'new-york', name: 'New York', takeIndex: 0 },
-  barcelona: { cityId: 'barcelona', name: 'Barcelona', takeIndex: 0 },
-  singapore: { cityId: 'singapore', name: 'Singapore', takeIndex: 0 },
-  seattle: { cityId: 'seattle', name: 'Seattle', takeIndex: 0 },
-};
-
-export const isNativePlace = (placeId: string) => Object.hasOwn(NATIVE_CITIES, placeId);
-
-export function getNativeCity(placeId: string, takeIndex: number) {
-  const city = isNativePlace(placeId) ? NATIVE_CITIES[placeId] : null;
-  return city?.takeIndex === takeIndex ? city : null;
-}
-
-export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || '';
-export const UPSTREAM = 'https://zz85.github.io/slop-cities';
-
-/** A picture of a place: of our own version if it has one, or of the first take with a screenshot */
-export function placeImage(p: Place): string | undefined {
-  if (isNativePlace(p.id)) return `${BASE_PATH}/shots/${p.id}.jpg`;
-  const shot = allTakes(p).find((t) => t.screenshot)?.screenshot;
-  return shot ? `${UPSTREAM}/${shot}` : undefined;
-}
-
-export const allTakes = (p: Place) => [...p.entries, ...p.remixes];
-export const playable = (t: Take) => !!t.links.play;
-
-/** Fetches the live list from the upstream site, falling back to the bundled snapshot. */
-export async function loadPlaces(): Promise<{ places: Place[]; blocked: Set<string> }> {
-  const local = async <T,>(f: string) => (await fetch(`${BASE_PATH}/data/${f}`)).json() as Promise<T>;
-  let places: Place[];
-  try {
-    const r = await fetch(`${UPSTREAM}/map/data/cities.json`, { cache: 'no-cache' });
-    if (!r.ok) throw new Error(String(r.status));
-    places = (await r.json()).places;
-  } catch {
-    places = (await local<{ places: Place[] }>('cities.json')).places;
+export const CITIES: City[] = [
+  {
+    id: 'new-york', name: 'New York', country: 'United States', lat: 40.758, lon: -73.9855,
+    text: 'All of Manhattan, from the Battery to Harlem: yellow cabs, steaming manholes and the screens of Times Square.',
+    credit: { name: 'mrdoob', url: 'https://github.com/mrdoob/slop-newyork' }
+  },
+  {
+    id: 'hong-kong', name: 'Hong Kong', country: 'China', lat: 22.297, lon: 114.1722, osm: true,
+    text: 'Both sides of Victoria Harbour: red taxis, double-deckers and neon over the crowded streets of Mong Kok.'
+  },
+  {
+    id: 'london', name: 'London', country: 'United Kingdom', lat: 51.508, lon: -0.11, osm: true,
+    text: 'Westminster to Tower Bridge along the Thames, by black cab, past red buses and redder telephone boxes.'
+  },
+  {
+    id: 'paris', name: 'Paris', country: 'France', lat: 48.863, lon: 2.32, osm: true,
+    text: 'From the Eiffel Tower to Notre-Dame under zinc roofs, past green kiosks, fountains and café terraces.'
+  },
+  {
+    id: 'barcelona', name: 'Barcelona', country: 'Spain', lat: 41.3874, lon: 2.1686,
+    text: 'Cerdà’s Eixample with its cut-off corners and inner courtyards, the old town, Gràcia and Sants.',
+    credit: { name: 'biko8', url: 'https://github.com/biko8/slop-barcelona' }
+  },
+  {
+    id: 'singapore', name: 'Singapore', country: 'Singapore', lat: 1.2834, lon: 103.8607, osm: true,
+    text: 'Marina Bay, painted shophouses and rain trees, every one of them where it really stands.',
+    credit: { name: 'zz85', url: 'https://github.com/zz85/slop-singapore' }
+  },
+  {
+    id: 'seattle', name: 'Seattle', country: 'United States', lat: 47.6062, lon: -122.3321, osm: true,
+    text: 'The Space Needle, Pike Place Market and the ferries of Elliott Bay, with Mount Rainier on the horizon.',
+    credit: { name: 'treycausey', url: 'https://github.com/treycausey/slop-seattle' }
+  },
+  {
+    id: 'san-francisco', name: 'San Francisco', country: 'United States', lat: 37.7793, lon: -122.4193, soon: true,
+    text: 'It needs its hills first.'
+  },
+  {
+    id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6764, lon: 139.65, soon: true,
+    text: 'Shibuya and Shinjuku, once we know how tall their buildings are.'
   }
-  let blocked = new Set<string>();
-  try {
-    const list = await local<{ url: string }[]>('no-embed.json');
-    blocked = new Set(list.map((b) => normalize(b.url)));
-  } catch {}
-  return { places, blocked };
-}
+];
 
-export const normalize = (u: string) => u.replace(/\/+$/, '');
+export const MORE_CITIES = 'https://zz85.github.io/slop-cities/';
+export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || '';
+
+export const cityImage = (city: City) => (city.soon ? undefined : `${BASE_PATH}/shots/${city.id}.jpg`);
+export const playableCity = (id: string) => CITIES.find((c) => c.id === id && !c.soon) ?? null;

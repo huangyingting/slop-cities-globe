@@ -285,20 +285,44 @@ function buildRailings(config, group) {
   const rails = [], posts = [];
   const { extent } = config;
   const offMap = (p) => extent.some((a, i) => nearSegment(a, extent[(i + 1) % extent.length], p.x, p.z) < 7);
+  const cells = new Map(), cell = (v) => Math.floor(v / 32);
+  for (const l of config.links) {
+    if (l.level !== 0 && !l.bridge) continue;
+    for (let k = 1; k < l.pts.length; k++) {
+      const p = l.pts[k - 1], q = l.pts[k], reach = l.w / 2 + 3;
+      for (let i = cell(Math.min(p.x, q.x) - reach); i <= cell(Math.max(p.x, q.x) + reach); i++) {
+        for (let j = cell(Math.min(p.z, q.z) - reach); j <= cell(Math.max(p.z, q.z) + reach); j++) {
+          const key = i * 100000 + j;
+          if (!cells.has(key)) cells.set(key, []);
+          cells.get(key).push([p, q, reach]);
+        }
+      }
+    }
+  }
+  const crossed = ({ x, z }) => (cells.get(cell(x) * 100000 + cell(z)) ?? []).some(([p, q, reach]) => nearSegment(p, q, x, z) < reach);
+  function stretch(p, q) {
+    const length = Math.hypot(q.x - p.x, q.z - p.z), angle = -Math.atan2(q.z - p.z, q.x - p.x);
+    for (const [y, h] of [[1.05, 0.07], [0.62, 0.035], [0.3, 0.035]]) {
+      rails.push(new THREE.BoxGeometry(length, h, 0.05).rotateY(angle).translate((p.x + q.x) / 2, y, (p.z + q.z) / 2));
+    }
+    for (let s = 0; s < length; s += 2.4) posts.push([p.x + ((q.x - p.x) * s) / length, p.z + ((q.z - p.z) * s) / length]);
+  }
   for (const { outer, holes } of config.land) {
     for (const ring of [outer, ...holes]) {
       const line = inset(ring, ring === outer ? 0.7 : -0.7);
       for (let i = 0; i < line.length; i++) {
-        const p = line[i], q = line[(i + 1) % line.length];
-        const length = Math.hypot(q.x - p.x, q.z - p.z);
-        if (length < 1 || offMap(p) || offMap(q)) continue;
-        // Streets cross the water on bridges
-        if (config.links.some((l) => l.bridge && Math.abs(l.pts[0].x - p.x) < 400 && l.pts.some((r, k) => k && nearSegment(l.pts[k - 1], r, (p.x + q.x) / 2, (p.z + q.z) / 2) < l.w / 2 + 3))) continue;
-        const angle = -Math.atan2(q.z - p.z, q.x - p.x);
-        for (const [y, h] of [[1.05, 0.07], [0.62, 0.035], [0.3, 0.035]]) {
-          rails.push(new THREE.BoxGeometry(length, h, 0.05).rotateY(angle).translate((p.x + q.x) / 2, y, (p.z + q.z) / 2));
+        const a = line[i], b = line[(i + 1) % line.length];
+        const whole = Math.hypot(b.x - a.x, b.z - a.z);
+        if (whole < 1 || offMap(a) || offMap(b)) continue;
+        // In stretches between the streets that go out over the water
+        const steps = Math.max(1, Math.round(whole / 2.4));
+        const at = (k) => ({ x: a.x + ((b.x - a.x) * k) / steps, z: a.z + ((b.z - a.z) * k) / steps });
+        for (let from = 0; from < steps;) {
+          let to = from;
+          while (to < steps && !crossed(at(to + 0.5))) to++;
+          if (to > from) stretch(at(from), at(to));
+          from = to + 1;
         }
-        for (let s = 0; s < length; s += 2.4) posts.push([p.x + ((q.x - p.x) * s) / length, p.z + ((q.z - p.z) * s) / length]);
       }
     }
   }

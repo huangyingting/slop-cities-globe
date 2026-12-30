@@ -8,6 +8,8 @@ import { polygonContains } from '../../engine/shared/building-collision.js';
 import { mulberry32 } from '../../engine/shared/random.js';
 import { createReader } from './decode.js';
 import { buildRoofs, boxOf } from './roofs.js';
+import { buildMansards } from './mansards.js';
+import { buildNeonSigns } from './neon-signs.js';
 
 // OpenStreetMap's buildings in the shared facades: walls take the colour and finish they are mapped with, or those of
 // their neighbourhood, storeys and windows follow what each is used for, shops open where the map has shops
@@ -23,12 +25,20 @@ const FACADES = {
   shophouse: [createPreWarBuildingMaterial, { windowWidth: 1.9, floorHeight: 3.6, windowRatioX: 0.44, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.88, seed: 23.9, cornerPier: 0.35, shutters: true }],
   flat: [createPreWarBuildingMaterial, { windowWidth: 2.7, floorHeight: 3.0, windowRatioX: 0.62, windowRatioY: 0.52, litProbability: 0.6, warmth: 0.82, seed: 7.9, cornerPier: 0.7 }],
   office: [createPreWarBuildingMaterial, { windowWidth: 3.1, floorHeight: 3.7, windowRatioX: 0.78, windowRatioY: 0.56, litProbability: 0.56, warmth: 0.62, seed: 43.3, cornerPier: 0.8 }],
-  block: [createPreWarBuildingMaterial, { windowWidth: 2.5, floorHeight: 3.9, windowRatioX: 0.54, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.84, seed: 61.1 }]
+  block: [createPreWarBuildingMaterial, { windowWidth: 2.5, floorHeight: 3.9, windowRatioX: 0.54, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.84, seed: 61.1 }],
+  // Of one city or another: Hong Kong's tenements, Paris before and after Haussmann, London's terraces
+  tenement: [createPreWarBuildingMaterial, { windowWidth: 2.1, floorHeight: 3.0, windowRatioX: 0.68, windowRatioY: 0.5, litProbability: 0.64, warmth: 0.6, seed: 37.7, cornerPier: 0.3 }],
+  haussmann: [createPreWarBuildingMaterial, { windowWidth: 2.3, floorHeight: 3.3, windowRatioX: 0.46, windowRatioY: 0.74, litProbability: 0.5, warmth: 0.9, seed: 83.1, cornerPier: 0.5, balconies: [2, 5] }],
+  oldtown: [createPreWarBuildingMaterial, { windowWidth: 2.0, floorHeight: 3.1, windowRatioX: 0.44, windowRatioY: 0.66, litProbability: 0.5, warmth: 0.9, seed: 29.3, cornerPier: 0.4, shutters: [0xe6e4dc, 0xb9c0c0, 0xd5d8d4, 0x8f9da3, 0xf0eee6, 0xa9b4ae] }],
+  georgian: [createPreWarBuildingMaterial, { windowWidth: 2.2, floorHeight: 3.4, windowRatioX: 0.46, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.86, seed: 47.9, cornerPier: 0.5 }]
 };
+// The facade that a neighbourhood's buildings have up to some height, whatever they are used for
+const LOCAL = { tenements: ['tenement', 62], haussmann: ['haussmann', 36], oldtown: ['oldtown', 30], terraces: ['georgian', 24] };
+const MANSARD = { haussmann: 3.4, oldtown: 2.9 }; // how high the roofs of these rise (m)
 const HOMES = new Set(['house', 'terrace', 'detached', 'semidetached_house', 'bungalow', 'residential', 'shed', 'garage', 'garages']);
 const FLATS = new Set(['apartments', 'dormitory', 'hotel']);
 const WORK = new Set(['office', 'commercial', 'retail', 'hospital', 'university', 'parking', 'train_station', 'transportation', 'school', 'college']);
-const CIVIC = new Set(['public', 'civic', 'government', 'church', 'cathedral', 'chapel', 'mosque', 'temple', 'religious', 'museum', 'library']);
+const CIVIC = new Set(['public', 'civic', 'government', 'church', 'cathedral', 'chapel', 'mosque', 'temple', 'religious', 'museum', 'library', 'palace', 'castle']);
 const SHEDS = new Set(['industrial', 'warehouse', 'service', 'garage', 'garages', 'shed']);
 
 const linear = (hex) => new THREE.Color(hex);
@@ -55,6 +65,8 @@ function decodeBuildings({ types, colours, roofs, data }) {
 function facadeOf(b, style, r) {
   const height = b.top;
   const glass = () => ['glassBlue', 'glassSilver', 'glassDark', 'glassGreen'][Math.floor(r * 4)];
+  const local = LOCAL[style];
+  if (local && height < local[1] && height > 6.5 && b.finish !== 4 && !CIVIC.has(b.type) && !SHEDS.has(b.type) && b.type !== 'roof') return local[0];
   if (b.finish === 4) return glass();
   if (HOMES.has(b.type) && height < 16) return 'house';
   if (b.year && b.year < 1950) return height < 13 && style !== 'brick' ? 'house' : 'block';
@@ -78,8 +90,8 @@ function wallColour(hex) {
 }
 
 function paintOf(b, facade, style, palettes, r) {
-  const brick = b.finish === 2 || (!b.finish && !b.colour && (facade === 'block' || (b.year && b.year < 1935)) && r < palettes.brickShare);
-  const finish = b.finish === 1 ? STONE : brick ? BRICK : facade === 'block' && b.finish !== 3 ? STONE : RENDER;
+  const brick = b.finish === 2 || (!b.finish && !b.colour && (facade === 'block' || facade === 'georgian' || (b.year && b.year < 1935 && !MANSARD[facade])) && r < palettes.brickShare);
+  const finish = b.finish === 1 ? STONE : brick ? BRICK : (facade === 'block' || facade === 'haussmann') && b.finish !== 3 ? STONE : RENDER;
   let colour;
   if (b.colour) colour = wallColour(b.colour);
   else {
@@ -103,7 +115,7 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
   const group = new THREE.Group();
   group.name = 'CityBlocks';
   const records = Object.fromEntries(Object.keys(FACADES).map((k) => [k, []]));
-  const colliders = [], allBlocks = [], roofs = [], toDetail = [];
+  const colliders = [], allBlocks = [], roofs = [], mansards = [], signWalls = [], toDetail = [];
   const details = createBuildingDetails(group, scene, config.ISLAND_BOUNDS);
 
   // What stands where, for party walls and for keeping details clear of the neighbours
@@ -143,7 +155,11 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
     const filled = box.fill > 0.8;
     const roofKind = b.roof && b.roof !== 'flat' ? b.roof : pitched(b, kind, style, palettes, pick);
     let height = b.top;
-    if (roofKind && filled && b.top - base < 60) {
+    const mansard = MANSARD[facade] && !base && b.roof !== 'flat' && b.top > 9;
+    if (mansard) {
+      const storey = FACADES[facade][1].floorHeight, rise = MANSARD[facade];
+      height = Math.max(2, Math.round((b.top - rise) / storey)) * storey + 0.25;
+    } else if (roofKind && filled && b.top - base < 60) {
       const roof = { kind: roofKind, box, base, top: b.top, colour: b.roofColour, street: facade === 'shophouse' ? config.streetDirection(b.cx, b.cz) : null, tone };
       const rise = roofRise(roof);
       height = Math.max(base + 2.4, b.top - rise);
@@ -158,10 +174,12 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
 
     const paint = paintOf(b, facade, style, palettes, tone);
     const storefronts = !base && height >= 4.4 && (b.shop || b.type === 'retail' || b.type === 'commercial'
-      || facade === 'shophouse' || (style === 'glass-towers' && masonry && tone < 0.6) || (style === 'brick' && tone < 0.7));
+      || facade === 'shophouse' || (facade === 'tenement' && tone < 0.88) || (MANSARD[facade] && tone < 0.6) || (facade === 'georgian' && tone < 0.45) || (style === 'glass-towers' && masonry && tone < 0.6) || (style === 'brick' && tone < 0.7));
     const record = { ...b, height, base, tone, seed, storefronts, paint };
     records[facade].push(record);
     if (roofs.length && roofs[roofs.length - 1].box === box) roofs[roofs.length - 1].paint = paint;
+    if (mansard) mansards.push({ ring: outer, holes: b.polygons[0].holes, eaves: height, rise: MANSARD[facade], tone, seed, paint });
+    if (palettes.neon && storefronts) signWalls.push(record);
 
     const top = height + 0.22;
     if (b.type !== 'roof') colliders.push({ minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, minY: base, maxY: top, polygon: b.polygons[0] });
@@ -206,8 +224,9 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
   const buckets = Object.entries(records).filter(([, list]) => list.length).map(([name, list]) => {
     const [create, options] = FACADES[name];
     const masonry = create === createPreWarBuildingMaterial;
+    const airConditioners = name === 'tenement' ? 0.42 : palettes.airConditioners;
     return {
-      material: create({ ...options, footprintLocal: true, ...(masonry && { painted: true, airConditioners: palettes.airConditioners }) }),
+      material: create({ ...options, footprintLocal: true, ...(masonry && { painted: true, airConditioners }) }),
       records: list,
       getNeighbours: masonry ? (b) => nearby(b, 2) : undefined,
       groundFloor: options.floorHeight
@@ -217,8 +236,28 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
   const relief = createFacadeRelief(group, [...footprints.children]);
   group.add(footprints);
   buildRoofs(group, roofs, palettes);
+  const standsAt = (x, z, height) => (cells.get(Math.floor(x / 64) * 100000 + Math.floor(z / 64)) ?? []).some((r) =>
+    r.height > height && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1 && r.polygons.some((p) => polygonContains(p, x, z)));
+  buildMansards(group, mansards, standsAt);
+  if (palettes.neon) buildNeonSigns(group, signWalls.flatMap((b) => streetWalls(b, config, standsAt)), (x, z) => !standsAt(x, z, 3));
   scene.add(group);
   return { group, colliders, allBlocks, update: details.update, updateLights: details.updateLights, updateRelief: relief.update, shopLights: footprints.userData.shopLights };
+}
+
+/** The walls of a building over a sidewalk: { x, z, ux, uz, nx, nz, length, height, seed } */
+function streetWalls({ polygons, height, seed }, config, standsAt) {
+  const { outer } = polygons[0], walls = [];
+  let area = 0;
+  for (let i = 0, j = outer.length - 1; i < outer.length; j = i++) area += outer[j].x * outer[i].z - outer[i].x * outer[j].z;
+  outer.forEach((a, i) => {
+    const b = outer[(i + 1) % outer.length], length = Math.hypot(b.x - a.x, b.z - a.z);
+    if (length < 5.5) return;
+    const ux = (b.x - a.x) / length, uz = (b.z - a.z) / length;
+    const nx = uz * Math.sign(area), nz = -ux * Math.sign(area), x = (a.x + b.x) / 2, z = (a.z + b.z) / 2;
+    const roadway = [5, 7.5, 10].some((d) => !config.blockAt(x + nx * d, z + nz * d));
+    if (roadway && !standsAt(x + nx * 2, z + nz * 2, 3)) walls.push({ x, z, ux, uz, nx, nz, length, height, seed: seed ^ (i * 7919) });
+  });
+  return walls;
 }
 
 const keepOnCurb = (items, config) => items.filter((a) => {

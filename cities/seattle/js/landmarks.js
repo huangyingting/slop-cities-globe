@@ -1,22 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { positionWorld, color, sin, smoothstep } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createCurtainWallMaterial, createPreWarBuildingMaterial, cityUniforms, noise2D } from '../../../engine/city/tsl-materials.js';
-import { mesh, box, cylinder, beam, tube, lathe, sign, canvasMaterial, batchStatic } from './modelling.js';
+import { createCurtainWallMaterial, createPreWarBuildingMaterial } from '../../../engine/city/tsl-materials.js';
+import { mesh, box, cylinder, beam, tube, lathe, sign, canvasMaterial, batchStatic } from '../../open-city/modelling.js';
+import { surface, placeLandmarks } from '../../open-city/landmarks.js';
 
 // Seattle's landmarks at their mapped places (tools/city/cities/seattle.mjs leaves out what stands there), after
 // treycausey/slop-seattle (MIT)
-
-// A plain surface with the unevenness of its material
-function surface(tint, metalness = 0, { roughness = 0.72, grain = 0.16, planks = false, floodlit = 0 } = {}) {
-  const material = new THREE.MeshStandardNodeMaterial({ metalness, roughness });
-  const p = positionWorld;
-  let tone = noise2D(p.xz.add(p.y).mul(0.9)).mul(grain).add(1 - grain / 2);
-  if (planks) tone = tone.mul(sin(p.x.mul(18)).mul(0.08).add(0.92));
-  material.colorNode = color(tint).mul(tone);
-  if (floodlit) material.emissiveNode = color(0xfff0da).mul(smoothstep(0.6, 1.3, cityUniforms.uInteriorGlow)).mul(floodlit);
-  return material;
-}
 
 const createPalette = () => ({
   limestone: surface(0xd9d3bf),
@@ -520,7 +509,6 @@ function stadium(g, p) {
   sign(g, 'LUMEN FIELD', 0, 25, 123, 60, '#234a55');
 }
 
-// [model, latitude, longitude, turn, colliders: [x, z, half width, half depth, height] in the model's frame]
 const SITES = [
   [needle, 47.62051, -122.3493, 0, [[0, 0, 13, 13, 6], [0, 0, 4.5, 4.5, 146], [0, 0, 18, 18, 167, 146]]],
   [market, 47.60895, -122.34055, 2.1, [[0, -3, 22, 10, 10]]],
@@ -531,28 +519,4 @@ const SITES = [
   [stadium, 47.5952, -122.3316, 0, [[-58, 0, 30, 95, 34], [58, 0, 30, 95, 34], [0, -112, 30, 14, 34], [0, 112, 30, 14, 34]]]
 ];
 
-export function buildLandmarks(scene, { project }) {
-  const group = new THREE.Group();
-  group.name = 'Landmarks';
-  const palette = createPalette();
-  const animations = [], colliders = [], footprints = [];
-  for (const [build, lat, lon, turn, boxes] of SITES) {
-    const { x, z } = project(lat, lon);
-    const model = new THREE.Group();
-    build(model, palette, animations);
-    model.position.set(x, 0.2, z);
-    model.rotation.y = turn;
-    group.add(model);
-    batchStatic(model);
-    const cs = Math.cos(turn), sn = Math.sin(turn);
-    for (const [bx, bz, hx, hz, maxY, minY = 0] of boxes) {
-      const cx = x + bx * cs + bz * sn, cz = z - bx * sn + bz * cs;
-      const ex = Math.abs(cs) * hx + Math.abs(sn) * hz, ez = Math.abs(sn) * hx + Math.abs(cs) * hz;
-      colliders.push({ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, minY, maxY, obb: { cx, cz, hx, hz, cs, sn } });
-      if (minY) continue;
-      footprints.push({ h: maxY, pts: [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([u, v]) => ({ x: cx + u * cs + v * sn, z: cz - u * sn + v * cs })) });
-    }
-  }
-  scene.add(group);
-  return { colliders, footprints, update: (elapsed) => animations.forEach((move) => move(elapsed)) };
-}
+export const buildLandmarks = (scene, config) => placeLandmarks(scene, config, SITES, createPalette());

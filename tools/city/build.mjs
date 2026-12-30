@@ -109,9 +109,10 @@ export async function buildCity(cityOrId, { out, data } = {}) {
   for (const e of waterOSM) {
     const t = e.tags || {};
     if (yesTag(t.covered) || yesTag(t.tunnel) || t.water === 'wastewater') continue;
-    for (const ring of areaRings(e, toWorld, 50)) {
-      land.fillRing(ring, 0);
-      if (Math.abs(ringArea(ring)) >= 400) water.push({ name: t.name || '', ring: rdpRing(ring, 0.8) });
+    for (const { outer, holes } of areaPolygons(e, toWorld, 50)) {
+      land.fillRing(outer, 0);
+      for (const island of holes) land.fillRing(island, 1);
+      if (Math.abs(ringArea(outer)) >= 400) water.push({ name: t.name || '', ring: rdpRing(outer, 0.8) });
     }
   }
   // Piers wide enough to walk and drive on are land
@@ -229,9 +230,11 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       service: 1, toilets: 1, train_station: 1, transportation: 1, roof: 1, temple: 2, church: 3, mosque: 2, chapel: 2,
       school: 4, hospital: 8, hotel: 15, industrial: 2, warehouse: 2, parking: 5, civic: 4, public: 4, government: 5
     };
-    const BY_STYLE = { 'glass-towers': 18, offices: 10, shophouses: 3, housing: 12, midrise: 6, lowrise: 3, generic: 4 };
+    const BY_STYLE = { 'glass-towers': 18, offices: 10, shophouses: 3, housing: 12, midrise: 6, lowrise: 3, generic: 4,
+      tenements: 9, haussmann: 7, oldtown: 6, stone: 6, terraces: 5 };
     const storeysOf = (type, style, area) => {
       if (TYPICAL[type]) return TYPICAL[type];
+      if (area < 45) return area < 20 ? 1 : 2; // kiosks, lodges and pavilions
       if (type === 'residential' || type === 'apartments') return style === 'shophouses' ? 3 : style === 'housing' ? 14 : 6;
       if (type === 'commercial' || type === 'office' || type === 'retail') return style === 'shophouses' ? 3 : (BY_STYLE[style] || 4);
       return (BY_STYLE[style] || 4) + (area > 2500 ? 2 : 0);
@@ -297,14 +300,14 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         }
       }
     }
-    // Outlines whose parts start at the ground are drawn by their parts
+    // Outlines are drawn by their parts where those that start at the ground take up most of them
     const parts = items.filter((b) => b.part);
     const CELL = 64;
     const partCells = new Map();
     for (const p of parts) { const k = `${Math.floor(p.cx / CELL)},${Math.floor(p.cz / CELL)}`; if (!partCells.has(k)) partCells.set(k, []); partCells.get(k).push(p); }
     const kept = items.filter((b) => {
       if (b.part) return true;
-      let drawn = false;
+      let covered = 0;
       const bb = bbox(b.outer);
       for (let i = Math.floor(bb.x0 / CELL); i <= Math.floor(bb.x1 / CELL); i++) {
         for (let j = Math.floor(bb.z0 / CELL); j <= Math.floor(bb.z1 / CELL); j++) {
@@ -312,12 +315,18 @@ export async function buildCity(cityOrId, { out, data } = {}) {
             if (!pointInRing(p.cx, p.cz, b.outer)) continue;
             for (const k of LOOKS) if (!p[k] || p[k] < 0) p[k] = b[k];
             if (p.type === 'yes') p.type = b.type;
-            if (p.bottom < 1) drawn = true;
+            if (p.bottom < 1) covered += p.area;
           }
         }
       }
-      return !drawn;
+      return covered < b.area * 0.45;
     });
+    // The tops of monuments whose shafts are too thin to be here would float
+    for (let i = kept.length - 1; i >= 0; i--) {
+      const b = kept[i];
+      if (b.bottom < 4 || b.area > 90 || b.type === 'roof') continue;
+      if (!kept.some((o) => o !== b && o.bottom < b.bottom && o.top > b.bottom - 2 && Math.abs(o.cx - b.cx) < 200 && Math.abs(o.cz - b.cz) < 200 && pointInRing(b.cx, b.cz, o.outer))) kept.splice(i, 1);
+    }
     const types = [...new Set(kept.map((b) => b.type))];
     // Neighbours next to each other (64 m cells, row by row): every coordinate is a short step from the one before
     const cellKey = (b) => Math.floor(b.cz / CELL) * 1e6 + Math.floor(b.cx / CELL);

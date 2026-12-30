@@ -431,6 +431,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     };
   }
   const bodyMeshes = Object.values(bodies).flatMap((b) => [b.near, b.far]);
+  for (const [kind, { near }] of Object.entries(bodies)) near.name = `Car_${kind}`;
 
   const carWheelLeftInst = new THREE.InstancedMesh(carWheelLeftGeo, carWheelMat, NUM_CARS * 2);
   const carWheelRightInst = new THREE.InstancedMesh(carWheelRightGeo, carWheelMat, NUM_CARS * 2);
@@ -514,6 +515,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   const busWheelMat = createBusWheelMaterial();
   const busBodyInst = new THREE.InstancedMesh(busBodyGeo, busBodyMat, NUM_BUSES);
+  busBodyInst.name = 'Bus';
   const busHeaderInst = new THREE.InstancedMesh(busHeaderGeo, busDestMat, NUM_BUSES);
   const busWheelLeftInst = new THREE.InstancedMesh(buildBusWheelGeo(-1), busWheelMat, NUM_BUSES * 2);
   const busWheelRightInst = new THREE.InstancedMesh(buildBusWheelGeo(1), busWheelMat, NUM_BUSES * 2);
@@ -2346,7 +2348,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     }
     parkHeadlights(headlightPool, spotUsed);
 
-    // 1. NYPD emergency roof lightbar flashes (smoothly pulsing red/blue 360° PointLights on nearby patrol cruisers)
+    // 1. NYPD emergency roof lightbar flashes (smoothly pulsing 360° PointLights on nearby patrol cruisers)
     let policeLightsUsed = 0;
     for (let i = 0; i < litVehicleCount && policeLightsUsed < POLICE_LIGHT_POOL_SIZE; i++) {
       const v = litVehicles[i];
@@ -2358,7 +2360,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
       const pulse = 0.35 + 0.65 * Math.abs(wave);
       const side = redPhase ? -0.36 : 0.36;
       const pt = policeLightPool[policeLightsUsed++];
-      pt.color.setHex(redPhase ? 0xff1828 : 0x1868ff);
+      pt.color.setHex(CITY.vehicles.police.lights[redPhase ? 0 : 1][1]);
       pt.position.set(v.x + side * v._cosY - 0.25 * v._sinY, v.bodyType === 'suv' ? 2.05 : 1.85, v.z - side * v._sinY - 0.25 * v._cosY);
       pt.distance = 12.0;
       pt.intensity = 42.0 * tailScale * fade * pulse;

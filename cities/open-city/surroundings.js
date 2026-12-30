@@ -6,7 +6,7 @@ import { mulberry32 } from '../../engine/shared/random.js';
 import { flatPolygon, cutIntoCells, addChunks } from './ground.js';
 
 // The country round the detailed city, out to the horizon: its coasts, hills, suburbs, far skylines and mountains, from
-// a city's rough outline of them ({ coasts, hills, density, clusters, mountains, tints, green })
+// a city's rough outline of them ({ coasts, lakes, rivers, hills, density, clusters, mountains, tints, green })
 
 const REACH = 11000; // how far from the city its suburbs are built (m)
 
@@ -17,6 +17,19 @@ function inside(polygon, x, z) {
     if ((a.z > z) !== (b.z > z) && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) hit = !hit;
   }
   return hit;
+}
+
+// The outline of a river `half` m to either side of its course
+function banks(path, half) {
+  const curve = new THREE.CatmullRomCurve3(path.map((p) => new THREE.Vector3(p.x, 0, p.z)), false, 'centripetal');
+  const count = path.length * 4, left = [], right = [], at = new THREE.Vector3(), along = new THREE.Vector3();
+  for (let i = 0; i <= count; i++) {
+    curve.getPoint(i / count, at);
+    curve.getTangent(i / count, along);
+    left.push({ x: at.x - along.z * half, z: at.z + along.x * half });
+    right.push({ x: at.x + along.z * half, z: at.z - along.x * half });
+  }
+  return [...left, ...right.reverse()];
 }
 
 // How far a point lies to the left of the line from p to q
@@ -109,7 +122,7 @@ function buildSurroundings(scene, config, outline) {
   const outsideBy = (x, z) => Math.max(...sides.map(([p, q]) => (cityOnLeft ? -1 : 1) * leftOf(p, q, { x, z })));
   const world = ([lat, lon]) => project(lat, lon);
   const coasts = outline.coasts.map((ring) => ring.map(world));
-  const lakes = (outline.lakes ?? []).map((ring) => ring.map(world));
+  const lakes = [...(outline.lakes ?? []).map((ring) => ring.map(world)), ...(outline.rivers ?? []).map(({ path, width }) => banks(path.map(world), width / 2))];
   const hills = (outline.hills ?? []).map(([lat, lon, height, radius]) => ({ ...project(lat, lon), height, radius }));
   const shores = [...coasts, ...lakes].flatMap((ring) => ring.map((p, i) => [p, ring[(i + 1) % ring.length]]));
   const toShore = (x, z) => {

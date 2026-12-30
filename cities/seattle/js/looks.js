@@ -1,4 +1,4 @@
-import { bench, bin, busShelter, bikeRack, hydrant, newsBoxes, postBox, planter } from '../../open-city/furniture.js';
+import { coffeeCart, bench, bin, busShelter, bikeRack, hydrant, newsBoxes, postBox, planter } from '../../open-city/furniture.js';
 
 // How Seattle looks: brick, terracotta and painted clapboard under dark shingles, its streets, and Puget Sound, the
 // lakes, hills and mountains around it
@@ -23,6 +23,7 @@ export const street = {
   streetTrees: { share: { houses: 0.72, midrise: 0.6, housing: 0.5, generic: 0.5, offices: 0.4, brick: 0.3, warehouses: 0.12, 'glass-towers': 0.25 }, species: ['plane', 'locust', 'elm', 'plane', 'conifer', 'elm', 'locust'] },
   parkTrees: { density: 0.45, species: ['conifer', 'conifer', 'elm', 'plane', 'conifer', 'locust'] },
   furniture: [
+    { geometry: coffeeCart, share: 0.018, half: 0.9, height: 2.8, styles: { houses: 0 } },
     { geometry: hydrant(0xd9b23c, 0x3a5f86), share: 0.07, half: 0.25, height: 0.8 },
     { geometry: bin(0x3a5a4a), share: 0.08, half: 0.3, height: 1 },
     { geometry: bikeRack, share: 0.07, half: 0.9, height: 0.9 },

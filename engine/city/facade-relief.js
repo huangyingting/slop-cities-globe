@@ -1,9 +1,11 @@
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, color, float, fract, max, mix, normalWorldGeometry, positionWorld, smoothstep, step, vec2, vec3, varying, cameraViewMatrix } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Fn, attribute, color, float, fract, max, mix, normalWorldGeometry, positionWorld, smoothstep, step, vec2, varying } from 'three/tsl';
 import { AC_UNIT, STRING_COURSE, WALL_KINDS, buildingLook, filteredPulse, noise2D } from './tsl-materials.js';
 
 // What stands out of the flat walls near the camera: window sills and heads, air conditioners, string courses, plinths,
-// doorsteps and door hoods on masonry, mullions and transoms on curtain walls. All of it is worked out from the walls'
+// doorsteps and door hoods on masonry, balconies with iron railings where the style has them, mullions and transoms on
+// curtain walls. All of it is worked out from the walls'
 // own attributes (building-footprints.js), on the very grid that their shaders draw windows on, into one instanced box.
 
 const CELL = 64; // m
@@ -49,6 +51,17 @@ function createReliefMaterial() {
   return mat;
 }
 
+// 1 m x 1 m of wrought iron
+function railingGeometry() {
+  const strip = (x, y, w, h) => new THREE.PlaneGeometry(w, h).translate(x, y, 0);
+  return mergeGeometries([
+    new THREE.BoxGeometry(1, 0.045, 0.05).translate(0, 0.98, 0), strip(0, 0.07, 1, 0.03), strip(0, 0.74, 1, 0.022),
+    ...Array.from({ length: 9 }, (_, i) => strip((i - 4) / 9, 0.5, 0.018, 0.96)),
+    ...Array.from({ length: 4 }, (_, i) => new THREE.RingGeometry(0.065, 0.09, 8).translate((i - 1.5) / 4, 0.86, 0)),
+    ...Array.from({ length: 4 }, (_, i) => new THREE.RingGeometry(0.07, 0.095, 8).translate((i - 1.5) / 4, 0.3, 0))
+  ]);
+}
+
 /**
  * `chunks`: the wall meshes of createBuildingFootprints(), before anything splits them up. update(camera, detail) follows
  * the camera; `detail` (0..1) is how much of it there is.
@@ -89,6 +102,19 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
   for (const a of [mesh.instanceMatrix, paints, parts]) a.setUsage(THREE.DynamicDrawUsage);
   group.add(mesh);
 
+  // Railings, in lengths of a metre or so: rails, bars and a row of scrolls between them
+  const RAILINGS = [...chunks].some((c) => c.material.userData.facade?.balconies) ? 5000 : 0;
+  let railings = null, railCount = 0;
+  if (RAILINGS) {
+    railings = new THREE.InstancedMesh(railingGeometry(), new THREE.MeshStandardNodeMaterial({ color: 0x1b1d20, roughness: 0.5, metalness: 0.5, side: THREE.DoubleSide }), RAILINGS);
+    railings.name = 'BalconyRailings';
+    railings.castShadow = railings.receiveShadow = true;
+    railings.frustumCulled = false;
+    railings.count = 0;
+    railings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    group.add(railings);
+  }
+
   const matrices = mesh.instanceMatrix.array;
   const tint = new THREE.Color();
   let count = 0;
@@ -104,6 +130,16 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
     matrices[o + 12] = wall.ax + tx * s; matrices[o + 13] = y; matrices[o + 14] = wall.az + tz * s; matrices[o + 15] = 1;
     paints.array.set([wall.r, wall.g, wall.b, wall.seed], count * 4);
     parts.array[count++] = part;
+  }
+
+  /** `w` m of railing, 1 m high, `out` m from the wall */
+  function rail(s, y, w, h, out) {
+    const pieces = Math.max(1, Math.round(w / 1.1)), step = w / pieces, { tx, tz, nx, nz } = wall;
+    for (let i = 0; i < pieces && railCount < RAILINGS; i++) {
+      const at = s - w / 2 + (i + 0.5) * step;
+      railings.instanceMatrix.array.set([tx * step, 0, tz * step, 0, 0, h, 0, 0, nx, 0, nz, 0,
+        wall.ax + tx * at + nx * out, y, wall.az + tz * at + nz * out, 1], railCount++ * 16);
+    }
   }
 
   // `reach`: how far from the camera (cx, cy, cz) parts are still drawn
@@ -168,6 +204,7 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
         const distance = hypot(away, ds, dy);
         if (distance > reach) continue;
         const opening = bay * style.windowRatioX, wide = opening + bay * 0.09;
+        if (style.balconies && front && j > 0 && distance < reach * 0.62 && !style.balconies.includes(j)) rail(s, (j + y0) * floorHeight, opening + 0.1, 0.85, 0.12);
         put(s, (j + y0 - 0.016) * floorHeight, wide, 0.034 * floorHeight, front ? 0.13 : 0.08, stone);
         if (hoods) {
           put(s, (j + 1 - y0 + 0.02) * floorHeight, wide, 0.04 * floorHeight, 0.08, stone);
@@ -182,6 +219,12 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
       }
     }
     if (!front) return;
+    for (const j of style.balconies ?? []) {
+      const y = (j + y0) * floorHeight - 0.12;
+      if (j >= storeys || Math.abs(y - cy) > up) continue;
+      put(middle, y, length - 0.1, 0.16, 0.62, stone);
+      if (away < reach * 0.8) rail(middle, y + 0.08, length - 0.1, 0.95, 0.56);
+    }
     for (let k = 1; k * 6 <= storeys; k++) {
       const high = (1 - STRING_COURSE) * 6 * floorHeight, y = k * 6 * floorHeight - high / 2;
       if (Math.abs(y - cy) > up || y + high > top - 0.6) continue;
@@ -231,13 +274,19 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
         }
       }
     }
-    count = 0;
+    count = railCount = 0;
     // The nearest walls first, should there be too many
     for (const [id, distance] of [...near].sort((a, b) => a[1] - b[1])) {
       if (distance > reach || count >= room) break;
       dress(walls[id], x, y, z, reach);
     }
     mesh.count = count;
+    if (railings) {
+      railings.count = railCount;
+      railings.instanceMatrix.clearUpdateRanges();
+      railings.instanceMatrix.addUpdateRange(0, railCount * 16);
+      railings.instanceMatrix.needsUpdate = true;
+    }
     for (const [a, size] of [[mesh.instanceMatrix, 16], [paints, 4], [parts, 1]]) {
       a.clearUpdateRanges();
       a.addUpdateRange(0, count * size);

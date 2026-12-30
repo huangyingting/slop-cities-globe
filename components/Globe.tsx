@@ -4,7 +4,7 @@ import { Canvas, useFrame, useLoader, useThree, type ThreeEvent } from '@react-t
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { isNativePlace, type Place } from '@/lib/data';
+import type { City } from '@/lib/data';
 
 const TEXTURES = 'https://cdn.jsdelivr.net/npm/three-globe@2.31.0/example/img';
 const TEXTURE_URLS = [`${TEXTURES}/earth-blue-marble.jpg`, `${TEXTURES}/earth-water.png`, `${TEXTURES}/earth-topology.png`];
@@ -101,15 +101,15 @@ const ringGeometry = new THREE.RingGeometry(1.75, 2.25, 40);
 const hitGeometry = new THREE.SphereGeometry(1, 8, 6);
 const Z = new THREE.Vector3(0, 0, 1);
 
-type PinsProps = { places: Place[]; selectedId: string; onSelect: (id: string) => void; onHover: (hover: Hover) => void };
+type PinsProps = { cities: City[]; selectedId: string; onSelect: (id: string) => void; onHover: (hover: Hover) => void };
 
-function Pins({ places, selectedId, onSelect, onHover }: PinsProps) {
+function Pins({ cities, selectedId, onSelect, onHover }: PinsProps) {
   const camera = useThree((state) => state.camera);
   const ring = useRef<THREE.Mesh>(null);
-  const pins = useMemo(() => places.map((place) => {
-    const position = toVector(place.lat, place.lon, 1.004);
-    return { place, position, native: isNativePlace(place.id), facing: new THREE.Quaternion().setFromUnitVectors(Z, position.clone().normalize()) };
-  }), [places]);
+  const pins = useMemo(() => cities.map((city) => {
+    const position = toVector(city.lat, city.lon, 1.004);
+    return { city, position, facing: new THREE.Quaternion().setFromUnitVectors(Z, position.clone().normalize()) };
+  }), [cities]);
   const isVisible = (p: THREE.Vector3) => p.dot(camera.position) > 1; // not beyond the horizon
 
   useFrame(({ clock }) => {
@@ -119,19 +119,19 @@ function Pins({ places, selectedId, onSelect, onHover }: PinsProps) {
     (ring.current.material as THREE.MeshBasicMaterial).opacity = 1 - wave;
   });
 
-  return pins.map(({ place, position, native, facing }) => {
-    const chosen = place.id === selectedId;
-    const size = chosen ? 0.0165 : native ? 0.013 : 0.0085;
+  return pins.map(({ city, position, facing }) => {
+    const chosen = city.id === selectedId;
+    const size = chosen ? 0.0165 : city.soon ? 0.0085 : 0.013;
     const hover = (e: ThreeEvent<PointerEvent>) => {
       if (e.buttons || !isVisible(position)) return;
       e.stopPropagation();
       document.body.style.cursor = 'pointer';
-      onHover({ x: e.clientX, y: e.clientY, name: place.city });
+      onHover({ x: e.clientX, y: e.clientY, name: city.name });
     };
     return (
-      <group key={place.id} position={position} quaternion={facing} scale={size}>
+      <group key={city.id} position={position} quaternion={facing} scale={size}>
         <mesh geometry={pinGeometry} renderOrder={1}>
-          <meshBasicMaterial color={native || chosen ? YELLOW : '#ffffff'} toneMapped={false} />
+          <meshBasicMaterial color={!city.soon || chosen ? YELLOW : '#ffffff'} toneMapped={false} />
         </mesh>
         <mesh geometry={pinGeometry} scale={1.32} >
           <meshBasicMaterial color="#12161c" side={THREE.BackSide} toneMapped={false} />
@@ -153,7 +153,7 @@ function Pins({ places, selectedId, onSelect, onHover }: PinsProps) {
           onClick={(e) => {
             if (e.delta > 6 || !isVisible(position)) return;
             e.stopPropagation();
-            onSelect(place.id);
+            onSelect(city.id);
           }}
         >
           <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -163,7 +163,7 @@ function Pins({ places, selectedId, onSelect, onHover }: PinsProps) {
   });
 }
 
-function CameraRig({ target }: { target: Place | undefined }) {
+function CameraRig({ target }: { target: City | undefined }) {
   const { camera, gl, size } = useThree();
   const controls = useRef<OrbitControls>(null);
   const flight = useRef<{ from: THREE.Vector3; to: THREE.Vector3; angle: number; axis: THREE.Vector3; t: number; seconds: number } | null>(null);
@@ -219,9 +219,9 @@ function CameraRig({ target }: { target: Place | undefined }) {
   return null;
 }
 
-type Props = { places: Place[]; selectedId: string; onSelect: (id: string) => void };
+type Props = { cities: City[]; selectedId: string; onSelect: (id: string) => void };
 
-export default function Globe({ places, selectedId, onSelect }: Props) {
+export default function Globe({ cities, selectedId, onSelect }: Props) {
   const [hover, setHover] = useState<Hover>(null);
   const select = useCallback((id: string) => {
     setHover(null);
@@ -237,8 +237,8 @@ export default function Globe({ places, selectedId, onSelect }: Props) {
           <sphereGeometry args={[1.13, 64, 48]} />
           <shaderMaterial args={[{ ...airShader, side: THREE.BackSide, transparent: true, depthWrite: false }]} />
         </mesh>
-        <Pins places={places} selectedId={selectedId} onSelect={select} onHover={setHover} />
-        <CameraRig target={places.find((p) => p.id === selectedId)} />
+        <Pins cities={cities} selectedId={selectedId} onSelect={select} onHover={setHover} />
+        <CameraRig target={cities.find((c) => c.id === selectedId)} />
       </Canvas>
       {hover && <div className="tip tip-follow" style={{ left: hover.x, top: hover.y }}>{hover.name}</div>}
     </div>

@@ -4,6 +4,9 @@ import type { CityPack } from '@/engine/core/types';
 const LOADERS: Record<string, () => Promise<{ CITY_PACK: CityPack }>> = {
   'new-york': () => import('@/cities/new-york/city-pack.js'),
   barcelona: () => import('@/cities/barcelona/city-pack.js'),
+  'hong-kong': () => import('@/cities/hong-kong/city-pack.js'),
+  london: () => import('@/cities/london/city-pack.js'),
+  paris: () => import('@/cities/paris/city-pack.js'),
   singapore: () => import('@/cities/singapore/city-pack.js'),
   seattle: () => import('@/cities/seattle/city-pack.js'),
 };

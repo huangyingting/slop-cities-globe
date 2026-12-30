@@ -34,7 +34,7 @@ const plate = (label) => ({ bg: '#f4f5f3', bar: '#1f4fa3', fg: '#17191c', label 
 const vehicles = cityVehicles({
   labels: { car: 'Taxi' },
   // Black with yellow doors, and a green light on the roof when free
-  taxi: { roofBox: '#7dff9c', doors: 0xffc21a, paints: [0x141518], player: 0x141518, badge: 0x141518, numbers: ['TAXI', 'TAXI'] },
+  taxi: { body: 'liftback', roofBox: '#7dff9c', doors: 0xffc21a, paints: [0x141518], player: 0x141518, badge: 0x141518, numbers: ['TAXI', 'TAXI'] },
   boroTaxis: false,
   pickups: false,
   plates: { region: 'E', bus: { plate: 0xf4f5f3, ink: 0x17191c }, rows: ['4728 KBM', '8319 JTR', '2506 HXL', '1174 LFN', '6642 MDS'].map(plate) },
@@ -42,7 +42,9 @@ const vehicles = cityVehicles({
     door: { bg: '#ffc21a', ink: '#141518', emblem: '', title: 'TAXI', lines: ['BARCELONA · 7948', 'ÀREA METROPOLITANA'] },
     plate: { bg: '#f4f5f3', ink: '#17191c', top: '', number: '7948 LMK', bottom: '' }
   },
+  police: { stripe: 0x1b2f6d, pin: 0xe3d31c, lights: [[0x0f3c9a, 0x286eff], [0x0f3c9a, 0x286eff]] },
   bus: {
+    bikeRack: false,
     plain: [{ body: 0xd52b1e, stripe: 0xf4f2ee, ribbon: 0xf4f2ee }],
     routes: ['V15 BARCELONETA', 'H10 BADAL', 'V17 PORT VELL', 'H12 GORNAL', 'D20 PG. MARÍTIM', '24 PARK GÜELL', 'V13 AV. TIBIDABO', '7 DIAGONAL MAR']
       .map((line) => [line.slice(0, line.indexOf(' ')), line.slice(line.indexOf(' ') + 1), '#5bb233', '#ff9d1c'])

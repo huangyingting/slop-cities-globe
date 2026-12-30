@@ -1,11 +1,12 @@
-// Seattle: downtown, from Lower Queen Anne and South Lake Union to the stadiums and Capitol Hill, from OpenStreetMap
+// Seattle: downtown, from Queen Anne, Fremont and Lake Union to the stadiums, Capitol Hill and the Central District, from
+// OpenStreetMap
 export default {
   id: 'seattle',
   name: 'Seattle',
   short: 'SEA',
   origin: { lat: 47.6085, lon: -122.3355, label: 'Downtown' },
   bearing: 0, // the downtown grids turn three ways; the frame stays north up
-  detail: [47.590, -122.363, 47.631, -122.317],
+  detail: [47.590, -122.370, 47.645, -122.306],
   margin: 0.004,
   sidewalk: 4.6,
   strip: 5,

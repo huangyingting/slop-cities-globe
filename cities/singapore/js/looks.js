@@ -1,4 +1,4 @@
-import { bench, bin, busShelter, planter, bikeRack } from '../../open-city/furniture.js';
+import { kopitiamTables, bench, bin, busShelter, planter, bikeRack } from '../../open-city/furniture.js';
 
 // How Singapore looks: its walls and roofs by kind and neighbourhood, its streets, and the island and straits around it
 
@@ -25,6 +25,7 @@ export const street = {
   parking: { from: 8.4, share: 0.42 },
   minTreeHeight: 6.5,
   furniture: [
+    { geometry: kopitiamTables, share: 0.02, half: 1.4, height: 2.6, styles: { shophouses: 0.09, 'glass-towers': 0 } },
     { geometry: bin(0x2f7d4a), share: 0.09, half: 0.3, height: 1 },
     { geometry: bench(steel), share: 0.08, half: 0.8, height: 0.9 },
     { geometry: planter({ leaf: 0x3f7a35, flower: 0xd65a8f }), share: 0.09, half: 0.55, height: 1, styles: { 'glass-towers': 0.16, shophouses: 0.12 } },

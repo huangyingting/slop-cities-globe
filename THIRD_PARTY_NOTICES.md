@@ -98,7 +98,7 @@ SOFTWARE.
 
 ---- Data ----
 
-Buildings, streets, parks, signals and trees of Barcelona, Singapore and Seattle (cities/*/js/*geodata.js) are derived from
+Buildings, streets, parks, signals and trees of all cities but New York (cities/*/js/*geodata.js) are derived from
 OpenStreetMap, (c) OpenStreetMap contributors, and available under the Open Database License (ODbL) 1.0:
 https://www.openstreetmap.org/copyright
 

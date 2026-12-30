@@ -78,6 +78,17 @@ const BUS_SPEC = {
   rearDoor: [-2.06, -1.02]
 };
 
+// Double-deckers carry the lower deck's windows a second time, this much higher
+const UPPER_DECK = { from: 2.86, rise: 1.76 };
+const DOUBLE_DECKER = {
+  ...BUS_SPEC,
+  edge: [[5.9, 4.3], [-6.22, 4.3]],
+  upperSamples: [0.044, 0.35, 0.66, 0.89, 1],
+  nose: { ...BUS_SPEC.nose, edge: [0.3, 4.05, 2.2] },
+  tail: { ...BUS_SPEC.tail, edge: [0.24, 4.1, 2.2] }
+};
+const isDoubleDecker = () => CITY.vehicles.bus.decks === 2;
+
 // Windshield & header rake at the nose (plus slight plan-view bow and upper-rear cap taper)
 function busRake(y, z, x = 0) {
   const s = BUS_SPEC;
@@ -91,7 +102,8 @@ function busRake(y, z, x = 0) {
 }
 
 function buildLoftedBusBodyGeometry() {
-  const s = BUS_SPEC;
+  const double = isDoubleDecker();
+  const s = double ? DOUBLE_DECKER : BUS_SPEC;
   const body = buildBodyLoft(s, 1);
   const pos = body.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -103,46 +115,50 @@ function buildLoftedBusBodyGeometry() {
   body.computeVertexNormals();
   const parts = [part(body, BUS_PARTS.BODY)];
 
-  // Sculpted New Flyer Xcelsior full-length roof fairing (shroud): aerodynamic sloped nose behind the front sign,
-  // raised battery/cooling fairing over the front half, stepped rear HVAC shroud, painted in upper-body livery
-  const roofY = s.edge[0][1] + s.crown[0][1] - 0.03;
-  const fairingStations = [
-    [4.68, 0.92, 0.01, 0.005],
-    [4.12, 1.08, 0.22, 0.035],
-    [3.35, 1.13, 0.26, 0.04],
-    [-0.35, 1.13, 0.26, 0.04],
-    [-0.85, 1.12, 0.2, 0.035],
-    [-5.55, 1.11, 0.19, 0.035],
-    [-5.95, 0.98, 0.02, 0.008]
-  ];
-  const fairingSections = fairingStations.map(([z, hw, h, cr]) =>
-    mirrorSection(
-      [
-        [hw, roofY],
-        [hw - 0.035, roofY + h * 0.68],
-        [hw - 0.12, roofY + h],
-        [hw * 0.45, roofY + h + cr * 0.8]
-      ],
-      [0, roofY + h + cr],
-      z
-    )
-  );
-  parts.push(part(new LoftGeometry(fairingSections, { closed: false }), BUS_PARTS.FAIRING));
+  if (!double) {
+    // Sculpted New Flyer Xcelsior full-length roof fairing (shroud): aerodynamic sloped nose behind the front sign,
+    // raised battery/cooling fairing over the front half, stepped rear HVAC shroud, painted in upper-body livery
+    const roofY = s.edge[0][1] + s.crown[0][1] - 0.03;
+    const fairingStations = [
+      [4.68, 0.92, 0.01, 0.005],
+      [4.12, 1.08, 0.22, 0.035],
+      [3.35, 1.13, 0.26, 0.04],
+      [-0.35, 1.13, 0.26, 0.04],
+      [-0.85, 1.12, 0.2, 0.035],
+      [-5.55, 1.11, 0.19, 0.035],
+      [-5.95, 0.98, 0.02, 0.008]
+    ];
+    const fairingSections = fairingStations.map(([z, hw, h, cr]) =>
+      mirrorSection(
+        [
+          [hw, roofY],
+          [hw - 0.035, roofY + h * 0.68],
+          [hw - 0.12, roofY + h],
+          [hw * 0.45, roofY + h + cr * 0.8]
+        ],
+        [0, roofY + h + cr],
+        z
+      )
+    );
+    parts.push(part(new LoftGeometry(fairingSections, { closed: false }), BUS_PARTS.FAIRING));
 
-  // Recessed roof HVAC & battery cooling modules nested inside the roof shroud
-  parts.push(part(roundedBox(0.88, 0.065, 2.5, 0.08, 0.025).translate(0, roofY + 0.22, -3.35), BUS_PARTS.POD));
-  parts.push(part(roundedBox(0.84, 0.06, 2.7, 0.08, 0.025).translate(0, roofY + 0.27, 1.45), BUS_PARTS.POD));
+    // Recessed roof HVAC & battery cooling modules nested inside the roof shroud
+    parts.push(part(roundedBox(0.88, 0.065, 2.5, 0.08, 0.025).translate(0, roofY + 0.22, -3.35), BUS_PARTS.POD));
+    parts.push(part(roundedBox(0.84, 0.06, 2.7, 0.08, 0.025).translate(0, roofY + 0.27, 1.45), BUS_PARTS.POD));
+  }
 
   // Wraparound 3-piece energy-absorbing front & rear bumpers + folded Sportworks front bike rack
   const zNose = s.zFront - busRake(0.48, s.zFront, 0);
   parts.push(part(roundedBox(1.27, 0.13, 0.26, 0.075, 0.028).translate(0, 0.47, zNose - 0.02), BUS_PARTS.TRIM));
   parts.push(part(roundedBox(1.26, 0.125, 0.24, 0.065, 0.028).translate(0, 0.46, s.zRear + 0.03), BUS_PARTS.TRIM));
-  const rackZ = zNose + 0.14;
-  parts.push(part(roundedBox(0.54, 0.022, 0.045, 0.018, 0.007).translate(0, 0.96, rackZ + 0.03), BUS_PARTS.TRIM));
-  parts.push(part(roundedBox(0.5, 0.02, 0.045, 0.016, 0.007).translate(0, 0.68, rackZ), BUS_PARTS.TRIM));
-  for (const side of [-1, 1]) {
-    parts.push(part(new THREE.BoxGeometry(0.032, 0.34, 0.032).rotateX(-0.1).translate(side * 0.49, 0.81, rackZ + 0.015), BUS_PARTS.TRIM));
-    parts.push(part(new THREE.BoxGeometry(0.024, 0.28, 0.024).rotateX(-0.1).translate(side * 0.18, 0.81, rackZ + 0.015), BUS_PARTS.TRIM));
+  if (CITY.vehicles.bus.bikeRack) {
+    const rackZ = zNose + 0.14;
+    parts.push(part(roundedBox(0.54, 0.022, 0.045, 0.018, 0.007).translate(0, 0.96, rackZ + 0.03), BUS_PARTS.TRIM));
+    parts.push(part(roundedBox(0.5, 0.02, 0.045, 0.016, 0.007).translate(0, 0.68, rackZ), BUS_PARTS.TRIM));
+    for (const side of [-1, 1]) {
+      parts.push(part(new THREE.BoxGeometry(0.032, 0.34, 0.032).rotateX(-0.1).translate(side * 0.49, 0.81, rackZ + 0.015), BUS_PARTS.TRIM));
+      parts.push(part(new THREE.BoxGeometry(0.024, 0.28, 0.024).rotateX(-0.1).translate(side * 0.18, 0.81, rackZ + 0.015), BUS_PARTS.TRIM));
+    }
   }
 
   // Asymmetric Xcelsior transit mirrors: high-mount curb arm (-x) clearing boarding passengers, mid-mount driver arm (+x)
@@ -194,8 +210,9 @@ function buildBusSignGeometry() {
   panels.push(front);
   const sideZ = 3.74;
   const sideY = 2.26;
-  const side = new THREE.PlaneGeometry(1.08, 0.19).rotateY(-Math.PI / 2);
-  side.translate(-(carBodyHalfWidthAt(s, sideZ, sideY) + 0.007), sideY, sideZ);
+  const doors = CITY.driveSide === 'left' ? 1 : -1; // the doors' side
+  const side = new THREE.PlaneGeometry(1.08, 0.19).rotateY(doors * Math.PI / 2);
+  side.translate(doors * (carBodyHalfWidthAt(s, sideZ, sideY) + 0.007), sideY, sideZ);
   panels.push(side);
   const yR = 2.58;
   const zR0 = s.zRear - busRake(yR - 0.1, s.zRear, -0.45);
@@ -346,7 +363,9 @@ function pickHex(hexArray, t) {
  * bus. Returns vec4(albedo seen, 1 where that is the saloon rather than the outside): the material lights the saloon by
  * day and makes it glow at night.
  */
-function busInterior(o, d, hash) {
+function busInterior(from, towards, hash) {
+  const mirror = vec3(CITY.driveSide === 'left' ? -1 : 1, 1, 1);
+  const o = from.mul(mirror).toVar(), d = towards.mul(mirror).toVar();
   const S = SALOON;
   const [wy0, wy1] = BUS_SPEC.window;
   const far = float(1e4);
@@ -546,7 +565,11 @@ function createLoftedBusMaterial() {
   const { plain } = CITY.vehicles.bus;
   const { plate: plateColor, ink: plateInk } = CITY.vehicles.plates.bus;
   const s = BUS_SPEC;
-  const p = attribute('position', 'vec3');
+  const raw = attribute('position', 'vec3');
+  // On the upper deck, everything below is drawn as on the lower one, less what only that has (`lower`)
+  const upper = isDoubleDecker() ? step(UPPER_DECK.from, raw.y) : float(0.0);
+  const lower = float(1.0).sub(upper);
+  const p = isDoubleDecker() ? vec3(raw.x, raw.y.sub(upper.mul(UPPER_DECK.rise)), raw.z).toVar() : raw;
   const n = attribute('normal', 'vec3');
   const partId = attribute('partId', 'float');
   const state = attribute('busState', 'vec4');
@@ -562,7 +585,7 @@ function createLoftedBusMaterial() {
   // Per-axis screen footprint of the object-space position and its reciprocals (division-free analytic box-filter AA).
   // Each edge uses the footprint across itself and ramps over one footprint, so the long horizontal livery lines and
   // window edges stay sharp when the side is seen at a grazing angle (anisotropic filtering).
-  const fwp = max(fwidth(p), vec3(0.0015)).toVar();
+  const fwp = max(fwidth(raw), vec3(0.0015)).toVar();
   const fwX = fwp.x;
   const fwY = fwp.y;
   const fwZ = fwp.z;
@@ -629,23 +652,23 @@ function createLoftedBusMaterial() {
   const inWiperY = smoothstep(1.23, 1.25, p.y).mul(smoothstep(1.97, 1.95, p.y));
   const wiperTilt = p.y.sub(1.24).mul(0.36);
   const wipers = max(band(p.x.sub(0.38).add(wiperTilt), 0.015, invX), band(p.x.add(0.14).sub(wiperTilt), 0.015, invX))
-    .mul(inWiperY);
+    .mul(inWiperY).mul(lower);
   const frontGlass = frontGlassOuter.mul(centerDivider).mul(one.sub(wipers.mul(0.85)));
-  const signBand = boxMask(p.x, p.y.sub(2.56), 1.02, 0.16, invX, invY).mul(front);
+  const signBand = boxMask(p.x, p.y.sub(2.56), 1.02, 0.16, invX, invY).mul(front).mul(lower);
 
   // 5 amber roof brow marker LEDs folded into 2 distance checks
   const browCenterX = min(ax, abs(ax.sub(0.13)));
   const browMarker = max(
     covAt(0.022, length(vec2(browCenterX.mul(0.7), p.y.sub(2.81).mul(1.4))), invXY),
     covAt(0.025, length(vec2(ax.sub(0.98).mul(0.65), p.y.sub(2.79).mul(1.4))), invXY)
-  ).mul(front);
+  ).mul(front).mul(isDoubleDecker() ? 0 : 1);
 
   // 2. Xcelsior Rear Face: solid engine/cooling hood, upper-left (+x) 2x3 air louvers, upper-right (-x) route sign bezel,
   // 3 centered red ID lamps, transit ad frame, engine door seam & 4-lamp circular corner stacks
-  const rearSignBox = boxMask(p.x.add(0.45), p.y.sub(2.58), 0.31, 0.14, invX, invY).mul(rear);
+  const rearSignBox = boxMask(p.x.add(0.45), p.y.sub(2.58), 0.31, 0.14, invX, invY).mul(rear).mul(lower);
   const rearLouverArea = boxMask(p.x.sub(0.42), p.y.sub(2.58), 0.44, 0.14, invX, invY)
     .mul(covUp(0.024, abs(p.x.sub(0.42)), invX))
-    .mul(rear);
+    .mul(rear).mul(lower);
   const rearUpperSlats = mix(
     float(0.58),
     smoothstep(0.32, 0.46, fract(p.y.mul(22.0))).mul(0.55).add(0.25),
@@ -656,19 +679,21 @@ function createLoftedBusMaterial() {
     covAt(0.023, length(vec2(ax.sub(0.96).mul(0.65), p.y.sub(2.74).mul(1.4))), invXY)
   ).mul(rear);
   const rearAd = boxEdge(p.x, p.y.sub(1.82), 0.63, 0.21, invX, invY);
-  const rearAdInner = cov(rearAd.d, rearAd.inv).mul(rear);
-  const rearAdFrame = covAt(0.03, rearAd.d, rearAd.inv).mul(rear);
+  const rearAdInner = cov(rearAd.d, rearAd.inv).mul(rear).mul(lower);
+  const rearAdFrame = covAt(0.03, rearAd.d, rearAd.inv).mul(rear).mul(lower);
   const rearSeam = max(
     band(p.y.sub(1.42), 0.008, invY).mul(smoothstep(0.95, 0.93, ax)),
     band(ax.sub(0.92), 0.008, invX).mul(smoothstep(0.58, 0.62, p.y)).mul(smoothstep(2.77, 2.73, p.y))
-  ).mul(rear);
-  const highBrake = boxMask(p.x, p.y.sub(1.48), 0.2, 0.018, invX, invY).mul(rear);
+  ).mul(rear).mul(lower);
+  const highBrake = boxMask(p.x, p.y.sub(1.48), 0.2, 0.018, invX, invY).mul(rear).mul(lower);
+
+  const upperRearGlass = isDoubleDecker() ? boxMask(p.x, p.y.sub(1.82), 0.88, 0.42, invX, invY).mul(rear).mul(upper) : float(0.0);
 
   // Side rear-corner radiator & exhaust louvers
   const sideRearGrille = max(
     boxMask(p.z.sub(s.zRear + 0.52), p.y.sub(0.88), 0.38, 0.3, invZ, invY),
     boxMask(p.z.sub(s.zRear + 0.48), p.y.sub(2.62), 0.26, 0.13, invZ, invY)
-  ).mul(side);
+  ).mul(side).mul(lower);
   const slats = mix(
     float(0.56),
     smoothstep(0.38, 0.52, fract(p.y.mul(18.0))).mul(0.5).add(0.3),
@@ -686,23 +711,24 @@ function createLoftedBusMaterial() {
   const invZRepeat = invZ.div(0.76);
   const mullion = one.sub(band(fract(p.z.mul(0.76).add(0.18)).sub(0.5), 0.038, invZRepeat));
   const transomBar = one.sub(band(p.y.sub(2.08), 0.015, invY).mul(0.88));
-  const sideSignCutout = one.sub(boxMask(p.z.sub(3.74), p.y.sub(2.26), 0.56, 0.11, invZ, invY).mul(curb));
+  const sideSignCutout = one.sub(boxMask(p.z.sub(3.74), p.y.sub(2.26), 0.56, 0.11, invZ, invY).mul(curb).mul(lower));
   const drvWin = boxEdge(p.z.sub(4.92), p.y.sub(winMid + 0.02), 0.52, winHalf, invZ, invY);
-  const driverSeal = covAt(0.044, drvWin.d, drvWin.inv).mul(side).mul(one.sub(curb));
+  const driverSide = max(one.sub(curb), upper); // on the upper deck, windows on both sides
+  const driverSeal = covAt(0.044, drvWin.d, drvWin.inv).mul(side).mul(driverSide);
   const driverWin = cov(drvWin.d, drvWin.inv)
     .mul(covUp(0.02, abs(p.z.sub(4.92)), invZ))
     .mul(side)
-    .mul(one.sub(curb));
+    .mul(driverSide);
 
   // Both curb-side doors evaluated via closest door center (zc = 4.89 or -1.54, half-width = 0.525)
   const dzDoor = min(abs(p.z.sub(4.89)), abs(p.z.add(1.54)));
-  const doorSide = side.mul(curb);
+  const doorSide = side.mul(curb).mul(lower);
   const doorFrame = boxMask(dzDoor, p.y.sub(1.42), 0.525, 1.02, invZ, invY).mul(doorSide);
   const doorGlass = boxMask(abs(dzDoor.sub(0.25)), p.y.sub(1.48), 0.19, 0.86, invZ, invY)
     .mul(one.sub(band(p.y.sub(1.18), 0.015, invY).mul(0.85)))
     .mul(doorSide);
   const sideGlassPanes = sideBand.mul(mullion).mul(transomBar).mul(sideSignCutout).mul(one.sub(doorFrame));
-  const glass = clamp(max(frontGlass, max(max(sideGlassPanes, driverWin), doorGlass)), 0.0, 1.0);
+  const glass = clamp(max(max(frontGlass, upperRearGlass), max(max(sideGlassPanes, driverWin), doorGlass)), 0.0, 1.0);
   const seal = clamp(max(max(frontMask, rearSignBox), max(max(sideSeal, driverSeal), max(signBand, doorFrame))), 0.0, 1.0);
 
   // Black rubber wheel-arch fender flares (folded front/rear via az = abs(p.z) into 1 length() call, extending straight down to the 0.35 sill)
@@ -716,7 +742,7 @@ function createLoftedBusMaterial() {
     .mul(side);
 
   // 4. Three Authentic MTA Liveries (Current Blue/Gold, Select Bus Service Cyan/Blue, Legacy White/Blue)
-  const shadeY = smoothstep(0.34, 1.25, p.y).mul(0.16).add(0.84);
+  const shadeY = smoothstep(0.34, 1.25, raw.y).mul(0.16).add(0.84);
   const mtaRoyalBlue = color(0x16358a);
   const mtaSkyBlue = color(0x1a88e0);
   const sbsCyan = color(0x1fb8d0);
@@ -766,8 +792,8 @@ function createLoftedBusMaterial() {
   modernLivery = mix(modernLivery, color(0xeaa818), rear);
 
   // Assemble Classic / Legacy White & Blue Stripe livery
-  const blueStripe = band(p.y.sub(1.04), 0.145, invY);
-  const cyanRibbon = band(p.y.sub(0.8325), 0.0125, invY);
+  const blueStripe = band(raw.y.sub(1.04), 0.145, invY);
+  const cyanRibbon = band(raw.y.sub(0.8325), 0.0125, invY);
   // (or a city's own paints, each on a share of its buses)
   const paints = plain ?? [{ body: 0xedf1f6, stripe: 0x0055b3, ribbon: 0x00a4e4 }];
   const painted = (part) => paints.slice(1).reduce(
@@ -809,7 +835,7 @@ function createLoftedBusMaterial() {
   const turnFront = boxMask(ax.sub(1.05), p.y.sub(0.62), 0.075, 0.022, invX, invY).mul(front);
 
   // Periodic vertical fold for the 4 circular rear lamps at y = 0.70, 0.90, 1.10, 1.30 (1 length() instead of 4)
-  const inRearStack = smoothstep(0.59, 0.61, p.y).mul(smoothstep(1.41, 1.39, p.y)).mul(rear);
+  const inRearStack = smoothstep(0.59, 0.61, p.y).mul(smoothstep(1.41, 1.39, p.y)).mul(rear).mul(lower);
   const dRearLamp = length(vec2(ax.sub(1.03), fract(p.y.sub(0.6).mul(5.0)).sub(0.5).mul(0.2)));
   const rearBezel = covAt(0.066, dRearLamp, invXY).mul(inRearStack);
   const rearLens = covAt(0.049, dRearLamp, invXY).mul(inRearStack);
@@ -822,7 +848,7 @@ function createLoftedBusMaterial() {
   // day (less so under the roof than the daylight through the far windows), glowing under its own lights at night
   const busHash = varying(vertexStage(fract(rawIdx.mul(0.618034).add(0.21))));
   const saloon = Fn(() => {
-    const derivatives = viewRayDerivatives(p);
+    const derivatives = viewRayDerivatives(raw);
     const c = vec4(0.0).toVar();
     If(glass.greaterThan(0.002), () => {
       c.assign(busInterior(p, objectViewRay(derivatives), busHash));

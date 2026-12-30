@@ -56,3 +56,140 @@ export const planter = ({ tub = 0x9b968b, leaf = 0x3f6b33, flower = 0xc9557b } =
   tube(0.55, 0.42, 0.6, 0, 0.3, 0, tub, 12),
   ...Array.from({ length: 9 }, (_, i) => painted(new THREE.IcosahedronGeometry(0.24, 1).translate(Math.cos(i * 2.4) * 0.34 * (i / 9 + 0.3), 0.72 + (i % 3) * 0.12, Math.sin(i * 2.4) * 0.34 * (i / 9 + 0.3)), i % 3 ? leaf : flower))
 ].map((g) => (g.index ? g.toNonIndexed() : g)));
+
+const ball = (r, x, y, z, hex, squash = 1) => painted(new THREE.SphereGeometry(r, 12, 8).scale(1, squash, 1).translate(x, y, z), hex);
+const dome = (r, x, y, z, hex, squash = 1) => painted(new THREE.SphereGeometry(r, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, squash, 1).translate(x, y, z), hex);
+
+// ---- London ----
+
+/** A red telephone box: glazed in small panes on three sides, under a domed roof */
+export const phoneBox = () => {
+  const red = 0xb3141b, pane = 0x2b3a40, parts = [
+    box(0.98, 0.14, 0.98, 0, 0.07, 0, 0x3a3a3a), box(0.92, 0.3, 0.92, 0, 0.29, 0, red), box(0.92, 0.26, 0.92, 0, 2.17, 0, red),
+    box(0.7, 0.13, 0.96, 0, 2.18, 0, 0xf3efe0), box(0.96, 0.13, 0.7, 0, 2.18, 0, 0xf3efe0), box(1, 0.06, 1, 0, 2.33, 0, red),
+    dome(0.5, 0, 2.36, 0, red, 0.42), box(0.78, 1.62, 0.78, 0, 1.25, 0, pane)
+  ];
+  for (const x of [-0.4, 0.4]) for (const z of [-0.4, 0.4]) parts.push(box(0.12, 1.66, 0.12, x, 1.25, z, red));
+  for (let k = 1; k < 7; k++) parts.push(box(0.84, 0.03, 0.84, 0, 0.44 + k * 0.235, 0, red));
+  for (const t of [-0.17, 0.17]) parts.push(box(0.035, 1.6, 0.84, t, 1.25, 0, red), box(0.84, 1.6, 0.035, 0, 1.25, t, red));
+  return mergeGeometries(parts);
+};
+
+export const pillarBox = () => mergeGeometries([
+  tube(0.27, 0.27, 0.22, 0, 0.11, 0, 0x17181a, 18), tube(0.235, 0.235, 1.12, 0, 0.78, 0, 0xb3141b, 18), tube(0.28, 0.28, 0.07, 0, 1.37, 0, 0xb3141b, 18),
+  dome(0.26, 0, 1.4, 0, 0xb3141b, 0.4), box(0.26, 0.05, 0.03, 0, 1.2, 0.235, 0x101112), box(0.17, 0.2, 0.02, 0, 0.98, 0.236, 0xf0ede2)
+]);
+
+/** The flashing amber globes at zebra crossings */
+export const belishaBeacon = () => mergeGeometries([
+  ...Array.from({ length: 7 }, (_, i) => tube(0.055, 0.055, 0.36, 0, 0.18 + i * 0.36, 0, i % 2 ? 0xf2f2ee : 0x141517, 10)),
+  ball(0.19, 0, 2.7, 0, 0xffa51f)
+]);
+
+export const bollards = (hex = 0x16181a, band = 0xe9e6dc) => () => mergeGeometries([-0.75, 0.75].flatMap((x) => [
+  tube(0.08, 0.11, 0.86, x, 0.43, 0, hex, 10), tube(0.1, 0.1, 0.07, x, 0.74, 0, band, 10), ball(0.1, x, 0.92, 0, hex)
+]));
+
+/** Hire bicycles at their dock */
+export const cycleDock = (hex) => () => mergeGeometries([-0.75, 0, 0.75].flatMap((x) => [
+  box(0.16, 0.85, 0.16, x + 0.2, 0.42, -0.75, 0x2b2f33),
+  ...[-0.42, 0.55].map((z) => painted(new THREE.TorusGeometry(0.31, 0.03, 6, 18).rotateY(Math.PI / 2).translate(x, 0.34, z), 0x1a1c1e)),
+  box(0.05, 0.05, 0.7, x, 0.5, 0.05, hex), box(0.05, 0.42, 0.05, x, 0.68, -0.2, hex), box(0.05, 0.55, 0.05, x, 0.72, 0.45, hex),
+  box(0.14, 0.05, 0.24, x, 0.92, -0.22, 0x1a1c1e), box(0.46, 0.04, 0.04, x, 1.0, 0.45, 0x2b2f33), box(0.09, 0.2, 0.34, x, 0.6, -0.42, hex)
+]));
+
+/** An Underground entrance's totem */
+export const undergroundSign = () => mergeGeometries([
+  tube(0.06, 0.07, 3, 0, 1.5, 0, 0x1d2a5c, 10), painted(new THREE.TorusGeometry(0.4, 0.1, 8, 28).translate(0, 3.2, 0), 0xd0202e), box(1.16, 0.22, 0.12, 0, 3.2, 0, 0x1a2f86)
+]);
+
+// ---- Paris ----
+const GREEN = 0x1f4434, GOLD = 0xb39545;
+
+/** An advertising column under its little dome */
+export const morrisColumn = () => {
+  const posters = [0xd8b23a, 0xb23a2e, 0x2f5f86, 0xe8e2d0, 0x7a2f55, 0x3e7a5c];
+  return mergeGeometries([
+    tube(0.72, 0.78, 0.45, 0, 0.22, 0, GREEN, 18), tube(0.62, 0.62, 2.1, 0, 1.5, 0, 0x2a2c2e, 18),
+    ...posters.map((hex, i) => painted(new THREE.CylinderGeometry(0.635, 0.635, 1.7, 6, 1, true, (i * Math.PI) / 3 + 0.08, Math.PI / 3 - 0.16).translate(0, 1.52, 0), hex)),
+    tube(0.86, 0.68, 0.26, 0, 2.68, 0, GREEN, 18), dome(0.72, 0, 2.8, 0, GREEN, 0.85), tube(0.02, 0.1, 0.55, 0, 3.65, 0, GOLD, 8)
+  ]);
+};
+
+/** A Wallace drinking fountain: four figures holding up a dome */
+export const wallaceFountain = () => mergeGeometries([
+  tube(0.5, 0.58, 0.32, 0, 0.16, 0, GREEN, 8), tube(0.36, 0.44, 0.7, 0, 0.66, 0, GREEN, 8), tube(0.5, 0.4, 0.14, 0, 1.08, 0, GREEN, 12),
+  ...[0, 1, 2, 3].flatMap((i) => {
+    const x = Math.cos((i * Math.PI) / 2 + 0.78) * 0.3, z = Math.sin((i * Math.PI) / 2 + 0.78) * 0.3;
+    return [tube(0.07, 0.12, 0.85, x, 1.56, z, GREEN, 8), ball(0.085, x, 2.06, z, GREEN)];
+  }),
+  tube(0.48, 0.42, 0.1, 0, 2.2, 0, GREEN, 14), dome(0.46, 0, 2.24, 0, GREEN, 0.9), tube(0.03, 0.09, 0.34, 0, 2.8, 0, GREEN, 8)
+]);
+
+/** A newspaper kiosk, its papers along the front */
+export const kiosk = () => mergeGeometries([
+  box(2.9, 2.3, 1.7, 0, 1.15, -0.2, GREEN), box(2.5, 1.35, 0.06, 0, 1.45, 0.66, 0x20262a),
+  ...Array.from({ length: 14 }, (_, i) => box(0.28, 0.36, 0.04, -1.08 + (i % 7) * 0.36, 1.1 + Math.floor(i / 7) * 0.5, 0.72, [0xe6e0cc, 0xc43c31, 0x3d6fa5, 0xe2b53c, 0x3c8a5f][(i * 3) % 5])),
+  box(3.4, 0.12, 2.5, 0, 2.38, 0.1, GREEN), dome(1.05, 0, 2.42, -0.1, GREEN, 0.55), tube(0.02, 0.08, 0.4, 0, 3.15, -0.1, GOLD, 8), box(2.9, 0.75, 0.55, 0, 0.38, 0.9, 0x2c5a45)
+]);
+
+/** Three tables of a café terrace with rattan chairs */
+export const cafeTables = () => mergeGeometries([-1.25, 0, 1.25].flatMap((x, i) => [
+  tube(0.3, 0.3, 0.03, x, 0.73, 0, 0xe4ded0, 16), tube(0.03, 0.03, 0.7, x, 0.36, 0, 0x202224, 8), tube(0.2, 0.22, 0.03, x, 0.02, 0, 0x202224, 12),
+  ...[-0.52, 0.52].flatMap((z) => [
+    box(0.38, 0.05, 0.36, x, 0.46, z, [0xb23a2e, 0xc79a4d, 0x2f6b4d][i]), box(0.38, 0.4, 0.04, x, 0.7, z + Math.sign(z) * 0.18, 0xc79a4d),
+    ...[-0.16, 0.16].flatMap((u) => [-0.15, 0.15].map((v) => box(0.03, 0.45, 0.03, x + u, 0.22, z + v, 0x8d6a35)))
+  ])
+]));
+
+/** A way down to the Métro between green iron railings and two lamps on stalks */
+export const metroEntrance = () => {
+  const iron = 0x2f6a4c, parts = [box(1.5, 0.05, 3.4, 0, 0.03, 0, 0x1b1c1e), box(1.9, 0.7, 0.08, 0, 0.5, -1.7, iron), box(2.2, 0.5, 0.1, 0, 2.75, 1.7, 0xe3c65a), box(2.36, 0.08, 0.13, 0, 3.03, 1.7, iron), box(2.36, 0.08, 0.13, 0, 2.47, 1.7, iron)];
+  for (const x of [-0.95, 0.95]) {
+    parts.push(box(0.06, 0.08, 3.4, x, 0.98, 0, iron), box(0.06, 0.08, 3.4, x, 0.2, 0, iron));
+    for (let k = 0; k <= 10; k++) parts.push(box(0.04, 0.9, 0.04, x, 0.52, -1.7 + k * 0.34, iron));
+    const stalk = new THREE.CatmullRomCurve3([[x, 0, 1.7], [x * 1.12, 1.4, 1.7], [x * 1.05, 2.6, 1.7], [x * 0.98, 3.5, 1.9], [x * 0.85, 3.7, 2.3]].map((p) => new THREE.Vector3(...p)));
+    parts.push(painted(new THREE.TubeGeometry(stalk, 16, 0.06, 6), iron), ball(0.16, x * 0.85, 3.6, 2.36, 0xf0923c, 1.4));
+  }
+  return mergeGeometries(parts);
+};
+
+// ---- Hong Kong ----
+
+/** The steel railings between sidewalk and roadway */
+export const curbRailing = () => mergeGeometries([
+  box(2.6, 0.05, 0.05, 0, 1.02, 0.55, 0xa9b0b3), box(2.6, 0.04, 0.04, 0, 0.2, 0.55, 0xa9b0b3),
+  ...Array.from({ length: 15 }, (_, i) => box(0.025, 0.8, 0.025, -1.23 + i * 0.176, 0.6, 0.55, 0xa9b0b3)), ...[-1.3, 1.3].map((x) => tube(0.04, 0.04, 1.08, x, 0.54, 0.55, 0x8c9396, 8))
+]);
+
+/** A street market stall under a striped tarpaulin */
+export const marketStall = () => {
+  const goods = [0xd8432f, 0xe8b62c, 0x3c8a5f, 0x2f6fb0, 0xd66a9a, 0xe9e4d6];
+  return mergeGeometries([
+    ...[-1.1, 1.1].flatMap((x) => [-0.7, 0.7].map((z) => box(0.06, 2.3, 0.06, x, 1.15, z, 0x3d6b4b))),
+    ...Array.from({ length: 6 }, (_, i) => painted(new THREE.BoxGeometry(0.42, 0.05, 2).rotateX(0.12).translate(-1.05 + i * 0.42, 2.38, 0.1), [0xb9322b, 0xe9e6dc, 0x2c569b][i % 3])),
+    box(2.3, 0.08, 1.3, 0, 0.82, 0, 0x7a5f3c), box(2.2, 0.74, 1.1, 0, 0.4, 0, 0x35543f),
+    ...Array.from({ length: 15 }, (_, i) => box(0.36, 0.2, 0.32, -0.9 + (i % 5) * 0.45, 0.96, -0.4 + Math.floor(i / 5) * 0.4, goods[(i * 7) % 6])),
+    ...Array.from({ length: 6 }, (_, i) => box(0.3, 0.55, 0.05, -0.95 + i * 0.38, 1.85, -0.72, goods[(i * 5 + 2) % 6]))
+  ]);
+};
+
+/** A minibus stop's pole with its route boards */
+export const minibusStop = () => mergeGeometries([
+  tube(0.04, 0.05, 2.7, 0, 1.35, 0, 0x8c9396, 8), box(0.5, 0.36, 0.06, 0, 2.55, 0, 0x2c8f4d), box(0.5, 0.36, 0.06, 0, 2.14, 0, 0xf0ede2), box(0.42, 0.6, 0.05, 0, 1.45, 0.02, 0xf0ede2), tube(0.2, 0.22, 0.06, 0, 0.03, 0, 0x5c6164, 12)
+]);
+
+// ---- Seattle & Singapore ----
+
+/** A coffee cart under its umbrella */
+export const coffeeCart = () => mergeGeometries([
+  box(1.7, 0.85, 0.85, 0, 0.62, 0, 0x2f5a4d), box(1.8, 0.05, 0.95, 0, 1.07, 0, 0x9a7650), box(0.6, 0.42, 0.42, -0.4, 1.3, 0, 0xb9bec1), ...[0.15, 0.32, 0.49, 0.66].map((x) => tube(0.045, 0.035, 0.13, x, 1.16, 0.2, 0xf0ede2, 8)),
+  tube(0.03, 0.03, 1.5, 0.75, 1.8, -0.3, 0xd9d6cc, 8), painted(new THREE.ConeGeometry(1.25, 0.5, 8, 1, true).translate(0.4, 2.65, -0.1), 0xd9b23c), ...[-0.55, 0.55].map((x) => painted(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 14).rotateX(Math.PI / 2).translate(x, 0.2, 0.44), 0x1a1c1e))
+].map((g) => (g.index ? g.toNonIndexed() : g)));
+
+/** Plastic tables and stools of a kopitiam under an umbrella */
+export const kopitiamTables = () => mergeGeometries([-0.95, 0.95].flatMap((x, i) => [
+  tube(0.42, 0.42, 0.04, x, 0.74, 0, 0xe8e4d8, 16), tube(0.04, 0.05, 0.72, x, 0.36, 0, 0x8b9094, 8),
+  ...[0, 1, 2, 3].map((k) => tube(0.15, 0.19, 0.44, x + Math.cos(k * 1.57 + 0.6) * 0.62, 0.22, Math.sin(k * 1.57 + 0.6) * 0.62, [0xc23a30, 0x2d6fae][i], 10)),
+  tube(0.025, 0.025, 1.7, x, 1.6, 0, 0xc9ced1, 8), painted(new THREE.ConeGeometry(1.05, 0.42, 8, 1, true).translate(x, 2.5, 0), [0xd8432f, 0x2f7d4a][i])
+]));

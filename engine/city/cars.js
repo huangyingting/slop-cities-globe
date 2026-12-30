@@ -47,6 +47,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
 import { part, mirrorSection, roundedRectShape, roundedBox } from './vehicles.js';
+import { createTaxiBodies } from './taxi-bodies.js';
 
 // Car geometry and materials, lofted with LoftGeometry and adapted from Three.js CarGenerator. The bus (bus.js) lofts
 // its body with the same machinery; the pieces every vehicle uses are in vehicles.js.
@@ -215,7 +216,7 @@ const BODY_SPECS = {
 // holding the plate & the reverse lamps; a chrome strip under them all; an emblem & an amber trouble light above; a big
 // body-coloured bumper with a rub strip; twin exhausts. In front: an upright face with wide clear reflector lamps
 // (amber at the corners) either side of a chrome-framed mesh grille, a black slot in the bumper.
-BODY_SPECS.taxi = Object.assign({}, BODY_SPECS.sedan, {
+const CROWN_VIC = Object.assign({}, BODY_SPECS.sedan, {
   name: 'taxi',
   halfWidth: [[2.22, 0.905], [1.4, 0.92], [0, 0.926], [-1.4, 0.924], [-2.28, 0.918]],
   sill: [[2.22, 0.275], [1.2, 0.25], [-1.2, 0.25], [-2.28, 0.3]],
@@ -491,13 +492,16 @@ function lampSummary(lamp, tipHalfWidth) {
   return [u, (b0 + t0 + b1 + t1) / 4, (Math.min(u1, tipHalfWidth) - u0) / 2, (Math.max(t0, t1) - Math.min(b0, b1)) / 2];
 }
 
-for (const spec of Object.values(BODY_SPECS)) {
+const TAXI_BODIES = createTaxiBodies(BODY_SPECS.sedan, CROWN_VIC);
+for (const spec of [...Object.values(BODY_SPECS), ...Object.values(TAXI_BODIES)]) {
   // Kept for code that places lamp flares & headlight spots: lamp centres (front, rear) on the faces
   spec.headlight = lampSummary(spec.front.lamp, spec.nose.halfWidth[1]);
   spec.taillight = lampSummary(spec.rear.lamp, spec.tail.halfWidth[1]);
   spec.lamps = [spec.headlight[1], spec.taillight[1]];
   spec.lampX = [spec.headlight[0], spec.taillight[0]];
 }
+// Every city's cabs have a body of their own
+Object.defineProperty(BODY_SPECS, 'taxi', { get: () => TAXI_BODIES[CITY.vehicles.taxi.body] });
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -1147,18 +1151,18 @@ const TOPPER = { length: 1.06, base: 0.12, top: 0.08, height: 0.33, lift: 0.05 }
 function taxiSignPlacement(spec) {
   const L = carLayout(spec);
   const cab = spec.cabin;
-  const z = lerp(cab.roofFront, cab.roofRear, 0.45);
+  const z = lerp(cab.roofFront, cab.roofRear, CITY.vehicles.taxi.signAt);
   const c = L.cabin(z);
   return { z, y: c.railY + c.h };
 }
 
 // Elsewhere cabs carry a lit box across the roof
-const ROOF_BOX = { width: 0.46, height: 0.17, depth: 0.15, lift: 0.03 };
+const roofBox = () => ({ width: 0.46, height: 0.17, depth: 0.15, lift: 0.03, ...CITY.vehicles.taxi.box });
 
 function buildTaxiSign(spec) {
   const { z, y } = taxiSignPlacement(spec);
   if (CITY.vehicles.taxi.roofBox) {
-    const { width, height, depth, lift } = ROOF_BOX;
+    const { width, height, depth, lift } = roofBox();
     return [
       part(roundedBox(width / 2, height / 2, depth, 0.025).translate(0, y + lift + height / 2, z), CAR_PARTS.SIGN),
       part(new THREE.BoxGeometry(width * 0.8, lift + 0.01, depth * 0.8).translate(0, y + lift / 2 - 0.005, z), CAR_PARTS.TRIM)
@@ -1240,8 +1244,8 @@ function buildCarProxyGeometry(spec) {
   }
   if (spec.sign) {
     const { z, y } = taxiSignPlacement(spec);
-    const box = new THREE.BoxGeometry(TOPPER.base + TOPPER.top, TOPPER.height, TOPPER.length);
-    parts.push(part(box.translate(0, y + TOPPER.lift + TOPPER.height / 2, z), CAR_PARTS.SIGN));
+    const { width, height, depth, lift } = CITY.vehicles.taxi.roofBox ? roofBox() : { width: TOPPER.base + TOPPER.top, height: TOPPER.height, depth: TOPPER.length, lift: TOPPER.lift };
+    parts.push(part(new THREE.BoxGeometry(width, height, depth).translate(0, y + lift + height / 2, z), CAR_PARTS.SIGN));
   }
   return mergeGeometries(parts);
 }
@@ -1261,11 +1265,12 @@ function buildLightbarGeometry(spec = BODY_SPECS.sedan) {
   return mergeGeometries(parts);
 }
 
-let _lightbarMat = null;
+const _lightbarMats = new Map(); // by city
 
 // Light bar lenses: NYPD red (-x), blue (+x) & centre white takedown LED pods flashing in alternation per cruiser
 function createLightbarMaterial() {
-  if (_lightbarMat) return _lightbarMat;
+  if (_lightbarMats.has(CITY.id)) return _lightbarMats.get(CITY.id);
+  const [right, left] = CITY.vehicles.police.lights; // each its lens & its light
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.12, metalness: 0.25 });
   const lightbar = () => {
     const p = attribute('position', 'vec3');
@@ -1285,17 +1290,17 @@ function createLightbarMaterial() {
   };
   mat.colorNode = Fn(() => {
     const s = lightbar();
-    const lens = mix(mix(color(0xdce2e8), color(0x8e0d14), s.isRed), color(0x0f3c9a), s.isBlue).mul(s.pod);
+    const lens = mix(mix(color(0xdce2e8), color(right[0]), s.isRed), color(left[0]), s.isBlue).mul(s.pod);
     return mix(color(0x14171a), lens, s.isLens);
   })();
   mat.emissiveNode = Fn(() => {
     const s = lightbar();
-    const rEmit = color(0xff1820).mul(s.isRed.mul(s.redOn).mul(6.2));
-    const bEmit = color(0x286eff).mul(s.isBlue.mul(s.blueOn).mul(7.2));
+    const rEmit = color(right[1]).mul(s.isRed.mul(s.redOn).mul(6.2));
+    const bEmit = color(left[1]).mul(s.isBlue.mul(s.blueOn).mul(7.2));
     const wEmit = color(0xf4f8ff).mul(s.isWhite.mul(s.whiteOn).mul(3.8));
     return rEmit.add(bEmit).add(wEmit).mul(s.pod).mul(s.isLens);
   })();
-  _lightbarMat = mat;
+  _lightbarMats.set(CITY.id, mat);
   return mat;
 }
 
@@ -1462,7 +1467,7 @@ function cabinInterior(spec, o, d, hash) {
   const isUp = step(tUp, min(tSide, tEnd)).mul(float(1.0).sub(isSide));
   const seeThrough = mix(mix(endGlass, float(0.0), isUp), sideGlass, isSide);
   const trim = spec.sign ? color(SEAT_COLORS[0]) : pickColor(SEAT_COLORS, hash);
-  const seatX = xi * 0.5; // the front seats' (and the driver's) distance from the centreline
+  const seatX = xi * (CITY.driveSide === 'left' ? -0.5 : 0.5); // the front seats' (and the driver's) distance from the centreline
   const benchX = xi * 0.58;
   const light = step(0.5, hash).mul(step(hash, 0.75)); // the beige cabins have a light headliner
   const headliner = mix(vec3(0.05), vec3(0.3, 0.29, 0.27), light.mul(0.6).add(0.4));
@@ -1813,7 +1818,7 @@ function taxiTopperTexture() {
   numbers.forEach((number, i) => {
     ctx.fillStyle = CITY.vehicles.taxi.roofBox ?? '#fff3c4';
     ctx.fillRect(i * 256, 0, 256, 128);
-    text(number, i * 256 + 128, 70, 'bold 92px sans-serif', '#15171a', 236);
+    text(number, i * 256 + 128, 70, 'bold 92px sans-serif', CITY.vehicles.taxi.ink, 236);
   });
   const row = (i) => 128 * (1 + i);
   // Gotham Cola: a white wave on red
@@ -2180,7 +2185,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
   const topper = spec.sign ? (() => {
     const { z: tz, y: ty } = taxiSignPlacement(spec);
     if (CITY.vehicles.taxi.roofBox) {
-      const { width, height, lift } = ROOF_BOX;
+      const { width, height, lift } = roofBox();
       const u = float(0.5).add(step(0.0, n.z).mul(2.0).sub(1.0).mul(p.x).div(width - 0.04)), v = p.y.sub(ty + lift + 0.015).div(height - 0.03);
       const face = smoothstep(0.6, 0.85, abs(n.z)).mul(cov(abs(p.x).sub((width - 0.05) / 2), fwX)).mul(cov(abs(v.sub(0.5)).sub(0.5).mul(height), fwY));
       const lettering = vec2(clamp(u, 0.02, 0.98).mul(0.5), clamp(v, 0.02, 0.98).add(TOPPER_ADS).div(1 + TOPPER_ADS));
@@ -2553,7 +2558,9 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
       clamp(p.x.div(plateSignX).add(0.5), 0.02, 0.98),
       clamp(p.y.sub(plateCenterY).div(0.115).add(0.5), 0.06, 0.94).add(plateVariant).div(5.0)
     );
-    const plateCol = texture(carPlateTexture(), plateUV).bias(cityUniforms.uMipBias).rgb;
+    const { rear: rearPlates } = CITY.vehicles.plates;
+    const plateInk = texture(carPlateTexture(), plateUV).bias(cityUniforms.uMipBias).rgb;
+    const plateCol = rearPlates ? plateInk.mul(mix(color(rearPlates), vec3(1), isFrontSide)) : plateInk;
     const topperCol = topper ? vec3(topper.col).toVar() : null;
     // Badge lettering on the rear (the badge on this side of the car): read left to right from behind
     let badgeInk = float(0.0);
@@ -2626,7 +2633,13 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
             .mul(band(p.y.sub(0.765), 0.042, fwY))
             .mul(band(p.z.sub(doorMid), 0.24, fwZ));
           const polMask = isPolice.mul(isSide).mul(ao);
-          bCol.assign(mix(mix(bCol, color(0x1b3d8a), max(stripe, lettering).mul(polMask)), color(0x6ba5dc), pin.mul(polMask)));
+          const { stripe: policeStripe, pin: policePin, checks } = CITY.vehicles.police;
+          if (checks) {
+            // Two rows of checks along the sides
+            const cell = vec2(p.z.div(0.42), p.y.sub(0.46).div(0.17));
+            const odd = fract(floor(cell.x).add(floor(cell.y)).mul(0.5)).mul(2.0);
+            bCol.assign(mix(bCol, mix(color(checks[0]), color(checks[1]), odd), band(p.y.sub(0.63), 0.17, fwY).mul(along).mul(polMask)));
+          } else bCol.assign(mix(mix(bCol, color(policeStripe), max(stripe, lettering).mul(polMask)), color(policePin), pin.mul(polMask)));
 
           const { doors } = CITY.vehicles.taxi;
           if (doors && spec.sign) {
@@ -2635,7 +2648,8 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
             bCol.assign(mix(bCol, color(doors).mul(ao), panels.mul(isSide)));
           }
 
-          const hasTaxiBadge = max(float(spec.sign ? 1.0 : 0.0), isBoro).mul(isSide);
+          const { badge: taxiBadge } = CITY.vehicles.taxi;
+          const hasTaxiBadge = max(float(spec.sign && taxiBadge !== null ? 1.0 : 0.0), isBoro).mul(isSide);
           const badge = rrect(vec2(p.z.sub(doorMid), p.y.sub(0.66)), vec2(0.21, 0.052), 0.012, fwZY).mul(hasTaxiBadge);
           const emblemUV = vec2(abs(p.z.sub(doorMid)).sub(0.15), p.y.sub(0.66));
           const emblemLen = length(emblemUV);
@@ -2644,7 +2658,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
           const letters = mix(float(0.4), smoothstep(0.15, 0.55, sin(p.z.mul(95.0))), fadeFine(fwZ))
             .mul(band(p.z.sub(doorMid), 0.1, fwZ))
             .mul(band(p.y.sub(0.66), 0.028, fwY));
-          const badgeFg = mix(color(CITY.vehicles.taxi.badge), color(0xeaf4e6), isBoro).mul(ao);
+          const badgeFg = mix(color(taxiBadge ?? 0), color(0xeaf4e6), isBoro).mul(ao);
           bCol.assign(mix(mix(bCol, color(0x121417), badge), badgeFg, max(emblem, letters).mul(badge)));
         });
 
@@ -2721,6 +2735,8 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
         .mul(isTLC);
       const glassCol = mix(glassBase, color(0x3a88e8), tlcSticker.mul(0.65));
       let roofPaint = mix(basePaint.mul(ao), color(0x111418), isTwoTone.mul(cov(float(rf.y - 0.04).sub(p.y), fwY)));
+      const { roof: taxiRoof } = CITY.vehicles.taxi;
+      if (spec.sign && taxiRoof) roofPaint = mix(roofPaint, color(taxiRoof).mul(ao), cov(float(rf.y - 0.05).sub(p.y), fwY));
       if (spec.slidingDoor) {
         const [sdFront, sdRear, sdTop] = spec.slidingDoor;
         const sdMidZ = (sdFront + sdRear) * 0.5;

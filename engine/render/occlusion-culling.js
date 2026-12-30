@@ -12,6 +12,7 @@ import { G_BUFFER_LAYER, DEFERRED_LAYER, FORWARD_LAYER } from './scene-culling.j
 
 const CELL = 300; // m
 const MARGIN = 2; // m, on every side of a box
+const NEAR = 6; // m from a box within which it isn't tested: just over the ground's, its top is seen edge-on
 const HIDE_AFTER = 3; // results in a row
 const CUT_DISTANCE = 15; // m the camera moves in a frame when it is not driven or flown there
 const CUT_COS = Math.cos(0.35);
@@ -93,7 +94,7 @@ function updateOcclusionCulling(camera) {
   state.direction.copy(_direction);
   for (const group of state.groups) {
     const distance = group.box.distanceToPoint(position);
-    group.query.visible = distance > 0 && distance < group.reach;
+    group.query.visible = distance > NEAR && distance < group.reach;
     if (cut || !group.query.visible || group.seen !== state.frame) group.results = 0;
     const hidden = group.results >= HIDE_AFTER;
     if (hidden !== group.hidden) setHidden(group, hidden);

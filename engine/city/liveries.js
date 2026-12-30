@@ -3,11 +3,16 @@
 
 const NEW_YORK_VEHICLES = {
   labels: { car: 'Yellow cab', cyclist: 'Bicycle' },
-  // roofBox: the colour of a lit box across the roof, instead of New York's advertising topper; doors: painted so
-  taxi: { roofBox: null, doors: null, paints: [0xffbe14], player: 0xffbe14, badge: 0xffbe14, numbers: ['5J22', '7Y48'], tours: 'SEE NEW YORK FROM THE TOP' },
+  // body: one of taxi-bodies.js; roofBox: the colour of a lit box across the roof, instead of New York's advertising
+  // topper, `box` its size (m), `ink` its letters and signAt where it stands (0 the front of the roof, 1 its rear);
+  // roof, doors: painted so; badge: the letters of a dark plate on the doors, or null for none
+  taxi: { body: 'crownVic', roofBox: null, box: null, ink: '#15171a', signAt: 0.45, roof: null, doors: null, paints: [0xffbe14], player: 0xffbe14, badge: 0xffbe14, numbers: ['5J22', '7Y48'], tours: 'SEE NEW YORK FROM THE TOP' },
   boroTaxis: true,
   pickups: true,
+  // stripe & pin: the lines along the sides, or `checks` instead; lights: the light bar's halves, each [lens, light]
+  police: { stripe: 0x1b3d8a, pin: 0x6ba5dc, checks: null, lights: [[0x8e0d14, 0xff1820], [0x0f3c9a, 0x286eff]] },
   plates: {
+    rear: null, // the colour of the plates behind, where it is another
     region: 'NEW YORK',
     bus: { plate: 0xf2b518, ink: 0x182648 },
     // A cab's, a for-hire vehicle's and three passenger plates
@@ -24,6 +29,8 @@ const NEW_YORK_VEHICLES = {
     plate: { bg: '#ffb81c', band: '#0d2244', ink: '#0d2244', top: 'NEW YORK', number: '7Y48', bottom: 'NYC T&LC' }
   },
   bus: {
+    decks: 1,
+    bikeRack: true,
     plain: null, // else up to three { body, stripe, ribbon } the fleet is painted in
     // Eight destination signs: route, destination, badge, lettering
     routes: [
@@ -45,6 +52,7 @@ function cityVehicles(own = {}) {
     ...base, ...own,
     labels: { ...base.labels, ...own.labels },
     taxi: { ...base.taxi, ...own.taxi },
+    police: { ...base.police, ...own.police },
     plates: { ...base.plates, ...own.plates },
     playerTaxi: {
       door: { ...base.playerTaxi.door, ...own.playerTaxi?.door },

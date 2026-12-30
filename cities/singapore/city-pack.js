@@ -1,5 +1,6 @@
 import { FOLLOW_CAMERAS } from '../../engine/city/cameras.js';
 import { createOpenCity } from '../open-city/pack.js';
+import { bumboat } from '../open-city/boats.js';
 import { scenic, orbit } from '../open-city/scenic.js';
 import { GEO } from './js/geodata.js';
 import { buildLandmarks } from './js/landmarks.js';
@@ -8,9 +9,10 @@ import { palettes, street, outline } from './js/looks.js';
 
 const vehicles = {
   labels: { car: 'Taxi' },
-  taxi: { roofBox: '#f4f6f8', paints: [0x1f63c3, 0x1f63c3, 0xf2c200, 0x1f63c3, 0xc9cdd2, 0x1f63c3, 0xc8102e], player: 0x1f63c3, badge: 0xffffff, numbers: ['TAXI', 'TAXI'] },
+  taxi: { body: 'sedan', roofBox: '#f4f6f8', paints: [0x1f63c3, 0x1f63c3, 0xf2c200, 0x1f63c3, 0xc9cdd2, 0x1f63c3, 0xc8102e], player: 0x1f63c3, badge: 0xffffff, numbers: ['TAXI', 'TAXI'] },
   boroTaxis: false,
   pickups: false,
+  police: { stripe: 0x1f3f9c, pin: 0xc8242c },
   plates: {
     region: '',
     bus: { plate: 0x17191c, ink: 0xf2f2ee },
@@ -21,6 +23,8 @@ const vehicles = {
     plate: { bg: '#17191c', ink: '#f2f2ee', top: '', number: 'SHC 7948A', bottom: '' }
   },
   bus: {
+    decks: 2,
+    bikeRack: false,
     plain: [{ body: 0x55a83f, stripe: 0x2f7a30, ribbon: 0xd3ecc6 }],
     routes: [
       ['36', 'ORCHARD / CHANGI AIRPORT', '#1c1c1c', '#ff9d1c'], ['97', 'MARINA CENTRE', '#1c1c1c', '#ff9d1c'], ['106', 'SHENTON WAY', '#1c1c1c', '#ff9d1c'],
@@ -45,6 +49,10 @@ const cameras = (project) => [
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 50, around: [1.2848, 103.8568], radius: 1050, height: 420, look: 90 })
 ];
 
+const boats = [
+  { model: bumboat, speed: 2.4, count: 4, path: [[1.2874, 103.8553], [1.2873, 103.8570], [1.2862, 103.8576], [1.2848, 103.8572], [1.2830, 103.8566], [1.2820, 103.8557], [1.2832, 103.8553], [1.2852, 103.8556], [1.2866, 103.8550]] }
+];
+
 export const CITY_PACK = createOpenCity({
-  geodata: GEO, vehicles, shops, cameras, lighting: TIME_PRESETS, looks: { palettes, street, outline }, buildLandmarks
+  geodata: GEO, vehicles, shops, cameras, boats, lighting: TIME_PRESETS, looks: { palettes, street, outline }, buildLandmarks
 });

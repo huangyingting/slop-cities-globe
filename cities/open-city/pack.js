@@ -10,12 +10,14 @@ import { buildGround } from './ground.js';
 import { buildBuildings } from './buildings.js';
 import { buildStreet } from './street.js';
 import { buildSurroundings } from './surroundings.js';
+import { createBoats } from './boats.js';
 
 /**
  * A playable city from its OpenStreetMap geodata. `buildLandmarks(scene, config)` returns { colliders, footprints,
- * lots (rings), update(elapsed) }; `looks`: { palettes, street, outline } for its walls, streets and surroundings.
+ * lots (rings), update(elapsed) }; `looks`: { palettes, street, outline } for its walls, streets and
+ * surroundings; `boats`: those on its water (boats.js).
  */
-export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, looks, buildLandmarks }) {
+export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, looks, boats = [], buildLandmarks }) {
   const config = createOpenCityConfig(geodata, { vehicles, shops, cameras });
   const { CITY, places } = config;
   const [first] = places;
@@ -71,7 +73,11 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
     build: {
       cityGrid: (scene) => buildGround(scene, config),
       surroundings: (scene) => buildSurroundings(scene, config, looks.outline),
-      landmarks: (scene) => (landmarks = buildLandmarks(scene, config)),
+      landmarks: (scene) => {
+        const built = buildLandmarks(scene, config), sail = createBoats(scene, config, boats);
+        landmarks = { ...built, update: (elapsed) => { built.update?.(elapsed); sail(elapsed); } };
+        return landmarks;
+      },
       cityBlocks: (scene, colliders) => buildBuildings(scene, config, colliders, looks),
       streetDetails: (scene, colliders) => buildStreet(scene, config, colliders, looks.street),
       traffic: createTrafficSystem,
