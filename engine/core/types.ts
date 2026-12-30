@@ -72,6 +72,7 @@ export type HudState = {
   altitude: number; // m
   sound: boolean;
   mapOpen: boolean;
+  touch: boolean; // played by touch, not with keyboard and mouse
   settings: GraphicsSettings;
   fps: number | null; // until measured
   resolution: string;

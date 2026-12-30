@@ -42,6 +42,9 @@ import { resolveVehicleContact } from '../shared/vehicle-physics.js';
 
 // Player models, animation and movement for walking, driving, cycling and flying.
 
+// The helicopter's ceiling (m), well over the tallest towers, and how fast it climbs: faster the higher it is
+const CEILING = 1500;
+const climbSpeed = (y) => 16 + Math.min(18, y * 0.03); // m/s
 const groundCollider = { type: 'ground' };
 
 const CAR_DRIVE = {
@@ -379,7 +382,7 @@ class ThirdPersonControllerManager {
     this.resetInput();
     if (!Number.isFinite(heading)) heading = ent.heading;
     const heli = this.activeMode === 'helicopter';
-    const altitude = heli ? Math.max(0.25, Math.min(380, savedAltitude ?? Math.max(92, ent.position.y))) : 0;
+    const altitude = heli ? Math.max(0.25, Math.min(CEILING, savedAltitude ?? Math.max(92, ent.position.y))) : 0;
     const destination = this.findTeleportPosition(x, z, heading, altitude);
     if (destination) {
       ent.position.x = destination.x;
@@ -1452,7 +1455,7 @@ class ThirdPersonControllerManager {
   updateHelicopter(dt, elapsed) {
     const h = this.entities.helicopter;
     const maxHorizSpeed = 52.0;
-    const maxVertSpeed = 16.0;
+    const maxVertSpeed = climbSpeed(h.position.y);
 
     let fwdInput = 0;
     if (this.keys.forward) fwdInput = this.keys.forward;
@@ -1480,6 +1483,8 @@ class ThirdPersonControllerManager {
       h.verticalSpeed *= Math.max(0, 1 - dt * 3.5);
     }
 
+    h.verticalSpeed = Math.min(h.verticalSpeed, (CEILING - h.position.y) * 0.6); // eases off under the ceiling
+
     h.heading += yawInput * 1.45 * dt;
 
     h.position.x += Math.sin(h.heading) * h.speed * dt;
@@ -1489,7 +1494,7 @@ class ThirdPersonControllerManager {
     if (h.position.y < 0.25) {
       this.reportCollision(h, groundCollider, 'ground', h.position.x, 0.25, h.position.z, 0, 1, 0, -h.verticalSpeed);
     }
-    h.position.y = Math.max(0.25, Math.min(380, h.position.y));
+    h.position.y = Math.max(0.25, Math.min(CEILING, h.position.y));
     this.resolveHorizontalCollision(h.position, 4.5, null, h);
 
     const targetPitch = (h.speed / maxHorizSpeed) * 0.24;

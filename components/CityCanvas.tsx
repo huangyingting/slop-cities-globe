@@ -23,6 +23,7 @@ type Running = {
   world: CityWorld;
   controls: CityControls;
   gamepad: GamepadControls;
+  touch: TouchControls;
   hudAt: number;
   frames: number;
   seconds: number;
@@ -58,6 +59,7 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
       altitude: Math.max(0, Math.round(player.position.y)),
       sound: world.audioSystem.supported && world.audioSystem.enabled,
       mapOpen: world.mapSystem.isFullMapOpen,
+      touch: r.touch.available,
       settings: { ...world.settings },
       fps: r.fps,
       resolution: `${Math.round(gl.domElement.width * scale)} × ${Math.round(gl.domElement.height * scale)}`,
@@ -142,7 +144,8 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
         },
       };
       fitResolution(world);
-      running.current = { city, world, controls, gamepad, hudAt: 0, frames: 0, seconds: 0, fps: null };
+      touch.onAvailabilityChange = () => publish();
+      running.current = { city, world, controls, gamepad, touch, hudAt: 0, frames: 0, seconds: 0, fps: null };
       publish();
       events.current.onReady(controls);
     };
@@ -158,7 +161,6 @@ function CityScene({ cityId, events }: { cityId: string; events: RefObject<CityE
       running.current?.world.dispose();
       running.current = null;
       listeners.dispose();
-      document.body.classList.remove('touch-enabled');
       const freed = new Set<{ dispose: () => void }>();
       scene.traverse((object) => {
         const { geometry, material } = object as THREE.Mesh;

@@ -11,9 +11,10 @@ declare module '@/engine/core/graphics-settings.js' {
 declare module '@/engine/shared/touch-controls.js' {
   export class TouchControls {
     constructor(controllerManager: unknown);
+    /** Whether the city is being played by touch */
     available: boolean;
+    onAvailabilityChange: ((available: boolean) => void) | null;
     setMode(mode: string): void;
-    setEnabled(enabled: boolean): void;
     reset(): void;
   }
 }

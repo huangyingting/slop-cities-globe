@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Bike, CarTaxiFront, Eye, EyeOff, Footprints, Helicopter, LocateFixed, Map as MapIcon, MapPin,
+  ArrowLeft, Bike, CarTaxiFront, Ellipsis, Eye, EyeOff, Footprints, Helicopter, LocateFixed, Map as MapIcon, MapPin,
   Maximize, Minimize, Minus, MoonStar, Plus, Scan, Scooter, Search, SlidersHorizontal, Sun, Sunset, SunDim, Video, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -22,7 +22,7 @@ const TIMES = [
   { value: 'midnight', label: 'Midnight', icon: <MoonStar /> },
 ];
 const KEYS: Record<string, [string, string][]> = {
-  person: [['W S', 'Walk'], ['A D', 'Turn'], ['Shift', 'Run'], ['Space', 'Jump']],
+  person: [['W S', 'Walk'], ['A D', 'Turn'], ['Space', 'Jump']],
   car: [['W S', 'Drive'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['B', 'Horn']],
   cyclist: [['W S', 'Pedal'], ['A D', 'Turn'], ['Space', 'Brake']],
   scooter: [['W S', 'Ride'], ['A D', 'Turn']],
@@ -40,7 +40,7 @@ const EFFECTS: { key: keyof GraphicsSettings; label: string; detail: string }[] 
   { key: 'lensflare', label: 'Lens flare', detail: 'From very bright lights' },
   { key: 'chromatic', label: 'Lens fringing', detail: 'Color at the picture’s edges' },
 ];
-const HINT_TIME = 9000; // ms
+const HINT_TIME = 6000; // ms
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const splitPlace = (place: string) => {
@@ -119,10 +119,24 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
   const followViews = city.cameras.map((c) => ({
     value: c.id, label: c.name, group: c.category === 'follow' ? 'With you' : 'Around the city',
   }));
-  const flying = hud.mode === 'helicopter';
+  const { touch } = hud;
+  const readout = (
+    <span className="hud-readout">
+      <span><b>{hud.speed}</b> km/h</span>
+      {hud.mode === 'helicopter' && <span><b>{hud.altitude}</b> m</span>}
+    </span>
+  );
+  const time = <Select label="Time of day" value={hud.time} options={TIMES} onChange={controls.setTime} />;
+  const camera = <Select label="Camera" value={hud.camera} options={followViews} onChange={controls.setCamera} icon={<Video />} className="hud-camera" />;
+  const map = (
+    <Tooltip label="Map" keys="M">
+      <button type="button" className="chip chip-icon" onClick={() => controls.toggleMap(true)} aria-label="Map"><MapIcon /></button>
+    </Tooltip>
+  );
+  const panelName = touch ? 'Options' : 'Weather and graphics';
 
   return (
-    <div className="hud" data-hidden={hidden} data-map={hud.mapOpen} onClick={releaseFocus}>
+    <div className="hud" data-touch={touch} data-hidden={hidden} data-map={hud.mapOpen} onClick={releaseFocus}>
       <div className="hud-top">
         <div className="hud-where">
           <Tooltip label="Back to the globe" keys="Esc">
@@ -135,53 +149,80 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
         </div>
         <div className="hud-tools">
           {showFps && hud.fps !== null && <span className="hud-fps">{Math.round(hud.fps)} fps</span>}
-          <Select label="Time of day" value={hud.time} options={TIMES} onChange={controls.setTime} />
-          <Select label="Camera" value={hud.camera} options={followViews} onChange={controls.setCamera} icon={<Video />} className="hud-camera" />
-          <Tooltip label="Map" keys="M">
-            <button type="button" className="chip chip-icon" onClick={() => controls.toggleMap(true)} aria-label="Map"><MapIcon /></button>
-          </Tooltip>
-          <Tooltip label={hud.sound ? 'Mute' : 'Turn sound on'} keys="N">
-            <button type="button" className="chip chip-icon" onClick={controls.toggleSound} aria-label="Sound" aria-pressed={hud.sound}>
-              {hud.sound ? <Volume2 /> : <VolumeX />}
-            </button>
-          </Tooltip>
-          <Tooltip label="Weather and graphics" keys="G">
-            <button type="button" className="chip chip-icon" onClick={() => setPanel((p) => !p)} aria-label="Weather and graphics" aria-expanded={panel}>
-              <SlidersHorizontal />
-            </button>
-          </Tooltip>
-          <FullscreenButton />
+          {touch ? (
+            <>
+              {map}
+              <button type="button" className="chip chip-icon" onClick={() => setPanel((p) => !p)} aria-label="Options" aria-expanded={panel}><Ellipsis /></button>
+            </>
+          ) : (
+            <>
+              {time}
+              {camera}
+              {map}
+              <Tooltip label={hud.sound ? 'Mute' : 'Turn sound on'} keys="N">
+                <button type="button" className="chip chip-icon" onClick={controls.toggleSound} aria-label="Sound" aria-pressed={hud.sound}>
+                  {hud.sound ? <Volume2 /> : <VolumeX />}
+                </button>
+              </Tooltip>
+              <Tooltip label="Weather and graphics" keys="G">
+                <button type="button" className="chip chip-icon" onClick={() => setPanel((p) => !p)} aria-label="Weather and graphics" aria-expanded={panel}>
+                  <SlidersHorizontal />
+                </button>
+              </Tooltip>
+              <FullscreenButton />
+            </>
+          )}
         </div>
       </div>
 
       <div className="hud-bottom">
-        <div className="hud-modes" role="radiogroup" aria-label="How to get around">
-          {city.modes.map((mode, i) => (
-            <Tooltip key={mode.id} label={mode.label} keys={String(i + 1)} side="top">
-              <button type="button" role="radio" aria-checked={hud.mode === mode.id} aria-label={mode.label} onClick={() => controls.setMode(mode.id)}>
-                {MODE_ICONS[mode.id]}
-                <span>{mode.label}</span>
-              </button>
-            </Tooltip>
-          ))}
-        </div>
-        <div className="hud-speed">
-          {flying && <div className="hud-altitude"><b>{hud.altitude}</b> m up</div>}
-          <div><b>{hud.speed}</b> km/h</div>
-        </div>
+        {touch ? (
+          <div className="hud-modes">
+            <Select
+              label="How to get around" value={hud.mode} onChange={controls.setMode}
+              options={city.modes.map((mode) => ({ value: mode.id, label: mode.label, icon: MODE_ICONS[mode.id] }))}
+            />
+            {readout}
+          </div>
+        ) : (
+          <div className="hud-modes" role="radiogroup" aria-label="How to get around">
+            {city.modes.map((mode, i) => {
+              const on = hud.mode === mode.id;
+              return (
+                <Tooltip key={mode.id} label={mode.label} keys={String(i + 1)} side="top">
+                  <button type="button" role="radio" aria-checked={on} aria-label={mode.label} onClick={() => controls.setMode(mode.id)}>
+                    {MODE_ICONS[mode.id]}
+                    {on && <span>{mode.label}</span>}
+                    {on && readout}
+                  </button>
+                </Tooltip>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      <div className="hud-hint" data-visible={hintFor === hud.mode && !hud.mapOpen}>
+      <div className="hud-hint" data-visible={hintFor === hud.mode && !hud.mapOpen && !touch}>
         {(KEYS[hud.mode] || []).map(([key, action]) => <span key={key}><kbd>{key}</kbd> {action}</span>)}
       </div>
 
       {panel && (
-        <aside className="panel" aria-label="Weather and graphics">
+        <aside className="panel" aria-label={panelName}>
           <header>
-            <h2>Weather and graphics</h2>
+            <h2>{panelName}</h2>
             <button type="button" className="icon-button" onClick={() => setPanel(false)} aria-label="Close"><X /></button>
           </header>
           <div className="panel-body">
+            {touch && (
+              <section className="panel-view">
+                <div>{time}{camera}</div>
+                <Switch label="Sound" checked={hud.sound} onChange={controls.toggleSound} />
+                <div>
+                  <button type="button" className="chip" onClick={() => { setPanel(false); setHidden(true); }}><EyeOff /> Hide interface</button>
+                  <FullscreenButton />
+                </div>
+              </section>
+            )}
             <section>
               <Slider label="Rain" value={settings.rain} min={0} max={1} step={0.05} format={percent} onChange={(rain) => controls.setGraphics({ rain })} />
               <Slider label="Wet streets" value={settings.wetness} min={0} max={1} step={0.05} format={percent} onChange={(wetness) => controls.setGraphics({ wetness })} />
@@ -211,14 +252,16 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
               ))}
               <Switch label="Show frame rate" checked={showFps} onChange={setShowFps} />
             </section>
-            <section>
-              <h3>Keys</h3>
-              <dl className="keys">
-                {[...(KEYS[hud.mode] || []), ...COMMON_KEYS].map(([key, action]) => (
-                  <div key={key}><dt><kbd>{key}</kbd></dt><dd>{action}</dd></div>
-                ))}
-              </dl>
-            </section>
+            {!touch && (
+              <section>
+                <h3>Keys</h3>
+                <dl className="keys">
+                  {[...(KEYS[hud.mode] || []), ...COMMON_KEYS].map(([key, action]) => (
+                    <div key={key}><dt><kbd>{key}</kbd></dt><dd>{action}</dd></div>
+                  ))}
+                </dl>
+              </section>
+            )}
           </div>
         </aside>
       )}
@@ -228,7 +271,7 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
           <button type="button" className="chip chip-icon hud-show" onClick={() => setHidden(false)} aria-label="Show the interface"><Eye /></button>
         </Tooltip>
       )}
-      {panel && !hidden && (
+      {panel && !hidden && !touch && (
         <button type="button" className="chip hud-hide" onClick={() => { setPanel(false); setHidden(true); }}><EyeOff /> Hide interface</button>
       )}
     </div>
@@ -277,10 +320,11 @@ export function GameSurfaces({ controls, cityName }: { controls: CityControls | 
       </div>
 
       <section id="touch-controls" aria-label="Touch controls" hidden suppressHydrationWarning>
-        <div id="touch-stick" role="group" aria-label="Drag to move and turn"><span id="touch-stick-knob" /></div>
+        <div id="touch-stick" role="group"><span id="touch-stick-knob" /></div>
         <div className="touch-actions">
-          <button type="button" data-touch-action="up" hidden suppressHydrationWarning><ArrowUp aria-hidden /><span data-touch-label="up" /></button>
-          <button type="button" data-touch-action="down" hidden suppressHydrationWarning><ArrowDown aria-hidden /><span data-touch-label="down" /></button>
+          {['backward', 'forward', 'down', 'up'].map((action) => (
+            <button key={action} type="button" data-touch-action={action} hidden />
+          ))}
         </div>
       </section>
     </>
