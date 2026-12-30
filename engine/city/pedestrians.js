@@ -36,7 +36,7 @@ import {
 import { withPreviousPosition } from './tsl-materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RAGDOLL_POINTS } from './ragdoll.js';
-import { prand } from '../../../engine/shared/random.js';
+import { prand } from '../shared/random.js';
 
 // Skinned characters for pedestrian-system.js and the player controllers.
 // Each crowd level uses one instanced draw, with 15-bone poses in a storage buffer and seeded appearance.

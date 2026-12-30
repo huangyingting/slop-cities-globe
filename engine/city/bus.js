@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { cityUniforms } from './tsl-materials.js';
+import { CITY } from './active-city.js';
 import {
   Fn,
   If,
@@ -310,7 +311,7 @@ function createBusWheelMaterial() {
   return mat;
 }
 
-let _busLoftedMat = null;
+const _busLoftedMats = new Map(); // by city
 
 // The saloon of a 40-ft low-floor bus (metres, bus space): a low floor from the front door to the rear door, then
 // two steps up to the raised rear section over the drive axle; side-facing seats behind the front wheels (where the
@@ -541,7 +542,9 @@ function busInterior(o, d, hash) {
  *   2: Classic MTA White & Blue Stripe livery (pearl white body, vivid blue belt stripe & cyan ribbon)
  */
 function createLoftedBusMaterial() {
-  if (_busLoftedMat) return _busLoftedMat;
+  if (_busLoftedMats.has(CITY.id)) return _busLoftedMats.get(CITY.id);
+  const { plain } = CITY.vehicles.bus;
+  const { plate: plateColor, ink: plateInk } = CITY.vehicles.plates.bus;
   const s = BUS_SPEC;
   const p = attribute('position', 'vec3');
   const n = attribute('normal', 'vec3');
@@ -610,13 +613,13 @@ function createLoftedBusMaterial() {
       )
     )
   );
-  const isSBS = vVariant.x;
-  const isLegacy = vVariant.y;
+  const isSBS = plain ? float(0.0) : vVariant.x;
+  const isLegacy = plain ? one : vVariant.y;
 
   const front = smoothstep(0.15, 0.42, n.z).mul(smoothstep(s.zFront - 0.98, s.zFront - 0.9, p.z)).mul(isBody);
   const rear = smoothstep(0.15, 0.42, n.z.negate()).mul(smoothstep(s.zRear + 0.98, s.zRear + 0.9, p.z)).mul(isBody);
   const side = smoothstep(0.45, 0.72, abs(n.x)).mul(isSkin);
-  const curb = step(p.x, 0.0);
+  const curb = CITY.driveSide === 'left' ? step(0.0, p.x) : step(p.x, 0.0); // the doors' side
 
   // 1. Front mask: unified black Xcelsior windshield + destination sign surround, split windshield glass & wipers
   const frontMaskEdge = rBoxEdge(p.x, p.y.sub(1.97), 1.22, 0.8, 0.15, invX, invY);
@@ -718,7 +721,6 @@ function createLoftedBusMaterial() {
   const mtaSkyBlue = color(0x1a88e0);
   const sbsCyan = color(0x1fb8d0);
   const mtaGold = color(0xf0b21a);
-  const mtaWhite = color(0xedf1f6);
 
   // Upper-front gold & sky-blue swoop arc (from z = 0.8..4.55 above the windows); filtered across its slope
   const uArc = p.z.sub(2.65).div(1.95);
@@ -766,14 +768,19 @@ function createLoftedBusMaterial() {
   // Assemble Classic / Legacy White & Blue Stripe livery
   const blueStripe = band(p.y.sub(1.04), 0.145, invY);
   const cyanRibbon = band(p.y.sub(0.8325), 0.0125, invY);
-  const legacyLivery = mix(mix(mtaWhite, color(0x0055b3), blueStripe), color(0x00a4e4), cyanRibbon);
+  // (or a city's own paints, each on a share of its buses)
+  const paints = plain ?? [{ body: 0xedf1f6, stripe: 0x0055b3, ribbon: 0x00a4e4 }];
+  const painted = (part) => paints.slice(1).reduce(
+    (col, paint, i) => mix(col, color(paint[part]), step(0.5, i ? vVariant.y : vVariant.x)), color(paints[0][part])
+  );
+  const legacyLivery = mix(mix(painted('body'), painted('stripe'), blueStripe), painted('ribbon'), cyanRibbon);
 
   const skirt = covAt(0.415, p.y, invY);
   const livery = mix(mix(modernLivery, legacyLivery, isLegacy), color(0x181c22), skirt).mul(shadeY).mul(0.82);
 
   // Front MTA circular badge, SBS front lettering band, wheelchair icon & front/rear NY license plates
   const dMta = length(vec2(p.x, p.y.sub(0.95)));
-  const mtaOuter = covAt(0.102, dMta, invXY).mul(front);
+  const mtaOuter = covAt(0.102, dMta, invXY).mul(front).mul(plain ? 0 : 1);
   const mtaBlueCut = smoothstep(-0.015, -0.035, p.x.add(p.y.sub(0.95).mul(0.22))).add(
     mix(float(0.48), smoothstep(0.42, 0.62, fract(p.x.add(p.y.mul(0.25)).mul(16.0))), fineFade(fwX))
       .mul(band(p.y.sub(0.95), 0.042, invY))
@@ -841,7 +848,7 @@ function createLoftedBusMaterial() {
   body = mix(body, color(0x9e0e16), max(tailLamp, max(highBrake, rearIdLamps)));
   body = mix(body, color(0xd86e18), turnRear);
   body = mix(body, color(0xe8eef4), reverse);
-  body = mix(body, mix(color(0xf2b518), color(0x182648), plateText.mul(0.65)), plate);
+  body = mix(body, mix(color(plateColor), color(plateInk), plateText.mul(0.65)), plate);
   body = mix(body, glassTint, glass);
 
   const col = mix(mix(body, color(0x191d22), isTrim), color(0xd0d5dc), isPod);
@@ -877,7 +884,7 @@ function createLoftedBusMaterial() {
     .add(color(0xff9a14).mul(max(turnFront, turnRear).mul(blink).mul(2.2)))
     .add(color(0xff0c14).mul(tailLamp.mul(brake.mul(1.6).add(0.75)).add(highBrake.mul(brake.mul(1.8))).add(rearIdLamps.mul(night))));
 
-  _busLoftedMat = mat;
+  _busLoftedMats.set(CITY.id, mat);
   return mat;
 }
 

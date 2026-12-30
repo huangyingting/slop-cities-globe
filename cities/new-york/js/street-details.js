@@ -14,7 +14,7 @@ import {
   BLOCKS,
   LANDMARK_SITES
 } from './city-config.js';
-import { cityUniforms, createSteamMaterial, createTreeGrateMaterial, createTreeMaterial, createGodRayMaterial } from './tsl-materials.js';
+import { cityUniforms, createSteamMaterial, createTreeGrateMaterial, createTreeMaterial, createGodRayMaterial } from '../../../engine/city/tsl-materials.js';
 import { createTreeField } from '../../../engine/shared/trees.js';
 import { REAL_TREES } from './tree-geodata.js';
 import { placeStreetTrees } from './tree-placements.js';

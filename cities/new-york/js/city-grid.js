@@ -56,8 +56,8 @@ import {
   createParkWallMaterial,
   createParkLampPoolMaterial,
   createTunnelShadeMaterial
-} from './tsl-materials.js';
-import { createRoadPaintChunkBuilder } from './road-paint.js';
+} from '../../../engine/city/tsl-materials.js';
+import { createRoadPaintChunkBuilder } from '../../../engine/city/road-paint.js';
 import { pointInPolygon, polygonArea, polygonBounds } from '../../../engine/shared/polygon.js';
 import { prand, minStdRandom } from '../../../engine/shared/random.js';
 import { batchStaticGroupMeshes, geometryFromArrays } from '../../../engine/shared/batching.js';

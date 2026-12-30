@@ -3,10 +3,11 @@ import {
   ALL_STREETS,
   ISLAND_BOUNDS,
   getIslandBoundsAtZ,
-  BLOCKS
-} from './city-config.js';
-import { GEO } from './nyc-geodata.js';
-import { polygonBoxOverlaps } from '../../../engine/shared/building-collision.js';
+  BLOCKS,
+  CITY,
+  GEO
+} from './active-city.js';
+import { polygonBoxOverlaps } from '../shared/building-collision.js';
 
 // Drivable road graph derived from the ground layout that city-grid.js actually builds: avenue corridors
 // between the raised curbs, cross-street gaps between curb rows, lanes that keep clear of medians, plazas
@@ -17,13 +18,25 @@ import { polygonBoxOverlaps } from '../../../engine/shared/building-collision.js
 // (rx, rz) = (-dz, dx). Lanes are lateral offsets to the right of the centreline, sorted left to right.
 
 const CELL = 32;
-const Z_MIN = Math.floor(ISLAND_BOUNDS.minZ) - 20; // the detailed island, ~129th St to the Battery
-const Z_MAX = Math.ceil(ISLAND_BOUNDS.maxZ) + 20;
 const LANE_CLEAR = 1.2; // half width each lane keeps free of obstacles
 const CROSSWALK = 2.5; // depth between an intersection box and its stop lines
 const SHORE_MARGIN = 6;
 
 function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
+  const Z_MIN = Math.floor(ISLAND_BOUNDS.minZ) - 20;
+  const Z_MAX = Math.ceil(ISLAND_BOUNDS.maxZ) + 20;
+  // A city built from OpenStreetMap: curving streets followed within a metre (4b) and U-turns at dead ends (6.)
+  const openCity = CITY.open;
+  // The side traffic keeps to: a two-way road's lanes run right of its centreline, or left of it, and the turn across
+  // the oncoming lanes is the left one, or the right one
+  const keepLeft = CITY.driveSide === 'left';
+  const ACROSS = keepLeft ? 'R' : 'L';
+  // Lane offsets measured to the right (sorted left to right), kept to the side traffic keeps to
+  const keepSide = (offsets) => (keepLeft ? offsets.map((o) => -o).reverse() : offsets);
+  const besideCentre = (lanes) => (keepLeft
+    ? lanes.map((o) => o - lanes[lanes.length - 1] - 1.8)
+    : lanes.map((o) => o - lanes[0] + 1.8));
+
   // 1. Spatial hash of ground footprints: curbs bound the roads, everything else also blocks pedestrians
   const hash = new Map();
   const cellKey = (ix, iz) => (ix + 512) * 1024 + iz + 512;
@@ -37,7 +50,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
       }
     }
   }
-  for (const r of sidewalks) insert({ minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ, curb: true });
+  for (const r of sidewalks) insert({ minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ, polygon: r.polygon, curb: true });
   for (const r of obstacles) insert(r);
 
   // Calls fn(rect) for every footprint overlapping the box until fn returns true
@@ -302,7 +315,9 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     }
     // Links the grid already carries: most of their length runs along an avenue (north-south) or a cross street
     const links = [];
-    for (const [a, b, ni, w, lanes, dir, inner] of RG.links) {
+    // (an OpenStreetMap city's links carry their level: viaducts & tunnels have no road deck to drive on)
+    for (const [a, b, ni, w, lanes, dir, inner, , level = 0] of RG.links) {
+      if (level !== 0) continue;
       const pts = [pos[a]];
       for (let k = 0; k < inner.length; k += 2) pts.push({ x: inner[k], z: inner[k + 1] });
       pts.push(pos[b]);
@@ -396,7 +411,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
         const lanes = laneOffsets(half) || [0];
         return { half, axis, fwd: l.dir > 0 ? lanes : [], back: l.dir < 0 ? lanes : [] };
       }
-      const each = half >= 8.5 ? [1.8, 5.4] : [1.8];
+      const each = keepSide(half >= 8.5 ? [1.8, 5.4] : [1.8]);
       return { half, axis, fwd: each, back: each };
     }
     const DEG = Math.PI / 180;
@@ -406,8 +421,10 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
       if (A === B) continue;
       const pts = [{ x: A.x, z: A.z }, ...l.pts.slice(1, -1), { x: B.x, z: B.z }];
       // stations along it: the ends and every bend over 12° at least 15 m from the last station and from the far end
+      // (in an OpenStreetMap city also wherever its long gentle curves stray over a metre from the straight line on)
       const stations = [A];
       let last = pts[0];
+      let lastK = 0;
       let rest = l.len;
       for (let k = 1; k < pts.length - 1; k++) {
         const p1 = pts[k];
@@ -416,11 +433,13 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
         rest -= Math.hypot(p1.x - pts[k - 1].x, p1.z - pts[k - 1].z);
         let turn = Math.abs(Math.atan2(p2.z - p1.z, p2.x - p1.x) - Math.atan2(p1.z - last.z, p1.x - last.x));
         if (turn > Math.PI) turn = 2 * Math.PI - turn;
-        if (turn < 12 * DEG || d0 < 15 || rest < 15) continue;
+        const strays = openCity && d0 >= 8 && rest >= 8 && strayFromChord(pts, lastK, k + 1) > 1.0;
+        if (!strays && (turn < 12 * DEG || d0 < 15 || rest < 15)) continue;
         const s = { x: p1.x, z: p1.z, hx: 0, hz: 0, signal: false, in: [], out: [], general: true, shape: true };
         nodes.push(s);
         stations.push(s);
         last = p1;
+        lastK = k;
       }
       stations.push(B);
       const lanes = lanesOf(l);
@@ -492,7 +511,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     edges.push({ from, to, axis, x0, z0, dx, dz, rx: -dz, rz: dx, span, half, lanes: open.sort((p, q) => p - q), moves: [], general: true, cand: lanes, divided: !!divided });
   }
   // A divided road drawn as two one-way roadways between the same two junctions (most of the Bowery) runs both ways
-  // along one centreline here: each way keeps to the right of it, as on a two-way street, and the road is as wide as
+  // along one centreline here: each way keeps to its side of it, as on a two-way street, and the road is as wide as
   // both roadways
   const travel = (r) => (r.fwd.length ? [r.from, r.to] : [r.to, r.from]);
   const oneWays = new Map(); // node -> next node -> the one-way run from one to the other
@@ -509,9 +528,9 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     if (!o || o.divided) continue;
     for (const q of [r, o]) {
       const lanes = q.fwd.length ? q.fwd : q.back;
-      const right = lanes.map((x) => x - lanes[0] + 1.8); // as on a two-way street, from 1.8 m right of the centreline
-      if (q.fwd.length) q.fwd = right;
-      else q.back = right;
+      const beside = besideCentre(lanes); // as on a two-way street, from 1.8 m off the centreline
+      if (q.fwd.length) q.fwd = beside;
+      else q.back = beside;
       q.divided = true;
     }
     r.half = o.half = r.half + o.half;
@@ -535,7 +554,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
   // ...and where only some of the junctions on both sides of its median became one (Pike St), the stretches of its two
   // roadways that run on top of each other the same way
   {
-    const oneWay = edges.filter((e) => e.general && !e.divided && e.cand[0] <= 0); // lanes about its centreline
+    const oneWay = edges.filter((e) => e.general && !e.divided && e.cand[0] <= 0 && e.cand[e.cand.length - 1] >= 0); // lanes about its centreline
     const cells = new Map(); // 16 m cells -> the one-way edges passing within 4 m
     oneWay.forEach((e, i) => {
       e.oneWay = i;
@@ -583,7 +602,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
       }
     }
     for (const [e, other] of partner) {
-      e.lanes = e.cand.map((o) => o - e.cand[0] + 1.8).filter((o) => laneOpen(e.x0, e.z0, e.dx, e.dz, e.span, o));
+      e.lanes = besideCentre(e.cand).filter((o) => laneOpen(e.x0, e.z0, e.dx, e.dz, e.span, o));
       e.half += other;
       if (e.half >= 7.25) e.axis = 'ave'; // as wide as a major road (see lanesOf)
       e.divided = true;
@@ -598,7 +617,11 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
       if (!outsOf.has(e.from)) outsOf.set(e.from, []);
       outsOf.get(e.from).push(e);
     }
-    const live = largestComponent(edges, (e) => (outsOf.get(e.to) || []).filter((f) => f.to !== e.from && e.dx * f.dx + e.dz * f.dz >= -0.5));
+    const live = largestComponent(edges, (e) => {
+      const outs = outsOf.get(e.to) || [];
+      const onward = outs.filter((f) => f.to !== e.from && e.dx * f.dx + e.dz * f.dz >= -0.5);
+      return openCity && !onward.length ? outs.filter((f) => f.to === e.from) : onward;
+    });
     for (const e of edges) e.live = live.has(e);
   }
   const liveArm = (a) => !!((a.in && a.in.live) || (a.out && a.out.live));
@@ -826,10 +849,15 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
   for (const e of edges) e.from.out.push(e);
   for (const e of edges) {
     const n = e.lanes.length;
+    // At a dead end, an OpenStreetMap city (with its cul-de-sacs, and streets cut off where its map ends) turns round:
+    // a U-turn, across the oncoming lanes
+    const reverses = (f) => f.to === e.from || e.dx * f.dx + e.dz * f.dz < -0.5;
+    const turnaround = openCity && e.to.out.every(reverses);
     for (const f of e.to.out) {
-      if (f.to === e.from || e.dx * f.dx + e.dz * f.dz < -0.5) continue;
+      const uturn = turnaround && f.to === e.from;
+      if (!uturn && reverses(f)) continue;
       const cross = e.dx * f.dz - e.dz * f.dx;
-      e.moves.push({ to: f, turn: cross > 0.5 ? 'R' : cross < -0.5 ? 'L' : 'S', cross, out: new Array(n).fill(-1) });
+      e.moves.push({ to: f, turn: uturn ? ACROSS : cross > 0.5 ? 'R' : cross < -0.5 ? 'L' : 'S', cross, uturn, out: new Array(n).fill(-1) });
     }
     // the straightest first: where a road forks, the branch going most nearly straight on keeps most of its lanes
     const ahead = (m) => e.dx * m.to.dx + e.dz * m.to.dz;
@@ -1023,8 +1051,22 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
 
   // 8. Signalized intersections are exactly the ones with signal heads (street-details.js)
   for (const s of signalIntersections) {
-    const n = nodes.find((m) => Math.abs(m.x - s.x) < 6 && Math.abs(m.z - s.z) < 6); // same tolerance as nodeAt
-    if (n) n.signal = true;
+    if (!openCity) {
+      const n = nodes.find((m) => Math.abs(m.x - s.x) < 6 && Math.abs(m.z - s.z) < 6); // same tolerance as nodeAt
+      if (n) n.signal = true;
+      continue;
+    }
+    // Mapped signals stand by the stop lines of the junction they belong to
+    let near = null;
+    let nearest = 28;
+    for (const n of nodes) {
+      const d = Math.hypot(n.x - s.x, n.z - s.z);
+      if (d < nearest && !n.shape && n.in.length > 1 && n.in.length + n.out.length > 3) {
+        nearest = d;
+        near = n;
+      }
+    }
+    if (near) near.signal = true;
   }
 
   // 9. Sides & right of way at each node, for traffic.js. Its arms are its sides (one crosswalk and approach each): a
@@ -1057,7 +1099,17 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
   }
 
   const isRoadClear = (x, z, clear = 0.15) => !blockedOnStreet(x, z, clear);
-  return { nodes, edges, paintEdges, connector, curvePoint, walkable, onSidewalk, isRoadClear };
+  return { nodes, edges, paintEdges, connector, curvePoint, walkable, onSidewalk, isRoadClear, keepLeft, across: ACROSS };
+}
+
+// The farthest that points i0 + 1 .. i1 - 1 of a polyline lie from the chord between points i0 and i1
+function strayFromChord(pts, i0, i1) {
+  const a = pts[i0];
+  const b = pts[i1];
+  const L = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9;
+  let far = 0;
+  for (let i = i0 + 1; i < i1; i++) far = Math.max(far, Math.abs((pts[i].x - a.x) * (b.z - a.z) - (pts[i].z - a.z) * (b.x - a.x)) / L);
+  return far;
 }
 
 // The largest strongly connected set of `list` (a Set), going on from item e to the items next(e)

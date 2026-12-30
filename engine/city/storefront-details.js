@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 import { Fn, float, vec2, vec3, color, uv, attribute, texture, normalLocal, abs, fract, step, smoothstep, mix, min, luminance } from 'three/tsl';
 import { cityUniforms, storefrontLabel, STOREFRONTS, SHOP_NIGHT, shopNightFactor } from './tsl-materials.js';
 import { AWNING_PROJECTION } from './building-details.js';
-import { flagRange } from '../../../engine/shared/batching.js';
+import { flagRange } from '../shared/batching.js';
 
 // Shop awnings, blade signs and the lights under the awnings, for the shops the storefront material paints: each awning
 // record (building-details.js) carries the name and opening hours of the shop it hangs on, so the awning, its blade sign

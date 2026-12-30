@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { buildRoadNetwork } from './road-network.js';
 import { createPedestrianSystem } from './pedestrian-system.js';
-import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from '../../../engine/shared/vehicle-physics.js';
+import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from '../shared/vehicle-physics.js';
 import { createMover, vehicleShape } from './ragdoll.js';
-import { signalPhase, walkSignal } from './city-config.js';
+import { signalPhase, walkSignal, CITY } from './active-city.js';
 import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './tsl-materials.js';
 import {
   HEADLIGHTS,
@@ -13,8 +13,8 @@ import {
   headlightBeamScale,
   headlightDistance
 } from './vehicle-lights.js';
-import { minStdRandom } from '../../../engine/shared/random.js';
-import { flagRange } from '../../../engine/shared/batching.js';
+import { minStdRandom } from '../shared/random.js';
+import { flagRange } from '../shared/batching.js';
 import {
   BODY_SPECS,
   buildCarGeometry,
@@ -112,17 +112,7 @@ function createBusDestinationTexture() {
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#090b10';
   ctx.fillRect(0, 0, 512, 512);
-  const routes = [
-    ['M101', '3 AV / HARLEM', '#0058b8', '#ff9d1c'],
-    ['M15', '+SELECT BUS / SOUTH FERRY', '#009ad6', '#46d8ff'],
-    ['M42', '42 ST PIER / UN', '#0058b8', '#ff9d1c'],
-    ['M1', '5 AV / HARLEM', '#0058b8', '#ff9d1c'],
-    ['M7', 'COLUMBUS AV / 14 ST', '#0058b8', '#ff9d1c'],
-    ['M60', '+SBS / LAGUARDIA', '#009ad6', '#46d8ff'],
-    ['M4', 'MADISON AV / CLOISTERS', '#0058b8', '#ff9d1c'],
-    ['M104', 'BROADWAY / TIMES SQ', '#0058b8', '#ff9d1c']
-  ];
-  routes.forEach(([route, dest, badgeBg, textCol], idx) => {
+  CITY.vehicles.bus.routes.forEach(([route, dest, badgeBg, textCol], idx) => {
     const y0 = idx * 64;
     ctx.fillStyle = '#0b0e14';
     ctx.fillRect(6, y0 + 8, 500, 48);
@@ -136,7 +126,7 @@ function createBusDestinationTexture() {
     ctx.fillStyle = textCol;
     ctx.font = '800 25px JetBrains Mono, monospace';
     ctx.textAlign = 'left';
-    ctx.fillText(dest, 152, y0 + 33);
+    ctx.fillText(dest, 152, y0 + 33, 348);
   });
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -242,6 +232,9 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   // 0. ROAD NETWORK
   // =========================================================================
   const network = buildRoadNetwork(sidewalks, obstacles, signalIntersections);
+  // The turn across the oncoming lanes: the left one, or the right one where traffic keeps left
+  const ACROSS = network.across;
+  const KEEP = network.keepLeft ? -1 : 1;
   const { nodes, edges, connector, curvePoint } = network;
 
   // Sides of an intersection (road-network.js step 9): a grid intersection's are 0 east, 1 west, 2 south, 3 north;
@@ -297,7 +290,8 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   carWheelRightGeo.setAttribute('wheelStyle', carWheelStyles);
   const carWheelMat = createCarWheelMaterial({ instanced: true });
 
-  const taxiYellow = new THREE.Color(0xffbe14);
+  const taxiPaints = CITY.vehicles.taxi.paints.map((hex) => new THREE.Color(hex));
+  let taxis = 0;
   const boroGreen = new THREE.Color(0x5cae3e);
   const policeWhite = new THREE.Color(0xf6f9fc);
   // NYC street fleet palettes: white/black/grey/silver dominate with TLC black cars, blue/red/green accents,
@@ -380,7 +374,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   for (let i = 0; i < NUM_CARS; i++) {
     const isPolice = (i % 50) === 6 || (i % 100) === 56;
-    const isBoroTaxi = !isPolice && (i % 25) === 3;
+    const isBoroTaxi = CITY.vehicles.boroTaxis && !isPolice && (i % 25) === 3;
     let bodyType = FLEET_MIX[i % FLEET_MIX.length];
     if (isPolice) bodyType = (i % 100) === 56 ? 'suv' : 'sedan';
     else if (isBoroTaxi) bodyType = i % 2 === 0 ? 'suv' : 'sedan';
@@ -388,7 +382,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     let col;
     let style;
     if (bodyType === 'taxi') {
-      col = taxiYellow;
+      col = taxiPaints[taxis++ % taxiPaints.length];
       style = carStyleCode({ livery: 0, metallic: 0, trim: 0, wheel: i % 2 });
     } else if (isPolice) {
       col = policeWhite;
@@ -733,7 +727,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const f = v.move.to;
     touchNode(e.to).box[e.axisIndex]++;
     if (!v.conn || v.cs < v.half + 2.5) e.to.crossing[e.inSide]++; // until its tail is past the crosswalk on its way in
-    if (v.move.turn !== 'L') touchEdge(e).through++;
+    if (v.move.turn !== ACROSS) touchEdge(e).through++;
     if (!v.yielding) cross(v);
     occupy(f.occ[v.out], v, v.conn ? v.cs - v.conn.len : v.s - e.len - connector(e, v.lane, f, v.out).len);
   }
@@ -741,7 +735,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   // ...and, unless still waiting inside to turn left, the oncoming lanes and the crosswalk on its way out
   function cross(v) {
     const e = v.edge;
-    if (v.move.turn === 'L') touchEdge(e).lefts++;
+    if (v.move.turn === ACROSS) touchEdge(e).lefts++;
     touchNode(e.to).crossing[v.move.to.outSide]++;
     v.yielding = false;
   }
@@ -1022,7 +1016,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const red = o.to.signal && phaseOf(o) === 'red';
     for (const list of o.occ) {
       const lead = leadOf(list);
-      if (!lead || (lead.v.edge === o && lead.v.move.turn === 'L')) continue;
+      if (!lead || (lead.v.edge === o && lead.v.move.turn === ACROSS)) continue;
       if (red && !lead.v.isPolice) continue;
       if (!canStop(lead, o, impatient)) return true;
       const u = lead.v;
@@ -1033,15 +1027,15 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
   }
 
   // How far along curve c, out of two-way edge e, v can pull forward before its front corner reaches the
-  // oncoming lanes (left of the centre line): where it waits for a gap to turn left
+  // oncoming lanes (across the centre line): where it waits for a gap to turn
   const corner = { x: 0, z: 0, dx: 0, dz: 1 };
   function yieldPoint(v, c, e) {
     let cs = 0;
     for (; cs < c.len; cs += 0.5) {
       curvePoint(c, cs + v.half, corner);
-      const x = corner.x + corner.dz * v.halfWidth;
-      const z = corner.z - corner.dx * v.halfWidth;
-      if ((x - e.x0) * e.rx + (z - e.z0) * e.rz < 0.3) break;
+      const x = corner.x + corner.dz * v.halfWidth * KEEP;
+      const z = corner.z - corner.dx * v.halfWidth * KEEP;
+      if (((x - e.x0) * e.rx + (z - e.z0) * e.rz) * KEEP < 0.3) break;
     }
     return cs - 0.5;
   }
@@ -1104,7 +1098,7 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
 
   // Must v, pulled into the intersection to turn, wait there: for people crossing its way out (`peds`) or, turning
   // left, for oncoming traffic?
-  const holdsOn = (v, peds) => peds || (v.move.turn === 'L' && yieldOncoming(v.edge.opposite, false));
+  const holdsOn = (v, peds) => peds || (v.move.turn === ACROSS && yieldOncoming(v.edge.opposite, false));
 
   // Of two vehicles on the same road headed for the same lane, the one whose front is nearer the line goes first (by
   // the front: a bus waiting at the line goes before the cars that pull up beside it)
@@ -1216,9 +1210,9 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     // traffic, short of the oncoming lanes until there is a gap. The light changing stops both for it at the latest.
     const c = connector(e, v.lane, f, j);
     const first = n.signal && (!v.isPolice || phase === 'green') && m.turn !== 'S' && !lead;
-    const across = m.turn === 'L' && !!e.opposite;
+    const across = m.turn === ACROSS && !!e.opposite;
     const wait = first ? (across ? yieldPoint(v, c, e) : c.len - 3 - v.half) : -1; // < 0: no room inside to wait
-    if (m.turn === 'L' ? across && wait < 0 && yieldOncoming(e.opposite, v.wait > 8, v) : e.opposite && e.opposite.lefts > 0) return false;
+    if (m.turn === ACROSS ? across && wait < 0 && yieldOncoming(e.opposite, v.wait > 8, v) : e.opposite && e.opposite.lefts > 0) return false;
     if ((n.signal ? v.isPolice && phase !== 'green' : e.axisIndex !== 0) && yieldToCrossTraffic(v, n)) return false;
     // nobody on the crosswalks while it passes over them, on the way in and on the way out, and a free place to
     // clear the intersection to, taking turns with lanes merging into it
@@ -2590,8 +2584,8 @@ function createHighwayTraffic(scene, lanes, crunch = () => {}) {
   const KINDS = Object.keys(CAR_KINDS);
   const PALETTES = {
     taxi: [
-      { hex: 0xffbe14, style: carStyleCode({ livery: 0, metallic: 0, trim: 0, wheel: 0 }) },
-      { hex: 0xffbe14, style: carStyleCode({ livery: 0, metallic: 0, trim: 0, wheel: 1 }) }
+      { hex: CITY.vehicles.taxi.paints[0], style: carStyleCode({ livery: 0, metallic: 0, trim: 0, wheel: 0 }) },
+      { hex: CITY.vehicles.taxi.paints[0], style: carStyleCode({ livery: 0, metallic: 0, trim: 0, wheel: 1 }) }
     ],
     sedan: [
       { hex: 0x12151a, style: carStyleCode({ livery: 3, metallic: 0, trim: 1, wheel: 1 }) },

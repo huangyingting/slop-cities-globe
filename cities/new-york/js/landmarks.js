@@ -7,7 +7,7 @@ import {
   createCurtainWallMaterial,
   createFacadeBoxes,
   createChryslerCrownMaterial
-} from './tsl-materials.js';
+} from '../../../engine/city/tsl-materials.js';
 import { BillboardBuilder, coverWall, RIBBON_HEIGHT } from './billboards.js';
 import { mulberry32 } from '../../../engine/shared/random.js';
 import { batchStaticGroupMeshes } from '../../../engine/shared/batching.js';

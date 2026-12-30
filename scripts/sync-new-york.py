@@ -2,9 +2,10 @@
 """
 Refresh the New York city pack from mrdoob/slop-newyork (MIT) at a pinned commit.
 
-Only New York's own models, streets and traffic are synced. The render pipeline it was written for lives in
-engine/render/ and the input, audio and physics modules in engine/shared/, where every city shares them; those, the
-Barcelona pack and New York's lighting presets and map are maintained in this repository.
+Only New York's own streets, landmarks and surveys are synced. Its vehicles, people, traffic, facades and other models
+live in engine/city/, the render pipeline in engine/render/ and the input, audio and physics modules in engine/shared/,
+where cities share them; those, the other cities and New York's cameras, lighting presets and map are maintained in
+this repository.
 """
 
 import re
@@ -17,14 +18,13 @@ GEODATA = "https://mrdoob.github.io/slop-newyork/js/"
 OUT = Path(__file__).resolve().parent.parent / "cities" / "new-york" / "js"
 
 MODULES = """
-bicycle billboard-ads billboards boroughs building-details building-footprints building-geodata buildings bus cameras
-cars city-config city-grid controllers fire-escapes helicopter landmarks pedestrian-routes pedestrian-system
-pedestrians ragdoll road-network road-paint storefront-details street-details street-props subway-entrances
-subway-geodata traffic tree-geodata tree-placements tsl-materials vehicle-lights vehicles
+billboard-ads billboards boroughs building-geodata buildings city-config city-grid landmarks street-details
+street-props subway-entrances subway-geodata tree-geodata tree-placements
 """.split()
 
 SHARED = {
     "render": ["city-light", "street-light", "soft-shadows", "scene-culling", "occlusion-culling"],
+    "city": ["building-details", "building-footprints", "fire-escapes", "road-paint", "storefront-details", "tsl-materials"],
     "shared": ["vehicle-physics", "building-collision", "polygon", "random", "batching", "trees"],
 }
 

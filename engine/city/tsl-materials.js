@@ -68,8 +68,8 @@ import {
   NJ_SHORELINE_POLYGON,
   LONG_ISLAND_POLYGONS,
   streetZ
-} from './city-config.js';
-import { mulberry32 } from '../../../engine/shared/random.js';
+} from './active-city.js';
+import { mulberry32 } from '../shared/random.js';
 
 // Procedural city materials: facades and interiors, vegetation, roads, water and lighting effects.
 

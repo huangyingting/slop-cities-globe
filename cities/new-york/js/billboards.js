@@ -5,7 +5,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SPOT_SECONDS, createSpotMaterials } from './billboard-ads.js';
-import { cityUniforms } from './tsl-materials.js';
+import { cityUniforms } from '../../../engine/city/tsl-materials.js';
 
 // The city's advertising screens: LED walls that play spots (billboard-ads.js), and the news ribbons between them.
 //

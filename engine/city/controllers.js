@@ -1,12 +1,13 @@
 import * as THREE from 'three/webgpu';
 import {
   ISLAND_BOUNDS,
-  CENTRAL_PARK_BOUNDS,
   getIslandBoundsAtZ,
   isTypingInField,
   blockAt,
-  streetZ
-} from './city-config.js';
+  raisedGroundAt,
+  PLAYER_START,
+  CITY
+} from './active-city.js';
 import { cityUniforms, createContactShadowMaterial } from './tsl-materials.js';
 import {
   BODY_SPECS,
@@ -35,14 +36,11 @@ import {
 } from './helicopter.js';
 import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBeamScale } from './vehicle-lights.js';
-import { bryantParkLawn } from './landmarks.js';
-import { polygonContact } from '../../../engine/shared/building-collision.js';
-import { resolveVehicleContact } from '../../../engine/shared/vehicle-physics.js';
+import { polygonContact } from '../shared/building-collision.js';
+import { resolveVehicleContact } from '../shared/vehicle-physics.js';
 
 // Player models, animation and movement for walking, driving, cycling and flying.
 
-// Spawn on 5th Ave at 37th St, facing south down the avenue toward the Empire State Building (34th St)
-const SPAWN_Z = streetZ(37);
 const groundCollider = { type: 'ground' };
 
 const CAR_DRIVE = {
@@ -166,27 +164,29 @@ function createTaxiDoorDecalTexture() {
   c.width = 256;
   c.height = 128;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#ffbe14';
+  const { bg, ink, emblem, title, lines } = CITY.vehicles.playerTaxi.door;
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 256, 128);
-  // Black T&LC circle emblem
-  ctx.fillStyle = '#111317';
-  ctx.beginPath();
-  ctx.arc(58, 64, 42, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffbe14';
-  ctx.font = '900 32px Inter, Arial, sans-serif';
-  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('T', 58, 66);
-  // NYC TAXI typography & Fare Rate
-  ctx.fillStyle = '#111317';
+  const left = emblem ? 112 : 20;
+  if (emblem) {
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.arc(58, 64, 42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = bg;
+    ctx.font = '900 32px Inter, Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(emblem, 58, 66);
+  }
+  ctx.fillStyle = ink;
   ctx.textAlign = 'left';
   ctx.font = '900 26px Inter, Arial, sans-serif';
-  ctx.fillText('NYC TAXI', 112, 42);
+  ctx.fillText(title, left, 42, 246 - left);
   ctx.font = '700 15px JetBrains Mono, monospace';
-  ctx.fillText('7Y48 · MEDALLION', 112, 68);
+  ctx.fillText(lines[0], left, 68, 246 - left);
   ctx.font = '600 13px Inter, Arial, sans-serif';
-  ctx.fillText('$3.00 INITIAL FARE', 112, 90);
+  ctx.fillText(lines[1], left, 90, 246 - left);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   // The decals are mostly seen at grazing angles from the chase camera
@@ -194,24 +194,27 @@ function createTaxiDoorDecalTexture() {
   return tex;
 }
 
-function createNYLicensePlateTexture() {
+function createPlayerPlateTexture() {
   const c = document.createElement('canvas');
   c.width = 256;
   c.height = 128;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#ffb81c';
+  const { bg, band, ink, top, number, bottom } = CITY.vehicles.playerTaxi.plate;
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 256, 128);
-  ctx.fillStyle = '#0d2244';
-  ctx.fillRect(6, 6, 244, 24);
-  ctx.fillStyle = '#ffb81c';
-  ctx.font = '800 15px Inter, Arial, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('NEW YORK', 128, 23);
-  ctx.fillStyle = '#0d2244';
+  if (top) {
+    ctx.fillStyle = band;
+    ctx.fillRect(6, 6, 244, 24);
+    ctx.fillStyle = bg;
+    ctx.font = '800 15px Inter, Arial, sans-serif';
+    ctx.fillText(top, 128, 23);
+  }
+  ctx.fillStyle = ink;
   ctx.font = '900 48px JetBrains Mono, monospace';
-  ctx.fillText('7Y48', 128, 82); // the cab's medallion number: a digit, a letter & two digits
+  ctx.fillText(number, 128, 82, 236);
   ctx.font = '700 13px Inter, Arial, sans-serif';
-  ctx.fillText('NYC T&LC', 128, 114);
+  ctx.fillText(bottom, 128, 114);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 16;
@@ -519,9 +522,9 @@ class ThirdPersonControllerManager {
       shadow: pedShadow,
       crowd,
       rig,
-      position: new THREE.Vector3(-11.6, ISLAND_BOUNDS.sidewalkHeight, SPAWN_Z + 12),
-      prevX: -11.6,
-      prevZ: SPAWN_Z + 12,
+      position: new THREE.Vector3(PLAYER_START.x - 11.6, ISLAND_BOUNDS.sidewalkHeight, PLAYER_START.z + 12),
+      prevX: PLAYER_START.x - 11.6,
+      prevZ: PLAYER_START.z + 12,
       heading: 0,
       speed: 0,
       verticalVel: 0,
@@ -544,7 +547,7 @@ class ThirdPersonControllerManager {
     root.add(chassisPivot);
 
     const spec = BODY_SPECS.taxi;
-    const taxiLoftMat = createLoftedCarMaterial(spec, 0xffbe14);
+    const taxiLoftMat = createLoftedCarMaterial(spec, CITY.vehicles.taxi.player);
 
     // 1. 3D Lofted Taxi Body + Curved Windscreens + Crowned Roof + Side Mirrors + Roof Sign
     const carBodyGeo = buildCarGeometry(spec, false);
@@ -570,7 +573,7 @@ class ThirdPersonControllerManager {
     }
 
     // 3. High-Detail NY Empire Gold License Plates on the raked bumpers, tilted to follow the fascias
-    const nyPlateTex = createNYLicensePlateTexture();
+    const nyPlateTex = createPlayerPlateTexture();
     const nyPlateMat = new THREE.MeshStandardNodeMaterial({ map: nyPlateTex, roughness: 0.28 });
     for (const front of [true, false]) {
       const y = spec.plates[front ? 0 : 1];
@@ -626,16 +629,16 @@ class ThirdPersonControllerManager {
 
     return {
       type: 'car',
-      label: 'NYC Yellow Taxi',
+      label: CITY.vehicles.labels.car,
       mesh: root,
       chassisPivot,
       carState,
       headLights,
       wheels,
       wheelBlur: taxiWheelMat.userData.wheelBlur,
-      position: new THREE.Vector3(3.6, 0.0, SPAWN_Z + 12),
-      prevX: 3.6,
-      prevZ: SPAWN_Z + 12,
+      position: new THREE.Vector3(PLAYER_START.x + 3.6, 0.0, PLAYER_START.z + 12),
+      prevX: PLAYER_START.x + 3.6,
+      prevZ: PLAYER_START.z + 12,
       heading: 0,
       speed: 0,
       vx: 0,
@@ -727,7 +730,7 @@ class ThirdPersonControllerManager {
 
     return {
       type: 'cyclist',
-      label: 'NYC Bike Lane Cyclist',
+      label: CITY.vehicles.labels.cyclist,
       mesh: root,
       leanPivot,
       frontWheel,
@@ -739,7 +742,7 @@ class ThirdPersonControllerManager {
       riderRig,
       helmet,
       headLight,
-      position: new THREE.Vector3(5.2, 0.0, SPAWN_Z - 8),
+      position: new THREE.Vector3(PLAYER_START.x + 5.2, 0.0, PLAYER_START.z - 8),
       heading: 0,
       speed: 0,
       leanAngle: 0,
@@ -821,7 +824,7 @@ class ThirdPersonControllerManager {
       tailRotorPivot,
       mainRotorDisc,
       tailRotorDisc,
-      position: new THREE.Vector3(-110, 96, SPAWN_Z - 60),
+      position: new THREE.Vector3(PLAYER_START.x - 110, 96, PLAYER_START.z - 60),
       heading: 0.62,
       speed: 0,
       verticalSpeed: 0,
@@ -840,16 +843,8 @@ class ThirdPersonControllerManager {
   }
 
   getGroundHeight(x, z, mode = 'person') {
-    // Inside Central Park (5th Ave to Central Park West, 59th St to 110th St)
-    const cp = CENTRAL_PARK_BOUNDS;
-    if (x > cp.minX && x < cp.maxX && z > cp.minZ && z < cp.maxZ) {
-      return 1.24;
-    }
-    // Inside Bryant Park's Great Lawn (west of the New York Public Library, 40th-42nd St)
-    const lawn = bryantParkLawn;
-    if (lawn && x > lawn.minX && x < lawn.maxX && z > lawn.minZ && z < lawn.maxZ) {
-      return lawn.top;
-    }
+    const raised = raisedGroundAt(x, z);
+    if (raised !== null) return raised;
     if (mode !== 'helicopter') {
       return this.isPointOnSidewalk(x, z) ? ISLAND_BOUNDS.sidewalkHeight : 0.0;
     }

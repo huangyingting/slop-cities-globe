@@ -1,8 +1,8 @@
-import { blockAt } from './city-config.js';
+import { blockAt } from './active-city.js';
 import { createPedestrianRoutes } from './pedestrian-routes.js';
 import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './pedestrians.js';
 import { Ragdoll, RAGDOLL_POINTS, moverLocal } from './ragdoll.js';
-import { prand } from '../../../engine/shared/random.js';
+import { prand } from '../shared/random.js';
 
 // Local pedestrian population: connected walks, curb queues, conversations, keeping out of each other's way and player
 // avoidance, and falls: anyone a vehicle hits goes limp (a ragdoll), lies a moment, gets up and walks back to its way.

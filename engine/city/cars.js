@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { cityUniforms } from './tsl-materials.js';
+import { CITY } from './active-city.js';
 import {
   Fn,
   If,
@@ -1549,9 +1550,9 @@ function withCarSeed(style, seed) {
 
 const _carMaterialCache = new Map();
 const _carWheelMaterialCache = new Map();
-let _carPlateTexture;
+const _carPlateTextures = new Map(); // by city, as are the materials with its plates & liveries
 let _carBadgeTexture;
-let _taxiTopperTexture;
+const _taxiTopperTextures = new Map();
 // Made-up model names, lettered in chrome on the trunk lids & liftgates
 const BADGE_WORDS = ['MERIDIAN', 'HYBRID'];
 
@@ -1725,45 +1726,42 @@ function createCarWheelMaterial({ instanced = false, style = 0, wheelRadius = BO
 
 // One small generated atlas serves every rear plate (3 Empire Gold + 1 Excelsior White), with mipmaps for distant traffic.
 function carPlateTexture() {
-  if (_carPlateTexture) return _carPlateTexture;
+  if (_carPlateTextures.has(CITY.id)) return _carPlateTextures.get(CITY.id);
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 320;
   const ctx = canvas.getContext('2d');
   // Top to bottom: plate variants 4 .. 0 (the texture is flipped): a yellow cab's medallion plate (the medallion
   // number: a digit, a letter & two digits), a for-hire vehicle's T plate, three passenger plates
-  const rows = [
-    { bg: '#f0b416', bar: '#14233c', fg: '#14233c', label: '5J22', footer: 'NYC TAXI' },
-    { bg: '#f0b416', bar: '#14233c', fg: '#14233c', label: 'T748219C' },
-    { bg: '#f2b718', bar: '#14233c', fg: '#14233c', label: 'HXL-2506' },
-    { bg: '#e8edf2', bar: '#162b4c', fg: '#162b4c', label: 'JTR-8319' },
-    { bg: '#f2b718', bar: '#14233c', fg: '#14233c', label: 'KBM-4728' }
-  ];
+  const { rows, region } = CITY.vehicles.plates;
   rows.forEach(({ bg, bar, fg, label, footer }, row) => {
     const y0 = row * 64;
     ctx.fillStyle = bg;
     ctx.fillRect(0, y0, 128, 64);
-    ctx.fillStyle = bar;
-    ctx.fillRect(0, y0, 128, 13);
-    ctx.fillRect(0, y0 + 56, 128, 8);
+    if (bar) {
+      ctx.fillStyle = bar;
+      ctx.fillRect(0, y0, 128, 13);
+      ctx.fillRect(0, y0 + 56, 128, 8);
+    }
     ctx.fillStyle = bg;
     ctx.font = 'bold 9px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('NEW YORK', 64, y0 + 7);
+    if (bar) ctx.fillText(region, 64, y0 + 7);
     ctx.fillStyle = fg;
     ctx.font = footer ? 'bold 26px monospace' : 'bold 21px monospace';
-    ctx.fillText(label, 64, y0 + 34);
+    ctx.fillText(label, 64, y0 + 34, 118);
     if (footer) {
       ctx.fillStyle = bg;
       ctx.font = 'bold 7px sans-serif';
       ctx.fillText(footer, 64, y0 + 60);
     }
   });
-  _carPlateTexture = new THREE.CanvasTexture(canvas);
-  _carPlateTexture.colorSpace = THREE.SRGBColorSpace;
-  _carPlateTexture.anisotropy = 16;
-  return _carPlateTexture;
+  const plates = new THREE.CanvasTexture(canvas);
+  plates.colorSpace = THREE.SRGBColorSpace;
+  plates.anisotropy = 16;
+  _carPlateTextures.set(CITY.id, plates);
+  return plates;
 }
 
 // The badge lettering: one word per row, white on transparent (the material paints it chrome)
@@ -1788,7 +1786,8 @@ function carBadgeTexture() {
 // the player's 7Y48), then four ads for the sides, for brands as made up as the billboards'
 const TOPPER_ADS = 4;
 function taxiTopperTexture() {
-  if (_taxiTopperTexture) return _taxiTopperTexture;
+  if (_taxiTopperTextures.has(CITY.id)) return _taxiTopperTextures.get(CITY.id);
+  const { numbers, tours } = CITY.vehicles.taxi;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128 * (1 + TOPPER_ADS);
@@ -1801,7 +1800,7 @@ function taxiTopperTexture() {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   // medallion numbers: black on the lit panel
-  ['5J22', '7Y48'].forEach((number, i) => {
+  numbers.forEach((number, i) => {
     ctx.fillStyle = '#fff3c4';
     ctx.fillRect(i * 256, 0, 256, 128);
     text(number, i * 256 + 128, 70, 'bold 92px sans-serif', '#15171a', 236);
@@ -1839,11 +1838,12 @@ function taxiTopperTexture() {
     x += w;
   }
   text('SKYLINE TOURS', 256, row(3) + 44, 'bold 56px sans-serif', '#ffffff');
-  text('SEE NEW YORK FROM THE TOP', 256, row(3) + 84, 'bold 20px sans-serif', '#ffe680');
-  _taxiTopperTexture = new THREE.CanvasTexture(canvas);
-  _taxiTopperTexture.colorSpace = THREE.SRGBColorSpace;
-  _taxiTopperTexture.anisotropy = 16;
-  return _taxiTopperTexture;
+  text(tours, 256, row(3) + 84, 'bold 20px sans-serif', '#ffe680');
+  const topper = new THREE.CanvasTexture(canvas);
+  topper.colorSpace = THREE.SRGBColorSpace;
+  topper.anisotropy = 16;
+  _taxiTopperTextures.set(CITY.id, topper);
+  return topper;
 }
 
 /**
@@ -1856,7 +1856,7 @@ function taxiTopperTexture() {
  * so the fragment shader evaluates each of its part's masks a single time.
  */
 function createLoftedCarMaterial(spec, fixedColorHex = null) {
-  const cacheKey = `${spec.name}_${fixedColorHex ?? 'instanced'}`;
+  const cacheKey = `${CITY.id}_${spec.name}_${fixedColorHex ?? 'instanced'}`;
   if (_carMaterialCache.has(cacheKey)) {
     return _carMaterialCache.get(cacheKey);
   }
@@ -2620,7 +2620,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
           const letters = mix(float(0.4), smoothstep(0.15, 0.55, sin(p.z.mul(95.0))), fadeFine(fwZ))
             .mul(band(p.z.sub(doorMid), 0.1, fwZ))
             .mul(band(p.y.sub(0.66), 0.028, fwY));
-          const badgeFg = mix(color(0xffbe14), color(0xeaf4e6), isBoro).mul(ao);
+          const badgeFg = mix(color(CITY.vehicles.taxi.badge), color(0xeaf4e6), isBoro).mul(ao);
           bCol.assign(mix(mix(bCol, color(0x121417), badge), badgeFg, max(emblem, letters).mul(badge)));
         });
 

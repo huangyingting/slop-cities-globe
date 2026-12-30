@@ -1,15 +1,20 @@
-import { TELEPORT_LOCATIONS, getLocationLabel, isTypingInField, signalPhase, walkSignal } from './js/city-config.js';
+import * as config from './js/city-config.js';
+import { TELEPORT_LOCATIONS, CENTRAL_PARK_BOUNDS, getLocationLabel, isTypingInField, signalPhase, walkSignal, streetZ } from './js/city-config.js';
+import { GEO } from './js/nyc-geodata.js';
+import { activateCity } from '../../engine/city/active-city.js';
+import { cityVehicles } from '../../engine/city/liveries.js';
 import { TIME_PRESETS } from './js/lighting.js';
-import { canyonSkyAONode, cityUniforms } from './js/tsl-materials.js';
+import { canyonSkyAONode, cityUniforms } from '../../engine/city/tsl-materials.js';
 import { buildCityGrid } from './js/city-grid.js';
 import { buildBoroughs } from './js/boroughs.js';
-import { buildLandmarks } from './js/landmarks.js';
+import { buildLandmarks, bryantParkLawn } from './js/landmarks.js';
 import { buildCityBlocks } from './js/buildings.js';
 import { buildStreetDetails } from './js/street-details.js';
-import { createTrafficSystem, createHighwayTraffic } from './js/traffic.js';
-import { buildRoadPaint } from './js/road-paint.js';
-import { ThirdPersonControllerManager } from './js/controllers.js';
-import { CameraSystem, CAMERA_PRESETS } from './js/cameras.js';
+import { createTrafficSystem, createHighwayTraffic } from '../../engine/city/traffic.js';
+import { buildRoadPaint } from '../../engine/city/road-paint.js';
+import { ThirdPersonControllerManager } from '../../engine/city/controllers.js';
+import { CameraSystem } from '../../engine/city/cameras.js';
+import { CAMERA_PRESETS } from './js/cameras.js';
 import { collectScreens, createBillboardPlayer, channelLight, CHANNEL_COUNT } from './js/billboards.js';
 import { NYCMapSystem } from './js/nyc-map.js';
 
@@ -24,17 +29,33 @@ const LANDMARK_NAMES = {
   henge: 'Manhattanhenge, 34th St',
   owtc: 'One World Trade Center',
 };
-const CAMERA_NAMES = { chase: 'Chase', action: 'Low angle', pov: 'First person' };
+
+// The raised lawns of Central Park and Bryant Park (west of the Public Library)
+function raisedGroundAt(x, z) {
+  const inside = (r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ;
+  if (inside(CENTRAL_PARK_BOUNDS)) return 1.24;
+  return bryantParkLawn && inside(bryantParkLawn) ? bryantParkLawn.top : null;
+}
+
+const activate = () => activateCity({
+  ...config,
+  GEO,
+  CITY: { id: 'new-york', open: false, driveSide: 'right', vehicles: cityVehicles() },
+  raisedGroundAt,
+  PLAYER_START: { x: 0, z: streetZ(37) }, // on 5th Ave, facing down it to the Empire State Building
+  CAMERA_PRESETS,
+});
 
 export const CITY_PACK = {
   id: 'new-york',
+  activate,
   modes: [
     { id: 'person', label: 'Walk' },
     { id: 'car', label: 'Drive' },
     { id: 'cyclist', label: 'Cycle' },
     { id: 'helicopter', label: 'Fly' },
   ],
-  cameras: CAMERA_PRESETS.map((c) => ({ ...c, name: CAMERA_NAMES[c.id] || c.name })),
+  cameras: CAMERA_PRESETS,
   teleports: Object.entries(TELEPORT_LOCATIONS).map(([id, p]) => ({ id, name: LANDMARK_NAMES[id] || id, ...p })),
   getLocationLabel,
 

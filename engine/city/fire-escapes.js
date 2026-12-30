@@ -6,7 +6,7 @@ import {
   abs, floor, fract, mod, round, step, fwidth, max, min, mix, clamp
 } from 'three/tsl';
 import { filteredPulse, withPreviousPosition } from './tsl-materials.js';
-import { flagRange } from '../../../engine/shared/batching.js';
+import { flagRange } from '../shared/batching.js';
 
 const MAX_ESCAPES = 2400;
 const MAX_LANDINGS = 7; // (buildings.js addSurveyedFireEscapes)

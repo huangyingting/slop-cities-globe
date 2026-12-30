@@ -1,4 +1,4 @@
-import { polygonContains, polygonBoxOverlaps } from '../../../engine/shared/building-collision.js';
+import { polygonContains, polygonBoxOverlaps } from '../shared/building-collision.js';
 
 // Shop walls split into equal shops of about 7.5 m: building-footprints.js draws each with the storefront material,
 // and the awnings hang on the same shops

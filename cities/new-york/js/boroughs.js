@@ -30,7 +30,7 @@ import {
   time,
   uv
 } from 'three/tsl';
-import { cityUniforms, filteredPulse } from './tsl-materials.js';
+import { cityUniforms, filteredPulse } from '../../../engine/city/tsl-materials.js';
 import {
   MANHATTAN_COASTLINE,
   NJ_SHORELINE_POLYGON,

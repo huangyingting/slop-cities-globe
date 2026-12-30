@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createFireEscapes } from './fire-escapes.js';
-import { addBuildingDetails } from './building-details.js';
-import { createStorefrontDetails } from './storefront-details.js';
+import { createFireEscapes } from '../../../engine/city/fire-escapes.js';
+import { addBuildingDetails } from '../../../engine/city/building-details.js';
+import { createStorefrontDetails } from '../../../engine/city/storefront-details.js';
 import {
   Fn,
   vec2,
@@ -33,10 +33,10 @@ import {
   createCurtainWallMaterial,
   createStorefrontMaterial,
   filteredPulse
-} from './tsl-materials.js';
+} from '../../../engine/city/tsl-materials.js';
 import { GEO } from './nyc-geodata.js';
 import { REAL_BUILDINGS } from './building-geodata.js';
-import { createBuildingFootprints } from './building-footprints.js';
+import { createBuildingFootprints } from '../../../engine/city/building-footprints.js';
 import { polygonContains, polygonBoxOverlaps } from '../../../engine/shared/building-collision.js';
 import { pavedPlazaRects, parkTreeSites, sidewalkBlocks } from './city-grid.js';
 import { mulberry32 } from '../../../engine/shared/random.js';

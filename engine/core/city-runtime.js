@@ -54,6 +54,7 @@ function savePlayer(key, controllerManager) {
  */
 export async function createCityWorld({ city, renderer, scene, onProgress, isCancelled }) {
   const { build } = city;
+  city.activate?.();
   registerCityContext(city.context);
   const stage = async (percent, message) => {
     onProgress(percent, message);
