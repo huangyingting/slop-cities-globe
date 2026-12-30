@@ -4,7 +4,7 @@ import {
   ArrowLeft, Bike, CarTaxiFront, Ellipsis, Eye, EyeOff, Footprints, Helicopter, LocateFixed, Map as MapIcon, MapPin,
   Maximize, Minimize, Minus, MoonStar, Plus, Scan, Scooter, Search, SlidersHorizontal, Sun, Sunset, SunDim, Video, Volume2, VolumeX, X,
 } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CityControls, GraphicsSettings, HudState } from '@/engine/core/types';
 import { GRAPHICS_PRESETS } from '@/engine/core/graphics-settings.js';
 import Select from '@/components/ui/Select';
@@ -26,7 +26,7 @@ const KEYS: Record<string, [string, string][]> = {
   car: [['W S', 'Drive'], ['A D', 'Steer'], ['Space', 'Handbrake'], ['B', 'Horn']],
   cyclist: [['W S', 'Pedal'], ['A D', 'Turn'], ['Space', 'Brake']],
   scooter: [['W S', 'Ride'], ['A D', 'Turn']],
-  helicopter: [['W S', 'Pitch'], ['A D', 'Turn'], ['E', 'Up'], ['Q', 'Down']],
+  helicopter: [['Space', 'Up'], ['Q', 'Down'], ['W S', 'Forward / back'], ['A D', 'Turn']],
 };
 const COMMON_KEYS: [string, string][] = [
   ['Drag', 'Look around'], ['Wheel', 'Zoom'], ['V', 'Next camera'], ['T', 'Time of day'], ['M', 'Map'], ['H', 'Hide interface'],
@@ -80,11 +80,21 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
   const [showFps, setShowFps] = useState(false);
   const [hintFor, setHintFor] = useState<string | null>(hud.mode);
 
+  // How to climb isn't obvious: the helicopter's keys stay up until the player has done it once
+  const takeoff = useRef<number | null>(null);
+  const [climbed, setClimbed] = useState(false);
+  useEffect(() => {
+    if (hud.mode !== 'helicopter') return;
+    takeoff.current ??= hud.altitude;
+    if (hud.altitude > takeoff.current + 8) setClimbed(true);
+  }, [hud.mode, hud.altitude]);
+
   useEffect(() => {
     setHintFor(hud.mode);
+    if (hud.mode === 'helicopter' && !climbed) return;
     const timer = setTimeout(() => setHintFor(null), HINT_TIME);
     return () => clearTimeout(timer);
-  }, [hud.mode]);
+  }, [hud.mode, climbed]);
 
   useEffect(() => {
     const next = (values: string[], current: string, step: number) =>
