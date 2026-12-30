@@ -50,6 +50,7 @@ function createBuildingFootprints(buckets, storefrontMaterial = null) {
   };
   const cellKey = record => Math.floor(record.cx / 1000) + ',' + Math.floor(record.cz / 1000);
   const shopCells = new Map();
+  const lights = group.userData.shopLights = []; // x, z of every shop that stays lit at night
 
   for (const { material, records, getNeighbours, groundFloor = Infinity } of buckets) {
     const cells = new Map();
@@ -106,6 +107,7 @@ function createBuildingFootprints(buckets, storefrontMaterial = null) {
                 const x0 = a.x + dx * u / units, z0 = a.y + dz * u / units;
                 const x1 = a.x + dx * (u + 1) / units, z1 = a.y + dz * (u + 1) / units;
                 const { shop: id, seed: shopSeed, namePick, lit } = shopAt((x0 + x1) / 2, (z0 + z1) / 2);
+                if (lit) lights.push((x0 + x1) / 2, (z0 + z1) / 2);
                 const o = shop.positions.length / 3;
                 shop.positions.push(x0, 0.22, z0, x1, 0.22, z1, x0, bottom, z0, x1, bottom, z1);
                 for (let k = 0; k < 4; k++) {

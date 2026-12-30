@@ -1,24 +1,25 @@
 // The graphics presets. All of them draw the same city: they differ in the resolution before FSR 1 upscales it and in
-// which screen-space effects run. `renderScale` is in pixels per CSS pixel.
+// which screen-space effects run, and in how much stands out of the walls nearby (`relief`, facade-relief.js).
+// `renderScale` is in pixels per CSS pixel.
 export const GRAPHICS_PRESETS = {
   eco: {
     id: 'eco', label: 'Eco', hint: 'Integrated GPUs',
-    renderScale: 0.55, upscaler: 'fsr1', shadowTile: 1024,
+    renderScale: 0.55, upscaler: 'fsr1', shadowTile: 1024, relief: 0.15,
     ssr: false, gtao: false, godrays: false, bloom: true, dof: false, lensflare: false, chromatic: false,
   },
   balanced: {
     id: 'balanced', label: 'Balanced', hint: 'Recent laptops',
-    renderScale: 0.7, upscaler: 'fsr1', shadowTile: 2048,
+    renderScale: 0.7, upscaler: 'fsr1', shadowTile: 2048, relief: 0.6,
     ssr: true, gtao: true, godrays: false, bloom: true, dof: false, lensflare: false, chromatic: false,
   },
   high: {
     id: 'high', label: 'High', hint: 'Dedicated GPUs',
-    renderScale: 1.0, upscaler: 'fsr1', shadowTile: 2048,
+    renderScale: 1.0, upscaler: 'fsr1', shadowTile: 2048, relief: 1,
     ssr: true, gtao: true, godrays: true, bloom: true, dof: false, lensflare: false, chromatic: false,
   },
   ultra: {
     id: 'ultra', label: 'Ultra', hint: 'Everything on',
-    renderScale: 1.5, upscaler: 'fsr1', shadowTile: 3072,
+    renderScale: 1.5, upscaler: 'fsr1', shadowTile: 3072, relief: 1,
     ssr: true, gtao: true, godrays: true, bloom: true, dof: true, lensflare: true, chromatic: true,
   },
 };

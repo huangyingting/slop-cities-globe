@@ -82,7 +82,7 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
   const colliders = [...landmarkColliders, ...cityBlocks.colliders, ...boroughs.colliders, ...(cityGrid.colliders || [])];
   const heightMap = createHeightMap(colliders);
   const shade = setupDistantShadows(heightMap);
-  const streetLight = createStreetLight(heightMap, shade, city.distantVisibility);
+  const streetLight = createStreetLight(heightMap, shade, city.distantVisibility, cityBlocks.shopLights);
   const billboards = build.billboards?.(scene);
   const screenLight = billboards
     ? createScreenLight(scene, heightMap, billboards.screens, billboards.channels, billboards.radianceOf)
@@ -179,9 +179,10 @@ export async function createCityWorld({ city, renderer, scene, onProgress, isCan
     landmarks.update?.(elapsed);
     cityBlocks.update(eye.x, eye.z);
     cityBlocks.updateLights?.(camera);
+    cityBlocks.updateRelief?.(camera, settings.relief);
     streetDetails.update?.(camera);
     lightingSystem.update(eye);
-    streetLight.update(renderer, eye, lightingSystem.sunLight);
+    streetLight.update(renderer, eye, lightingSystem.sunLight, city.cityUniforms.uInteriorGlow.value);
     if (billboards?.update(renderer, camera, elapsed)) screenLight?.update(renderer);
     rain.update(dt, camera, settings.rain);
     rendering.update(dt, player.position);

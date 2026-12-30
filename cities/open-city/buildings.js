@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { createPreWarBuildingMaterial, createCurtainWallMaterial, createStorefrontMaterial } from '../../engine/city/tsl-materials.js';
 import { createBuildingFootprints } from '../../engine/city/building-footprints.js';
+import { createFacadeRelief } from '../../engine/city/facade-relief.js';
 import { addBuildingDetails } from '../../engine/city/building-details.js';
 import { createBuildingDetails } from '../../engine/city/building-stream.js';
 import { polygonContains } from '../../engine/shared/building-collision.js';
@@ -212,10 +213,12 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
       groundFloor: options.floorHeight
     };
   });
-  group.add(createBuildingFootprints(buckets, createStorefrontMaterial()));
+  const footprints = createBuildingFootprints(buckets, createStorefrontMaterial());
+  const relief = createFacadeRelief(group, [...footprints.children]);
+  group.add(footprints);
   buildRoofs(group, roofs, palettes);
   scene.add(group);
-  return { group, colliders, allBlocks, update: details.update, updateLights: details.updateLights };
+  return { group, colliders, allBlocks, update: details.update, updateLights: details.updateLights, updateRelief: relief.update, shopLights: footprints.userData.shopLights };
 }
 
 const keepOnCurb = (items, config) => items.filter((a) => {

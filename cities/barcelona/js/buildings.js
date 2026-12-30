@@ -1519,6 +1519,13 @@ function buildCityBlocks(scene) {
   // Initial Quadtree stream centered on Plaça de Catalunya
   update(0, 62, true);
 
+  // Every few metres of the walls with shops, for their light in the streets at night
+  const shopLights = allBlocks.flatMap((blk) => (blk.fronts ?? []).filter((f) => f.shop && f.y0 < 1).flatMap((f) => {
+    const count = Math.max(1, Math.round(f.length / 7));
+    return Array.from({ length: count }, (_, i) => (i + 0.5) / count - 0.5)
+      .flatMap((t) => [f.x + Math.cos(f.yaw) * t * f.length, f.z - Math.sin(f.yaw) * t * f.length]);
+  }));
+
   scene.add(group);
   return {
     group,
@@ -1526,7 +1533,8 @@ function buildCityBlocks(scene) {
     quadtree,
     allBlocks,
     update,
-    updateLights
+    updateLights,
+    shopLights
   };
 }
 

@@ -17,6 +17,7 @@ import {
 import { GEO } from './nyc-geodata.js';
 import { REAL_BUILDINGS } from './building-geodata.js';
 import { createBuildingFootprints } from '../../../engine/city/building-footprints.js';
+import { createFacadeRelief } from '../../../engine/city/facade-relief.js';
 import { polygonContains, polygonBoxOverlaps } from '../../../engine/shared/building-collision.js';
 import { pavedPlazaRects, parkTreeSites, sidewalkBlocks } from './city-grid.js';
 import { mulberry32 } from '../../../engine/shared/random.js';
@@ -255,8 +256,10 @@ function buildCityBlocks(scene, landmarkColliders = []) {
     details.add(detail);
   }
   // Shop walls draw their ground floor with the storefront material, at each facade's own storey height
-  group.add(createBuildingFootprints(surveyedBuckets.map((records, i) => ({ material: materials[i], records,
-    getNeighbours: i < 2 ? b => nearbyReserves(b, 2) : undefined, groundFloor: storeys[i] })), createStorefrontMaterial()));
+  const footprints = createBuildingFootprints(surveyedBuckets.map((records, i) => ({ material: materials[i], records,
+    getNeighbours: i < 2 ? b => nearbyReserves(b, 2) : undefined, groundFloor: storeys[i] })), createStorefrontMaterial());
+  const relief = createFacadeRelief(group, [...footprints.children]);
+  group.add(footprints);
 
   // Narrow empty lots become sitting areas with trees.
   {
@@ -323,7 +326,9 @@ function buildCityBlocks(scene, landmarkColliders = []) {
     colliders,
     allBlocks,
     update: details.update,
-    updateLights: details.updateLights
+    updateLights: details.updateLights,
+    updateRelief: relief.update,
+    shopLights: footprints.userData.shopLights
   };
 }
 
