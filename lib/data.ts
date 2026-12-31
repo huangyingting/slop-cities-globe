@@ -25,7 +25,8 @@ export const CITIES: City[] = [
   },
   {
     id: 'hong-kong', name: 'Hong Kong', country: 'China', lat: 22.297, lon: 114.1722, osm: true,
-    text: 'Both sides of Victoria Harbour: red taxis, double-deckers and neon over the crowded streets of Mong Kok.'
+    text: 'Both sides of Victoria Harbour: red taxis, double-deckers and neon over the crowded streets of Mong Kok.',
+    data: [{ name: 'Lands Department, HKSAR', url: 'https://portal.csdi.gov.hk/' }]
   },
   {
     id: 'shanghai', name: 'Shanghai', country: 'China', lat: 31.239, lon: 121.4857, osm: true,
@@ -34,11 +35,13 @@ export const CITIES: City[] = [
   },
   {
     id: 'london', name: 'London', country: 'United Kingdom', lat: 51.508, lon: -0.11, osm: true,
-    text: 'Westminster to Tower Bridge along the Thames, by black cab, past red buses and redder telephone boxes.'
+    text: 'Westminster to Tower Bridge along the Thames, by black cab, past red buses and redder telephone boxes.',
+    data: [{ name: '© Environment Agency (OGL v3.0)', url: 'https://environment.data.gov.uk/survey' }]
   },
   {
     id: 'paris', name: 'Paris', country: 'France', lat: 48.863, lon: 2.32, osm: true,
-    text: 'From the Eiffel Tower to Notre-Dame under zinc roofs, past green kiosks, fountains and café terraces.'
+    text: 'From the Eiffel Tower to Notre-Dame under zinc roofs, past green kiosks, fountains and café terraces.',
+    data: [{ name: 'BD TOPO © IGN', url: 'https://geoservices.ign.fr/bdtopo' }]
   },
   {
     id: 'istanbul', name: 'Istanbul', country: 'Türkiye', lat: 41.017, lon: 28.975, osm: true,
@@ -57,7 +60,7 @@ export const CITIES: City[] = [
   {
     id: 'sydney', name: 'Sydney', country: 'Australia', lat: -33.8675, lon: 151.2085, osm: true,
     text: 'The Opera House and the Harbour Bridge, green ferries, and terraces of iron lace over the coves.',
-    data: [{ name: 'Geoscience Australia (CC BY 4.0)', url: 'https://creativecommons.org/licenses/by/4.0/' }]
+    data: [{ name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }, { name: 'Geoscience Australia (CC BY 4.0)', url: 'https://creativecommons.org/licenses/by/4.0/' }]
   },
   {
     id: 'singapore', name: 'Singapore', country: 'Singapore', lat: 1.2834, lon: 103.8607, osm: true,

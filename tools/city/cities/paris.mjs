@@ -5,6 +5,7 @@ export default {
   short: 'PAR',
   origin: { lat: 48.8656, lon: 2.3216, label: 'Concorde' },
   bearing: 0,
+  surveyed: true,
   detail: [48.8500, 2.2880, 48.8755, 2.3530],
   margin: 0.003,
   sidewalk: 4.4,

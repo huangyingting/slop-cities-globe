@@ -35,6 +35,7 @@ import { loadCity, dataDir } from './config.mjs';
 import { appearance, ROOFS } from './appearance.mjs';
 import { makeFrame, gridBearing } from './frame.mjs';
 import { bbox, centroid, pointInRing, rdp, rdpRing, ringArea } from './geom.mjs';
+import { openFootprints } from './footprints.mjs';
 import { extractBlocks, parkCoverage } from './blocks.mjs';
 import { createGraph } from './graph.mjs';
 import { openHeights, HEIGHTS_CREDIT } from './heights.mjs';
@@ -322,25 +323,15 @@ export async function buildCity(cityOrId, { out, data } = {}) {
     // Better, where there is one: a height for this very building, measured (measured.json, by OpenStreetMap's own ids) or
     // estimated from satellite images (footprints.json, matched by place)
     const optional = (name) => (fs.existsSync(path.join(dir, name)) ? JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) : null);
-    const measured = optional('measured.json') ?? {}, prints = new Map(), PRINT_CELL = 60;
-    const printsAt = (x, z) => `${Math.floor(x / PRINT_CELL)},${Math.floor(z / PRINT_CELL)}`;
-    for (const [height, ...at] of optional('footprints.json') ?? []) {
-      const ring = [];
-      for (let i = 0; i < at.length; i += 2) ring.push(toWorld(at[i], at[i + 1]));
-      const [x, z] = centroid(ring), key = printsAt(x, z);
-      if (!prints.has(key)) prints.set(key, []);
-      prints.get(key).push({ height, ring, x, z, area: Math.abs(ringArea(ring)) });
-    }
-    const seenFromSpace = (ring, x, z) => {
-      let sum = 0, weight = 0;
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of prints.get(printsAt(x + i * PRINT_CELL, z + j * PRINT_CELL)) ?? []) {
-        if (pointInRing(p.x, p.z, ring) || pointInRing(x, z, p.ring)) { sum += p.height * p.area; weight += p.area; }
-      }
-      return weight ? sum / weight : 0;
-    };
-    const from = { mapped: 0, measured: 0, 'from space': 0, guessed: 0 };
+    const measured = optional('measured.json') ?? {}, prints = openFootprints(optional('footprints.json') ?? [], toWorld);
+    const learned = optional('guessed.json') ?? {}; // from the mapped ones around (guess.py)
+    const from = { mapped: 0, measured: 0, learned: 0, 'from space': 0, guessed: 0 };
     const estimate = (type, style, area, x, z, ring) => {
-      const typical = storeysOf(type, style, area), own = TYPICAL[type] < 3 ? 0 : seenFromSpace(ring, x, z) / LEVEL;
+      const typical = storeysOf(type, style, area), own = TYPICAL[type] < 3 && !city.surveyed ? 0 : prints.heightOf(ring, x, z) / LEVEL;
+      if (own && city.surveyed) {
+        from.measured++;
+        return own;
+      }
       if (own) {
         // On a small lot it takes in its taller neighbours: halfway to what is typical there
         const lot = area < 120 ? 6 : area < 260 ? 12 : 60;
@@ -387,11 +378,15 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         const hs = holes.map((h) => rdpRing(h, 0.3)).filter((h) => h.length >= 3).map((h) => (ringArea(h) < 0 ? h.reverse() : h));
         const type = t.building && t.building !== 'yes' ? t.building : t['building:part'] && t['building:part'] !== 'yes' ? t['building:part'] : 'yes';
         const area = Math.abs(ringArea(o));
-        const own = part ? 0 : measured[`${e.type[0]}${e.id}`] ?? 0;
+        const found = measured[`${e.type[0]}${e.id}`] ?? (city.surveyed && !part ? prints.heightOf(o, cx, cz, true) : 0);
+        const own = found < levelsOf(t) * LEVEL * 0.6 || num(t.min_height) > 0 ? 0 : found; // (much lower: it was measured before this one was built)
         let top = num(t.height) > 0 ? num(t.height) : own > 2 ? own : levelsOf(t) > 0 ? levelsOf(t) * LEVEL : 0;
         const tagged = top > 0;
         if (tagged) from[num(t.height) > 0 || own <= 2 ? 'mapped' : 'measured']++;
-        else top = estimate(type, districtStyle(cx, cz), area, cx, cz, o) * LEVEL;
+        else if (learned[`${e.type[0]}${e.id}`] && !part) {
+          top = Math.max(1, Math.round(learned[`${e.type[0]}${e.id}`] / LEVEL)) * LEVEL;
+          from.learned++;
+        } else top = estimate(type, districtStyle(cx, cz), area, cx, cz, o) * LEVEL;
         let bottom = num(t.min_height) > 0 ? num(t.min_height) : num(t['building:min_level']) > 0 ? num(t['building:min_level']) * LEVEL : 0;
         if (type === 'roof' && !(part && t['roof:shape'])) { bottom = Math.max(bottom, top - 0.6, 2.6); top = Math.max(top, bottom + 0.4); } // canopies & covered walkways
         if (top - bottom < 0.3) continue;
@@ -422,7 +417,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       const touches = (p, q) => p.some(([x, z]) => pointInRing(x, z, q)) || q.some(([x, z]) => pointInRing(x, z, p)) || pointInRing(...centroid(p), q);
       const places = blocks.filter((b) => !(b.park > 0.4)).map((b) => ({ poly: b.poly, ...bbox(b.poly) }));
       let filled = 0;
-      for (const { height, ring, x, z, area } of [...prints.values()].flat()) {
+      for (const { height, ring, x, z, area } of prints.all) {
         if (area < 45 || area > 9000 || !pointInRing(x, z, detail) || !landAt(x, z) || cleared(x, z)) continue;
         const block = places.find((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pointInRing(x, z, b.poly));
         if (!block || !ring.every(([px, pz]) => pointInRing(px, pz, block.poly))) continue;
@@ -437,6 +432,27 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         filled++;
       }
       log(`${filled} buildings that are not on the map added`);
+    }
+    // Towers of which the map has only the podium, or the block they stand on
+    if (city.surveyed) {
+      const cells = new Map(), near = (x, z, visit) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of cells.get(`${Math.floor(x / 128) + i},${Math.floor(z / 128) + j}`) ?? []) visit(b); };
+      for (const b of items) { const k = `${Math.floor(b.cx / 128)},${Math.floor(b.cz / 128)}`; if (!cells.has(k)) cells.set(k, []); cells.get(k).push(b); }
+      let added = 0;
+      for (const { height, ring, x, z, area } of prints.all) {
+        if (height < 30 || area < 90 || cleared(x, z)) continue;
+        let below = null, there = false;
+        near(x, z, (b) => {
+          if (!pointInRing(x, z, b.outer)) return;
+          if (b.top > height - 12) there = true;
+          else if (!below || b.top > below.top) below = b;
+        });
+        const outer = rdpRing(ring, 0.5);
+        if (there || !below || outer.length < 3) continue;
+        if (ringArea(outer) > 0) outer.reverse();
+        items.push({ ...below, part: false, type: 'yes', outer, holes: [], cx: x, cz: z, top: height, bottom: Math.max(0, below.top - 0.5), area, shop: false, roof: 'flat' });
+        added++;
+      }
+      log(`${added} towers added on podiums`);
     }
     log(`heights: ${Object.entries(from).map(([k, n]) => `${n} ${k}`).join(', ')}`);
     // Parts without a look of their own take the building's they belong to; a shop inside makes its ground floor one

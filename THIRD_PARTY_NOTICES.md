@@ -133,6 +133,16 @@ outlines simplified, heights rounded to storeys.
 Heights of buildings in Chicago and Seattle are taken from Overture Maps (https://overturemaps.org/), under the ODbL 1.0: lidar
 of the US Geological Survey (public domain) and Microsoft's Global ML Building Footprints (ODbL).
 
+Heights of buildings that OpenStreetMap has none for:
+- Hong Kong: Building, Lands Department, the Government of the Hong Kong Special Administrative Region, provided under the terms of
+  https://portal.csdi.gov.hk/csdi-webpage/doc/TNC
+- Paris: BD TOPO (c) IGN, Licence Ouverte / Open Licence 2.0: https://geoservices.ign.fr/bdtopo
+- London: LIDAR Composite DSM and DTM 2022, (c) Environment Agency copyright and/or database right 2022. All rights reserved.
+  Contains public sector information licensed under the Open Government Licence v3.0:
+  https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+- Sydney: guessed from OpenStreetMap's own and World Settlement Footprint 3D, (c) DLR, CC BY 4.0
+Changes: matched to OpenStreetMap's outlines and rounded; towers missing on Hong Kong's and Paris's podiums added.
+
 ---- https://github.com/LightYearZh/slop-wuhan ----
 
 MIT License
