@@ -1417,7 +1417,7 @@ function buildWaterfrontPiers(group) {
   B.build(group, new Set([BL, PA]));
 }
 
-function buildCityGrid(scene) {
+function buildCityGrid(scene, street) {
   streetGroundSurfaces = [];
   const group = new THREE.Group();
   group.name = 'ManhattanCityGrid';
@@ -1453,7 +1453,7 @@ function buildCityGrid(scene) {
   group.add(seawallMesh);
 
   // Unified Manhattan Roadway Asphalt Deck (Y = 0.0) following true Manhattan coastline
-  const roadMat = createRoadSurfaceMaterial();
+  const roadMat = createRoadSurfaceMaterial(street);
   const roadMesh = createFlatPolygonMesh(MANHATTAN_COASTLINE, 0.0, roadMat, true);
   group.add(roadMesh);
 
@@ -1469,7 +1469,7 @@ function buildCityGrid(scene) {
   //    triangles & trapezoids, Lower Manhattan's irregular blocks, the malls down the middle of Park Ave & Broadway)
   //    are extruded from their outlines
   // =========================================================================
-  const sidewalkMat = createSidewalkMaterial();
+  const sidewalkMat = createSidewalkMaterial(street);
   const curbMat = createCurbMaterial();
   const medianHedgeMat = new THREE.MeshStandardNodeMaterial({ color: 0x366e3b, roughness: 0.82 });
   const blockSidewalks = []; // { cx, cz, w, d, block } axis-aligned slabs (irregular islands: their lot cover)

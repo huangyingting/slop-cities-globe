@@ -272,7 +272,7 @@ function cutIntoCells(mesh, cell) {
   return mesh;
 }
 
-function buildCityGrid(scene) {
+function buildCityGrid(scene, street) {
   const group = new THREE.Group();
   group.name = 'CityGrid';
 
@@ -305,7 +305,7 @@ function buildCityGrid(scene) {
   const seawallPolygon = offsetPolygon(COASTLINE, -1.5) || COASTLINE;
   group.add(withoutTop(createExtrudedPolygonMesh(seawallPolygon, -2.35, 2.2, seawallMat, true, false)));
   group.add(cutIntoCells(createFlatPolygonMesh(seawallPolygon, -0.15, seawallMat, true), 160));
-  const roadMat = createRoadSurfaceMaterial();
+  const roadMat = createRoadSurfaceMaterial(street);
   group.add(cutIntoCells(createFlatPolygonMesh(COASTLINE, 0.0, roadMat, true), 80));
 
   // =========================================================================
@@ -320,7 +320,7 @@ function buildCityGrid(scene) {
   //    Eixample's chamfered illes, Ciutat Vella's irregular blocks, the medians down Gran Via & Diagonal)
   //    are extruded from their outlines
   // =========================================================================
-  const sidewalkMat = createSidewalkMaterial();
+  const sidewalkMat = createSidewalkMaterial(street);
   const curbMat = createCurbMaterial();
   const medianHedgeMat = new THREE.MeshStandardNodeMaterial({ color: 0x366e3b, roughness: 0.82 });
   const blockSidewalks = []; // { cx, cz, w, d, block } axis-aligned slabs (irregular islands: their lot cover)

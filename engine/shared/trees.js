@@ -1025,6 +1025,8 @@ function createTreeField(renderer, sites, colliders = []) {
     places.set([dummy.position.x, dummy.position.y, dummy.position.z, dummy.rotation.y], i * 4);
     scales.set([dummy.scale.x, dummy.scale.y, dummy.scale.z], i * 3);
     tint.setHex(SPECIES[sp].tints[Math.floor(r3 * 2.999)]).multiplyScalar(0.82 + r1 * 0.36);
+    tint.r *= 0.88 + r2 * 0.24;
+    tint.b *= 1.12 - r2 * 0.24;
     data.set([tint.r, tint.g, tint.b, sp + r2 * 0.999], i * 4);
     px[i] = t.x;
     py[i] = (t.y || 0) + 6 * s;

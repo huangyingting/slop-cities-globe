@@ -954,7 +954,11 @@ function storefront(wall, shop, y) {
       });
 
       // The gate covers the glass (seen is zero under it)
-      out.assign(mat3(mix(opaque, glassColor, seen), glassEmission.mul(seen).mul(dirt.mul(-0.4).add(1)).add(signEmission), finish));
+      const below = top.sub(y);
+      const shade = smoothstep(2.1, 0.65, below).mul(smoothstep(0, 0.65, min(x, width.sub(x)))).mul(shop.w);
+      const footing = smoothstep(0.72, 0.22, y);
+      const ambient = shade.mul(-0.38).add(1).mul(footing.mul(-0.36).add(1));
+      out.assign(mat3(mix(opaque, glassColor, seen).mul(ambient), glassEmission.mul(seen).mul(dirt.mul(-0.4).add(1)).add(signEmission), finish));
     });
     return out;
   })().toVar();
@@ -1021,8 +1025,11 @@ function createBuildingEntrance(facade, trim, local, modern = false) {
       const paint = modern ? color(0x282d32) : mix(color(0x49372a), color(0x263d33), step(0.5, choice));
       const painted = mix(mix(paint, paint.mul(0.62), panel), color(0x14191c), seam);
       const doorColor = mix(mix(painted, color(0x23302c), glazing), color(0xa6a69b), handle);
+      const jamb = smoothstep(0.14, 0, halfWidth.sub(abs(x)));
+      const head = smoothstep(0.44, 0, height.sub(y));
+      const shade = max(jamb, head).mul(leaf).mul(0.46).add(smoothstep(0.24, 0.04, y).mul(0.32));
       result.assign(mat3(
-        mix(mix(trim.mul(0.85), color(0x101515), recess), doorColor, leaf),
+        mix(mix(trim.mul(0.85), color(0x101515), recess), doorColor, leaf).mul(shade.oneMinus()),
         color(0xffd6a0).mul(glazing).mul(0.09).mul(cityUniforms.uInteriorGlow),
         vec3(
           mix(mix(0.72, 0.43, leaf), 0.16, max(glazing, handle)),
@@ -1521,7 +1528,14 @@ function createPreWarBuildingMaterial(opts = {}) {
     const jambShadow = float(1.0).sub(smoothstep(effHalfX, effHalfX.add(0.08), cellUV.x)).mul(0.42);
     const sillSpan = filteredPulse(cellUV.x, effHalfX.sub(0.045), oneMinusEffX.add(0.045), fw.x).mul(open).mul(float(1.0).sub(fascia));
     const isSillTop = filteredPulse(cellUV.y, effHalfY.sub(0.032), effHalfY, fw.y).mul(sillSpan);
-    const isSillUnderShadow = filteredPulse(cellUV.y, effHalfY.sub(0.075), effHalfY.sub(0.032), fw.y).mul(sillSpan);
+    const sun = cityUniforms.uSkySunDir;
+    const facing = dot(sun, facadeWorldNormal);
+    const projection = sun.y.mul(0.13).div(max(facing, 0.18)).clamp(0, 0.42).div(uFloorHeight);
+    const direct = smoothstep(0, 0.25, facing).mul(cityUniforms.uSunColor.r.min(1)).mul(smoothstep(24, 6, vCoord));
+    const underside = effHalfY.sub(0.032);
+    const drop = underside.sub(cellUV.y);
+    const sillShade = filteredPulse(cellUV.y, underside.sub(0.042).sub(projection.mul(direct)), underside, fw.y)
+      .mul(sillSpan).mul(smoothstep(0.09, 0, drop).mul(0.26).add(0.31));
 
     // Stone lintels over the windows of brick fronts
     const lintel = filteredPulse(cellUV.y, oneMinusEffY, oneMinusEffY.add(0.058), fw.y).mul(sillSpan).mul(isBrick).mul(front);
@@ -1578,7 +1592,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     const trimMix = max(max(max(stringCourse, lintel), max(isSillTop, fascia)), coping);
     const masonryWeathered = mix(mix(wallTint, dressed, trimMix), cSoot, sootDirt)
       .mul(float(1.0).sub(ledgeShade))
-      .mul(float(1.0).sub(isSillUnderShadow.mul(0.42)))
+      .mul(sillShade.oneMinus())
       .mul(float(1.0).sub(acUnderShadow));
 
     // Upper apartment floors use interior mapping behind grimy soda-lime glazing.
@@ -1912,7 +1926,8 @@ function createTreeMaterial({ texture: leafAtlas, normals: leafNormals }, { stil
       const warm = smoothstep(0.62, 1.0, texel.g).mul(0.55);
       const cool = smoothstep(0.38, 0.0, texel.g).mul(0.45);
       const leafCol = mix(mix(base, base.mul(vec3(1.25, 1.08, 0.5)), warm), base.mul(vec3(0.8, 0.92, 1.05)), cool);
-      albedo.assign(mix(leafCol, color(0x4a3b2c), texel.b).mul(crownAO.mul(0.45).add(0.55)));
+      const depth = crownAO.mul(crownAO).mul(0.33).add(crownAO.mul(0.28)).add(0.39);
+      albedo.assign(mix(leafCol, color(0x4a3b2c), texel.b).mul(depth));
     }).Else(() => {
       // Bark (uv in metres): furrowed grey-brown ridges, or the London plane's olive bark flaking to cream & tan
       const bu = uv();
@@ -1946,7 +1961,7 @@ function createTreeMaterial({ texture: leafAtlas, normals: leafNormals }, { stil
   // Sky light: street-canyon occlusion, deep inside the crown far less
   mat.aoNode = crownAO.mul(0.75).add(0.25);
 
-  mat.translucencyNode = leafTranslucency(tint, leaf.r, crownAO).mul(isLeaf).mul(leafy);
+  mat.translucencyNode = leafTranslucency(tint, leaf.r, crownAO).mul(isLeaf).mul(leafy).mul(twigs.oneMinus());
   mat.receivedShadowPositionNode = foliageShadowPosition(isLeaf);
 
   return mat;
@@ -1956,7 +1971,7 @@ const LEAF_LEAN = 0.9;
 
 // Light through the leaves: yellow-green, strongest out on the thin shell
 const leafTranslucency = (tint, brightness, crownAO) =>
-  tint.mul(vec3(1.0, 1.2, 0.45)).mul(brightness.mul(1.5)).mul(crownAO.mul(0.8).add(0.2));
+  tint.mul(vec3(1.12, 1.18, 0.52)).mul(brightness).mul(smoothstep(0.16, 1, crownAO).mul(1.86).add(0.12));
 
 // Leaves take their shadows a little out of the crown, so that a card doesn't stipple itself and its neighbours with them
 const foliageShadowPosition = (isLeaf) => positionWorld.add(normalWorldGeometry.mul(isLeaf.mul(0.35)));
@@ -2402,8 +2417,7 @@ function roadPuddleField(wx, wz) {
   const nMacro = tableNoise(vec2(wx.mul(0.095), wz.mul(0.075))).x;
   const nMid = tableNoise(vec2(wx.mul(0.25).add(19.4), wz.mul(0.22).add(11.8))).y;
   const nDetail = tableNoise(vec2(wx.mul(0.68).sub(7.3), wz.mul(0.68).add(29.1))).z;
-  const spawnPool = smoothstep(4.2, 1.4, length(vec2(wx.sub(1.6), wz.sub(122.8)))).mul(0.10);
-  return nMacro.mul(0.52).add(nMid.mul(0.34)).add(nDetail.mul(0.14)).add(spawnPool);
+  return nMacro.mul(0.44).add(nMid.mul(0.36)).add(nDetail.mul(0.20));
 }
 
 /**
@@ -2412,11 +2426,11 @@ function roadPuddleField(wx, wz) {
  * Water collects in the field's highest (lowest-lying) spots first, so pools appear, grow & merge as wetness rises;
  * `drainage` raises the water line for better-drained surfaces such as the crowned sidewalk flags.
  */
-function roadWetMasks(field, drainage = 0.0) {
+export function roadWetMasks(field, drainage = 0.0) {
   const w = cityUniforms.uRoadWetness;
-  const level = mix(float(0.86), float(0.56), clamp(w.sub(0.1).div(0.55), 0.0, 1.0)).add(drainage);
-  const damp = smoothstep(level.sub(0.09), level.sub(0.015), field);
-  const puddle = smoothstep(level, level.add(0.022), field).mul(smoothstep(0.1, 0.22, w));
+  const level = mix(float(0.86), float(0.59), w.mul(w)).add(drainage);
+  const damp = smoothstep(level.sub(0.09), level.sub(0.015), field).mul(smoothstep(0, 0.14, w));
+  const puddle = smoothstep(level, level.add(0.045), field).mul(smoothstep(0.1, 0.22, w));
   const film = smoothstep(0.2, 0.8, w);
   return vec3(damp, puddle, film);
 }
@@ -2558,8 +2572,7 @@ function asphaltReliefOctave(i, xz, gx, gy) {
  * brightens with the sun behind the viewer. Footprint-filtered aggregate grain, wear & repairs (transverse, longitudinal & block cracks, tar snakes, tar-sealed utility-cut
  * patches & trenches, potholes, oil drips, exposed stone chips, a gentle swell of the paving; see roadWear &
  * roadCracks) & post-rain wetness (upgraded with techniques from CityGenerator.js `createRoadMaterial`).
- * cityUniforms.uRoadWetness drives damp stains, a faint wet sheen & standing puddles (roadWetMasks): bone dry at
- * midday, a few small pools at golden hour, glossy stains & pools mirroring the lights at night. Water's Fresnel rides
+ * cityUniforms.uRoadWetness drives damp stains, a faint wet sheen & standing puddles (roadWetMasks). Water's Fresnel rides
  * on metalness (as for the rivers), so puddles reflect the street through SSR at grazing angles yet only darken seen
  * from above.
  * Its noise all comes from the noise table (tableNoise, tableNoiseFiltered, tableCell; tableNoiseFine for the relief):
@@ -2567,7 +2580,7 @@ function asphaltReliefOctave(i, xz, gx, gy) {
  * value.
  * Lane markings are separate geometry built from the road network (js/road-paint.js).
  */
-function createRoadSurfaceMaterial() {
+function createRoadSurfaceMaterial(street) {
   const mat = new THREE.MeshPhysicalNodeMaterial({
     metalness: 0.0,
     roughness: 0.65
@@ -2704,7 +2717,9 @@ function createRoadSurfaceMaterial() {
 
   // Puddle field & wetness masks shared by every channel below (each node is generated once per fragment); potholes
   // hold water first
-  const puddleField = roadPuddleField(positionWorld.x, positionWorld.z).add(pothole.mul(0.45));
+  const polished = street.r.mul(patchCover.mul(patchFresh).oneMinus()).toVar();
+  const puddleField = roadPuddleField(positionWorld.x, positionWorld.z).add(pothole.mul(0.45))
+    .add(street.b.mul(0.13)).add(polished.mul(worn).mul(0.055)).sub(patchCover.mul(patchFresh).mul(0.08));
   const wet = roadWetMasks(puddleField);
   const damp = wet.x;
   const puddle = wet.y;
@@ -2759,7 +2774,8 @@ function createRoadSurfaceMaterial() {
 
     // Water filling the pores darkens the surface: damp stains & pools most, the overall wet film a little
     const wetDarkening = mix(mix(float(1.0), float(0.72), damp), float(0.6), puddle).mul(mix(float(1.0), float(0.8), film));
-    return mix(sealedCracked, mix(cGrime, cIron, mhPolish), isManhole).mul(wetDarkening);
+    const rubber = polished.mul(0.085).add(street.b.mul(0.06));
+    return mix(sealedCracked.mul(rubber.oneMinus()), mix(cGrime, cIron, mhPolish), isManhole).mul(wetDarkening);
   })();
 
   mat.roughnessNode = Fn(() => {
@@ -2777,6 +2793,7 @@ function createRoadSurfaceMaterial() {
     // Tar sealant is a smooth film of bitumen, oil satin, fresh patches a little tighter, potholes & cracks rougher.
     // Bare iron is polished by the traffic, the grime around it rough.
     const dry = mix(asphalt, float(0.45), max(patchSeal, tarSnake))
+      .sub(polished.mul(0.085))
       .sub(oilDrip.mul(0.15))
       .sub(patchCover.mul(patchFresh).mul(0.06))
       .add(pothole.mul(0.1))
@@ -2784,7 +2801,7 @@ function createRoadSurfaceMaterial() {
     const road = mix(dry, mix(float(0.88), float(0.56), mhPolish), isManhole);
     // The wet film only takes the edge off the asphalt's mattness (a soft sheen, too rough for SSR); real gloss is kept
     // for the damp stains and the standing water
-    const filmed = mix(road, float(0.68), film.mul(0.7));
+    const filmed = mix(road, float(0.68).sub(polished.mul(0.17)).sub(street.b.mul(0.09)), film.mul(0.7));
     const wetRough = mix(filmed, float(0.4), damp.mul(0.85));
     return mix(wetRough, float(0.1), puddle);
   })();
@@ -2951,7 +2968,7 @@ function createRoadPaintMaterial() {
  * that follow cityUniforms.uRoadWetness like the roadway (better drained: fewer, smaller pools)
  * (Ported from SidewalkGenerator.js)
  */
-function createSidewalkMaterial() {
+function createSidewalkMaterial(street) {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.0,
     roughness: 0.88
@@ -3064,6 +3081,7 @@ function createSidewalkMaterial() {
 
     // Post-rain damp patches, pools & the overall wet film darken the flags
     return withJoints
+      .mul(street.g.mul(-0.48).add(1))
       .mul(mix(float(1.0), float(0.72), max(swWet.x, swPuddle)))
       .mul(mix(float(1.0), float(0.8), swWet.z));
   })();

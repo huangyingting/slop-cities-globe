@@ -454,7 +454,7 @@ function createHillsideMaterial() {
   return material;
 }
 
-function buildGround(scene, config, { hillside = false } = {}) {
+function buildGround(scene, config, { hillside = false } = {}, street) {
   const group = new THREE.Group();
   group.name = 'CityGrid';
 
@@ -464,7 +464,7 @@ function buildGround(scene, config, { hillside = false } = {}) {
 
   const quayMat = new THREE.MeshStandardNodeMaterial({ color: 0x6b6861, roughness: 0.85 });
   const concreteMat = new THREE.MeshStandardNodeMaterial({ color: 0x9a978e, roughness: 0.82 });
-  const roadMat = createRoadSurfaceMaterial();
+  const roadMat = createRoadSurfaceMaterial(street);
   const quays = new Surface();
   // Hills go on beyond the edge of the map, but not quite at the same height
   const atRim = ({ x, z }) => hasTerrain() && config.extent.some((a, i, all) => nearSegment(a, all[(i + 1) % all.length], x, z) < 4);
@@ -511,7 +511,7 @@ function buildGround(scene, config, { hillside = false } = {}) {
   }
   addChunks(group, curbs, createCurbMaterial());
   addChunks(group, drains, drainMaterial(), { keep: ['uv'], cell: 180, cull: 90 });
-  addChunks(group, walks, createSidewalkMaterial());
+  addChunks(group, walks, createSidewalkMaterial(street));
 
   // Lawns inside the property lines, but not where the city is paved from wall to wall
   const lawns = [], grass = [], hills = [], beaches = beachesOf(config);

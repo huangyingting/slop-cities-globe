@@ -76,8 +76,8 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
     distantVisibility: canyonSkyAONode,
     staticGroups: ['CityGrid', 'CityBlocks', 'StreetDetails', 'Landmarks', 'Boroughs', 'RoadMarkings', 'Tracks', 'Railways'],
     build: {
-      cityGrid: (scene) => {
-        const ground = buildGround(scene, config, looks.outline);
+      cityGrid: (scene, street) => {
+        const ground = buildGround(scene, config, looks.outline, street);
         return { ...ground, highwayLanes: [...ground.highwayLanes, ...(lanes?.(config) ?? [])], footprints: [...ground.footprints, ...trackFootprints(config)] };
       },
       surroundings: (scene) => buildSurroundings(scene, config, looks.outline),

@@ -56,7 +56,7 @@ import {
   specularColorBlended,
   specularF90
 } from 'three/tsl';
-import { cityUniforms as sharedUniforms } from '../../../engine/city/tsl-materials.js';
+import { cityUniforms as sharedUniforms, roadWetMasks } from '../../../engine/city/tsl-materials.js';
 import { CENTRAL_PARK_BOUNDS, ISLAND_BOUNDS, getIslandBoundsAtZ } from './city-config.js';
 
 // Procedural city materials: facades and interiors, vegetation, roads, water and lighting effects.
@@ -886,7 +886,10 @@ function createPreWarBuildingMaterial(opts = {}) {
       .mul(brickRnd.mul(0.14).mul(coursing).add(1.0))
       .mul(mix(vec3(1.0), brickShiftVec, coursing));
     const masonryWithMortar = mix(masonryTint, masonryTint.mul(0.62), mortarJoint.mul(coursing));
+    const balconyShade = filteredPulse(cellUV.y, effLow.sub(0.12), effLow, fw.y)
+      .mul(surroundX).mul(open).mul(front).mul(floor0.oneMinus());
     const masonryWeathered = mix(masonryWithMortar, cSoot, sootDirt)
+      .mul(balconyShade.mul(-0.34).add(1))
       .mul(float(1.0).sub(max(lintelLine.mul(0.4), ashlarJoint.mul(0.42))))
       .mul(float(1.0).sub(acUnderShadow));
 
@@ -949,7 +952,8 @@ function createPreWarBuildingMaterial(opts = {}) {
       // Meeting stiles & lock rail (box-filtered with the cell footprint: no derivatives in this branch)
       const doorPanels = max(filteredPulse(cellUV.x, 0.494, 0.506, fw.x), filteredPulse(cellUV.y, 0.39, 0.41, fw.y));
       const doorCol = mix(doorPaint.mul(float(1.0).sub(doorPanels.mul(0.5))), mix(cGlass, cityUniforms.uSkyHorizonColor, 0.18), transom);
-      finalCol.assign(mix(mix(withAC, cTrim.mul(0.85), surround), doorCol, inDoorway));
+      const shade = max(smoothstep(0.17, 0.23, abs(cellUV.x.sub(0.5))), smoothstep(0.67, 0.8, cellUV.y));
+      finalCol.assign(mix(mix(withAC, cTrim.mul(0.85), surround), doorCol.mul(shade.mul(-0.42).add(1)), inDoorway));
     });
     return finalCol;
   })();
@@ -1494,34 +1498,17 @@ function roadPuddleField(wx, wz) {
   const nMacro = noise2D(vec2(wx.mul(0.095), wz.mul(0.075)));
   const nMid = noise2D(vec2(wx.mul(0.25).add(19.4), wz.mul(0.22).add(11.8)));
   const nDetail = noise2D(vec2(wx.mul(0.68).sub(7.3), wz.mul(0.68).add(29.1)));
-  const spawnPool = smoothstep(4.2, 1.4, length(vec2(wx.sub(1.6), wz.sub(122.8)))).mul(0.10);
-  return nMacro.mul(0.52).add(nMid.mul(0.34)).add(nDetail.mul(0.14)).add(spawnPool);
-}
-
-/**
- * Wetness masks over a puddle field, driven by cityUniforms.uRoadWetness (0 = bone dry … 1 = right after a downpour):
- * x = damp stains (darker, satin), y = standing water (mirror-smooth; none on a dry day), z = wet film over everything.
- * Water collects in the field's highest (lowest-lying) spots first, so pools appear, grow & merge as wetness rises;
- * `drainage` raises the water line for better-drained surfaces such as the crowned sidewalk flags.
- */
-function roadWetMasks(field, drainage = 0.0) {
-  const w = cityUniforms.uRoadWetness;
-  const level = mix(float(0.86), float(0.56), clamp(w.sub(0.1).div(0.55), 0.0, 1.0)).add(drainage);
-  const damp = smoothstep(level.sub(0.09), level.sub(0.015), field);
-  const puddle = smoothstep(level, level.add(0.022), field).mul(smoothstep(0.1, 0.22, w));
-  const film = smoothstep(0.2, 0.8, w);
-  return vec3(damp, puddle, film);
+  return nMacro.mul(0.44).add(nMid.mul(0.36)).add(nDetail.mul(0.20));
 }
 
 /**
  * Roadway Asphalt, Footprint-Filtered Aggregate `bumpNormal`, Scattered Manholes
  * & Post-Rain Wetness (upgraded with techniques from CityGenerator.js `createRoadMaterial`).
- * cityUniforms.uRoadWetness drives damp stains, a glossy wet film & standing puddles (roadWetMasks): bone dry at
- * midday, a few small pools at golden hour, slick & mirroring the lights at night. Water's Fresnel rides on metalness
+ * cityUniforms.uRoadWetness drives damp stains, a glossy wet film & standing puddles (roadWetMasks). Water's Fresnel rides on metalness
  * (as for the rivers), so puddles reflect the street through SSR at grazing angles yet only darken seen from above.
  * Lane markings are separate geometry built from the road network (js/road-paint.js).
  */
-function createRoadSurfaceMaterial() {
+function createRoadSurfaceMaterial(street) {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.24,
     roughness: 0.48
@@ -1533,7 +1520,7 @@ function createRoadSurfaceMaterial() {
   const cManhole = color(0x4b4a48);
 
   // Puddle field & wetness masks shared by every channel below (each node is generated once per fragment)
-  const puddleField = roadPuddleField(positionWorld.x, positionWorld.z);
+  const puddleField = roadPuddleField(positionWorld.x, positionWorld.z).add(street.b.mul(0.13)).add(street.r.mul(0.04));
   const wet = roadWetMasks(puddleField);
   const damp = wet.x;
   const puddle = wet.y;
@@ -1577,12 +1564,12 @@ function createRoadSurfaceMaterial() {
 
     // Water filling the pores darkens the surface: damp stains & pools most, the overall wet film a little
     const wetDarkening = mix(mix(float(1.0), float(0.72), damp), float(0.6), puddle).mul(mix(float(1.0), float(0.8), film));
-    return mix(baseAsphalt, cManhole.mul(mhRings), isManhole).mul(wetDarkening);
+    return mix(baseAsphalt.mul(street.r.mul(-0.085).add(1)), cManhole.mul(mhRings), isManhole).mul(wetDarkening);
   })();
 
   mat.roughnessNode = Fn(() => {
     const microRough = mix(float(0.04), noise2D(positionWorld.xz.mul(12.0)).mul(0.08), smoothstep(0.08, 0.03, pixelSize));
-    const wetRough = mix(float(0.90).add(microRough), float(0.38), max(film.mul(0.9), damp.mul(0.8)));
+    const wetRough = mix(float(0.90).add(microRough), float(0.38), max(film.mul(0.9), damp.mul(0.8))).sub(street.r.mul(0.085));
     return mix(wetRough, float(0.1), puddle);
   })();
 
@@ -1699,7 +1686,7 @@ const panotRelief = Fn(([p]) => {
   return outline.mul(heart).mul(rim).mul(smoothstep(0.5, 0.47, joint));
 });
 
-function createSidewalkMaterial() {
+function createSidewalkMaterial(street) {
   const mat = new THREE.MeshStandardNodeMaterial({
     metalness: 0.0,
     roughness: 0.88
@@ -1735,7 +1722,7 @@ function createSidewalkMaterial() {
       .mul(mix(float(1.0), float(0.72), max(swWet.x, swPuddle)))
       .mul(mix(float(1.0), float(0.8), swWet.z));
 
-    return baseConcrete.mul(float(1.0).sub(groove.mul(0.34)));
+    return baseConcrete.mul(float(1.0).sub(groove.mul(0.34))).mul(street.g.mul(-0.48).add(1));
   })();
 
   mat.roughnessNode = Fn(() => {

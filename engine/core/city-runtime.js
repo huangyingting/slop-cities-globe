@@ -13,6 +13,7 @@ import { WEATHER, WEATHER_KEYS, blendWeather, liveConditions } from './weather.j
 import { Leaves, Lightning, Rain, Snow } from '../render/precipitation.js';
 import { setAir } from '../shared/air.js';
 import { createLawnGrass } from '../city/lawn-grass.js';
+import { createStreetField } from '../city/street-field.js';
 import { loadSurfaces } from '../city/surface-textures.js';
 import { LIMITS, PHONE } from './device.js';
 import { releaseUploadedArrays } from '../render/release-arrays.js';
@@ -83,7 +84,8 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
 
   await loadSurfaces(renderer).catch((error) => console.warn('No surface textures:', error.message));
   if (await stage(10, 'Laying out streets')) return null;
-  const cityGrid = build.cityGrid(scene);
+  const streetField = createStreetField();
+  const cityGrid = build.cityGrid(scene, streetField.sample);
   if (await stage(18, 'Raising the surroundings')) return null;
   const boroughs = build.surroundings(scene, { sidewalks: cityGrid.sidewalks });
   if (await stage(24, 'Building landmarks')) return null;
@@ -123,6 +125,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
   });
   const storageKey = `slop-unified:${city.id}:player-state`;
   restorePlayer(storageKey, controllerManager, city.spawn);
+  streetField.update(controllerManager.getActiveEntity().position, trafficSystem.network, controllerManager);
 
   const cameraSystem = new build.Cameras(renderer.domElement, controllerManager);
   const { camera } = cameraSystem;
@@ -174,6 +177,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
     },
   });
   if (await stage(97, 'Rendering the first frame')) {
+    streetField.dispose();
     rendering.dispose();
     return null;
   }
@@ -265,6 +269,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
     trafficSystem.update(dt, elapsed, eye, player, aboard ? 'helicopter' : controllerManager.activeMode, camera);
     play.update(dt, elapsed);
     if (aboard) cameraSystem.update(dt, elapsed);
+    streetField.update(eye, trafficSystem.network, controllerManager);
     highwayTraffic.update(dt, camera, player, aboard ? 'helicopter' : controllerManager.activeMode);
     boroughs.update?.(elapsed);
     landmarks.update?.(elapsed);
@@ -331,6 +336,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
   if (isCancelled()) {
     rendering.dispose();
     audioSystem.dispose();
+    streetField.dispose();
     return null;
   }
   audioSystem.ready = true;
@@ -353,6 +359,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
       liveRequest++;
       savePlayer(storageKey, controllerManager);
       audioSystem.dispose();
+      streetField.dispose();
       rendering.dispose();
     },
   };
