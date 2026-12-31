@@ -491,14 +491,17 @@ function buildGround(scene, config, { hillside = false } = {}) {
   addChunks(group, walks, createSidewalkMaterial());
 
   // Lawns inside the property lines, but not where the city is paved from wall to wall
-  const lawns = [], hills = [], beaches = beachesOf(config);
+  const lawns = [], grass = [], hills = [], beaches = beachesOf(config);
   for (const ring of decodeRings(config.GEO.lawns)) {
     if (ring.length < 3) continue;
     const block = config.blockAt(ring[0].x, ring[0].z) ?? config.blockAt(ring[1].x, ring[1].z);
     if (block && !LAWN_STYLES.has(block.style) && block.park < 0.25 && !(hillside && Math.max(...ring.map((p) => groundAt(p.x, p.z))) - Math.min(...ring.map((p) => groundAt(p.x, p.z))) > 22)) continue;
     const heights = hillside ? ring.map((p) => groundAt(p.x, p.z)) : [0];
     if (Math.max(...heights) - Math.min(...heights) > 22) hills.push(liftOnSlopes(lay(ring, SIDEWALK_Y + 0.015), beaches));
-    else lawns.push(lay(ring, SIDEWALK_Y + 0.015));
+    else {
+      lawns.push(lay(ring, SIDEWALK_Y + 0.015));
+      grass.push({ ring, y: SIDEWALK_Y + 0.015 });
+    }
   }
   if (hills.length) addChunks(group, hills, createHillsideMaterial());
   addChunks(group, lawns, createParkLawnMaterial(false));
@@ -527,7 +530,7 @@ function buildGround(scene, config, { hillside = false } = {}) {
   const decks = buildDecks(config, group, { roadMat, concreteMat });
   buildRailings(config, group);
   scene.add(group);
-  return { group, sidewalks, footprints: [], highwayLanes: deckLanes(config, decks.lines), colliders: decks.colliders };
+  return { group, sidewalks, grass, footprints: [], highwayLanes: deckLanes(config, decks.lines), colliders: decks.colliders };
 }
 
 export { buildGround, flatPolygon, cutIntoCells, orientedCollider, addChunks, signedArea, Surface, deckLine };

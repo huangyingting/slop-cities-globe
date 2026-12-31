@@ -13,9 +13,11 @@ import urllib.request
 from pathlib import Path
 
 COMMIT = "334e6dfaddce475c1953e733bfde14368f137424"
-RAW = f"https://raw.githubusercontent.com/mrdoob/slop-newyork/{COMMIT}/js/"
-GEODATA = "https://mrdoob.github.io/slop-newyork/js/"
-OUT = Path(__file__).resolve().parent.parent / "cities" / "new-york" / "js"
+RAW = "https://raw.githubusercontent.com/mrdoob/slop-newyork/{}/js/"
+DATA_COMMIT = "a9a0f70cb16d3cb45cd9016ff5ee25b971ba2b76"  # the last with its data in this format
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "cities" / "new-york" / "js"
+DATA = ROOT / "public" / "data" / "new-york"
 
 MODULES = """
 billboard-ads billboards boroughs building-geodata city-config city-grid landmarks street-details
@@ -29,22 +31,25 @@ SHARED = {
 }
 
 
-def fetch(name):
-    with urllib.request.urlopen(RAW + name, timeout=30) as response:
-        return response.read().decode("utf-8")
+def fetch(name, commit=COMMIT):
+    with urllib.request.urlopen(RAW.format(commit) + name, timeout=60) as response:
+        return response.read()
 
 
 def convert(name, code):
     for folder, modules in SHARED.items():
         for module in modules:
             code = re.sub(rf"(['\"])\./{module}\.js\1", rf"\1../../../engine/{folder}/{module}.js\1", code)
-    # The compressed surveys stream from the city's own site at runtime
-    return re.sub(r"new URL\('\./([\w-]+\.bin\.gz)', import\.meta\.url\)", rf"'{GEODATA}\1'", code)
+    return re.sub(r"new URL\('\./([\w-]+\.bin\.gz)', import\.meta\.url\)", r"`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/data/new-york/\1`", code)
 
 
 def main():
     for module in MODULES:
-        (OUT / f"{module}.js").write_text(convert(module, fetch(f"{module}.js")), encoding="utf-8")
+        (OUT / f"{module}.js").write_text(convert(module, fetch(f"{module}.js").decode("utf-8")), encoding="utf-8")
+    (OUT / "nyc-geodata.js").write_bytes(fetch("nyc-geodata.js", DATA_COMMIT))
+    DATA.mkdir(parents=True, exist_ok=True)
+    for name in ("building-geodata.bin.gz", "tree-geodata.bin.gz"):
+        (DATA / name).write_bytes(fetch(name, DATA_COMMIT))
     print(f"Synced {len(MODULES)} New York modules from {COMMIT[:7]}")
 
 

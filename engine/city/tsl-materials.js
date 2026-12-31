@@ -18,6 +18,7 @@ import {
   dFdx,
   dFdy,
   positionGeometry,
+  normalFlat,
   positionLocal,
   positionPrevious,
   positionWorld,
@@ -171,12 +172,17 @@ const tableNoiseFine = Fn(([p]) => {
  */
 const bumpNormal = Fn(([height]) => {
   const h = float(height).toVar();
+  return bumpGradient(h.dFdx(), h.dFdy());
+});
+
+/** The normal of a surface whose height grows by `dhdx` & `dhdy` (m) from a pixel to the next */
+const bumpGradient = Fn(([dhdx, dhdy]) => {
   const dpdx = positionView.dFdx();
   const dpdy = positionView.dFdy();
   const r1 = dpdy.cross(normalView);
   const r2 = normalView.cross(dpdx);
   const det = dpdx.dot(r1);
-  const grad = det.sign().mul(h.dFdx().mul(r1).add(h.dFdy().mul(r2)));
+  const grad = det.sign().mul(dhdx.mul(r1).add(dhdy.mul(r2)));
   return det.abs().mul(normalView).sub(grad).normalize();
 });
 
@@ -3543,6 +3549,66 @@ function createWaterMaterial() {
   return mat;
 }
 
+// Where grass at world xz `p` grows well, has clover, is bleached or thin (at the scale of metres), and its colour there.
+// `tufts` & `dry` vary from tuft to tuft (0..1)
+const lawnColour = (p, tufts, dry, isMeadow) => {
+  const macro = tableNoise(p.mul(0.045)).toVar();
+  const mid = tableNoise(p.mul(0.31).add(19.0)).toVar();
+  const vigour = macro.x.mul(0.55).add(mid.x.mul(0.45)).toVar();
+  const grass = mix(color(0x2c3a18), color(isMeadow ? 0x55692c : 0x4c6029), vigour.mul(0.7).add(tufts.mul(0.3))).toVar();
+  // Clover in cool dark patches, straw where the sun has bleached it, and thin turf showing the soil
+  grass.assign(mix(grass, color(0x2f4a22), smoothstep(0.45, 0.85, mid.y).mul(0.45)));
+  const straw = smoothstep(0.52, 0.8, macro.y.mul(0.6).add(mid.z.mul(0.4))).mul(0.55).add(smoothstep(0.72, 0.95, dry).mul(0.35));
+  grass.assign(mix(grass, color(0x857b48), straw.mul(0.6)));
+  const bare = smoothstep(0.6, 0.84, macro.z.mul(0.55).add(mid.w.mul(0.3)).add(tufts.mul(0.15))).mul(isMeadow ? 0.4 : 0.75);
+  return { grass, bare };
+};
+
+// Grass is a canopy of blades that shadow each other, not a flat dielectric: at grazing angles a plain F0 = 0.04 /
+// F90 = 1 Fresnel mirrors the sky and turns lawns teal, so weaken the specular and cap its grazing rise
+function lawnSpecular() {
+  specularColor.assign(vec3(0.025));
+  specularColorBlended.assign(vec3(0.025));
+  specularF90.assign(0.3);
+}
+
+/** How far from the camera the blades of lawn-grass.js stand, in m */
+const LAWN_BLADES_REACH = 5.4;
+
+/** Those blades: of the lawn's colour, dark at the foot, bending in the wind and shrinking into the lawn at the end of their reach */
+function createLawnBladeMaterial() {
+  const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.0, roughness: 0.8, side: THREE.DoubleSide });
+  const tuft = attribute('aTuft', 'vec4'), blade = attribute('aBlade', 'vec2');
+  const vBlade = varying(vec3(blade, tuft.w), 'vLawnBlade');
+  const vFoot = varying(tuft.xz, 'vLawnFoot');
+  mat.positionNode = Fn(() => {
+    const p = positionGeometry, turn = tuft.w.mul(Math.PI * 2);
+    const c = cos(turn), sn = sin(turn);
+    const away = length(cameraPosition.xz.sub(tuft.xz));
+    const size = step(0.0, tuft.w).mul(smoothstep(LAWN_BLADES_REACH - 0.3, LAWN_BLADES_REACH * 0.35, away.add(fract(tuft.w.mul(57.0)).mul(1.2)))).toVar();
+    // (they are wider further off, where they would be thinner than a pixel)
+    const spread = away.mul(0.45).add(1.0);
+    const tall = size.mul(fract(tuft.w.mul(17.0)).mul(0.5).add(0.75));
+    const gust = sin(time.mul(1.7).add(tuft.x.mul(0.35)).add(tuft.z.mul(0.27))).mul(0.5).add(0.5);
+    const sway = TREE_WIND.mul(gust.mul(0.008).add(sin(time.mul(6.3).add(blade.y.mul(40.0)).add(tuft.w.mul(90.0))).mul(0.002))).mul(blade.x.mul(blade.x)).mul(size);
+    const wide = p.xz.mul(mix(1.0, spread, 0.35));
+    return withPreviousPosition(vec3(
+      wide.x.mul(c).sub(wide.y.mul(sn)).mul(size).add(tuft.x).add(sway.x),
+      p.y.mul(tall).add(tuft.y),
+      wide.x.mul(sn).add(wide.y.mul(c)).mul(size).add(tuft.z).add(sway.y)
+    ));
+  })();
+  mat.colorNode = Fn(() => {
+    const { grass, bare } = lawnColour(vFoot, tableNoise(vFoot.mul(1.7)).y, vBlade.y, false);
+    const own = mix(vec3(0.82, 0.86, 0.8), vec3(1.22, 1.16, 1.0), fract(vBlade.y.mul(7.3).add(vBlade.z)));
+    return mix(grass, color(0x857b48), bare.mul(0.5)).mul(own).mul(vBlade.x.mul(0.85).add(0.5));
+  })();
+  // Lit as the lawn is, a little by which way they face
+  mat.normalNode = normalize(mix(cameraViewMatrix.mul(vec4(0.0, 1.0, 0.0, 0.0)).xyz, normalFlat, 0.18));
+  mat.setupSpecular = lawnSpecular;
+  return mat;
+}
+
 /**
  * Central Park & Manhattan Park grass: blades in two crossed lattices of long narrow cells and tufts, filtered like a texture for the pixel, so
  * that a lawn is blades underfoot, a nap further off and never shimmers; over it clover, sun-bleached & worn patches at
@@ -3554,9 +3620,22 @@ function createParkLawnMaterial(isMeadow = false) {
     metalness: 0.0,
     roughness: 0.86
   });
+  // Two layers of the baked grass, turned against each other, take turns: { detail, slopes & shade }
+  const baked = surfaces()?.grass;
+  const sod = baked ? Fn(() => {
+    const p = positionWorld.xz.toVar(), dx = vec2(p.dFdx()).toVar(), dy = vec2(p.dFdy()).toVar();
+    const turn = (v) => vec2(v.x.mul(0.66).sub(v.y.mul(0.5)), v.x.mul(0.5).add(v.y.mul(0.66)));
+    const back = (n) => vec2(n.x.mul(0.8).sub(n.y.mul(0.6)), n.x.mul(0.6).add(n.y.mul(0.8)));
+    const share = smoothstep(0.4, 0.6, tableNoise(p.mul(0.53)).x).toVar();
+    const one = baked(p, dx, dy), other = baked(turn(p).add(0.41), turn(dx), turn(dy));
+    const slopes = mix(one.normal, back(other.normal), share);
+    return mat3(mix(one.detail, other.detail, share), vec3(slopes.x, slopes.y.negate(), mix(one.shade, other.shade, share)), vec3(0.0));
+  })().toVar() : null;
 
   // x: how much light a blade catches (0..1), y: height (0..1, settling to its mean), z: tufts, w: dry blades
-  const turf = Fn(() => {
+  const turf = baked ? Fn(() => {
+    return vec4(0.5, 0.5, tableNoise(positionWorld.xz.mul(1.7)).y, 0.5);
+  })().toVar() : Fn(() => {
     const p = positionWorld.xz;
     const gx = vec2(p.dFdx()).toVar(), gy = vec2(p.dFdy()).toVar();
     const lattice = (v, c, sn, fx, fy) => vec2(v.x.mul(c).sub(v.y.mul(sn)).mul(fx), v.x.mul(sn).add(v.y.mul(c)).mul(fy));
@@ -3577,36 +3656,22 @@ function createParkLawnMaterial(isMeadow = false) {
 
   mat.colorNode = Fn(() => {
     const p = positionWorld.xz;
-    const macro = tableNoise(p.mul(0.045)).toVar();
-    const mid = tableNoise(p.mul(0.31).add(19.0)).toVar();
-    const vigour = macro.x.mul(0.55).add(mid.x.mul(0.45)).toVar();
-    const grass = mix(color(0x2c3a18), color(isMeadow ? 0x55692c : 0x4c6029), vigour.mul(0.7).add(turf.z.mul(0.3))).toVar();
-    // Clover in cool dark patches, straw where the sun has bleached it, and thin turf showing the soil
-    grass.assign(mix(grass, color(0x2f4a22), smoothstep(0.45, 0.85, mid.y).mul(0.45)));
-    const straw = smoothstep(0.52, 0.8, macro.y.mul(0.6).add(mid.z.mul(0.4))).mul(0.55).add(smoothstep(0.72, 0.95, turf.w).mul(0.35));
-    grass.assign(mix(grass, color(0x857b48), straw.mul(0.6)));
-    const bare = smoothstep(0.6, 0.84, macro.z.mul(0.55).add(mid.w.mul(0.3)).add(turf.z.mul(0.15))).mul(isMeadow ? 0.4 : 0.75);
+    const { grass, bare } = lawnColour(p, turf.z, turf.w, isMeadow);
     grass.assign(mix(grass, color(0x574a35), bare));
     if (isMeadow) {
       const along = p.x.mul(0.94).add(p.y.mul(0.34)).div(5.0);
       grass.mulAssign(filteredPulse(fract(along), 0.0, 0.5, fwidth(along).max(0.12)).mul(0.1).add(0.95));
     }
     // Deep between the blades it is dark
-    return grass.mul(turf.x.mul(1.5).add(0.32));
+    return baked ? grass.mul(sod.element(0)).mul(sod.element(1).z.mul(0.5).add(0.72)) : grass.mul(turf.x.mul(1.5).add(0.32));
   })();
 
-  mat.normalNode = Fn(() => {
+  mat.normalNode = baked ? tilted(normalView, sod.element(1).xy.mul(0.3)) : Fn(() => {
     const px = length(fwidth(positionWorld.xz));
     return bumpNormal(turf.y.mul(0.012).mul(smoothstep(0.05, 0.008, px)));
   })();
 
-  // Grass is a canopy of blades that shadow each other, not a flat dielectric: at grazing angles a plain F0 = 0.04 /
-  // F90 = 1 Fresnel mirrors the sky and turns lawns teal, so weaken the specular and cap its grazing rise
-  mat.setupSpecular = function () {
-    specularColor.assign(vec3(0.025));
-    specularColorBlended.assign(vec3(0.025));
-    specularF90.assign(0.3);
-  };
+  mat.setupSpecular = lawnSpecular;
 
   return mat;
 }
@@ -3972,6 +4037,8 @@ export {
   createCurbMaterial,
   createWaterMaterial,
   createParkLawnMaterial,
+  createLawnBladeMaterial,
+  LAWN_BLADES_REACH,
   createParkPathMaterial,
   createWeatheredStoneMaterial,
   createSteamMaterial,
@@ -3980,6 +4047,7 @@ export {
   createCarFlareMaterial,
   withPreviousPosition,
   bumpNormal,
+  bumpGradient,
   hash2D,
   noise2D
 };

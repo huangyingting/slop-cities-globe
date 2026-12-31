@@ -1,5 +1,5 @@
-"""Models four surfaces in Blender and renders them from straight above, as tiles that repeat without a seam: brick, stone, asphalt
-and concrete. Run by build.sh:  blender -b --python bake.py -- <folder> [size]
+"""Models five surfaces in Blender and renders them from straight above, as tiles that repeat without a seam: brick, stone, asphalt,
+concrete and grass. Run by build.sh:  blender -b --python bake.py -- <folder> [size] [names ...]
 
 Every tile is written as <name>.exr with the passes that pack.py turns into textures: the colour, the normal, the height
 (position), the ambient occlusion and the roughness."""
@@ -13,6 +13,7 @@ import numpy as np
 from mathutils import Vector, noise
 
 folder, size = sys.argv[sys.argv.index('--') + 1], int((sys.argv[sys.argv.index('--') + 2:] or [1024])[0])
+only = sys.argv[sys.argv.index('--') + 3:]
 
 
 # ---- Scene ----
@@ -357,5 +358,78 @@ def concrete():
     render(s, 'concrete')
 
 
-for make in (brick, stone, asphalt, concrete):
-    make()
+# ---- Lawn: every blade of a square metre of grass, mown and trodden ----
+
+def grass():
+    TILE = 1.0
+    s = scene(TILE, TILE)
+    s.world.light_settings.distance = 0.05
+    n = Nodes('Soil')
+    at = n.around(TILE, TILE)
+    crumbs = n.noise(at, 120, 5, 0.65)
+    plane(s, TILE, TILE, 500, n.finish(n.mix(crumbs, (0.035, 0.028, 0.02, 1), (0.1, 0.082, 0.058, 1)), 0.95, 0.0, n.math('MULTIPLY', crumbs, 0.006)), -0.004)
+    m = Nodes('Blades')
+    colour = m.add('ShaderNodeVertexColor', layer_name='Tint').outputs[0]
+    blades = m.finish(colour, 0.62)
+
+    rng = np.random.default_rng(3)
+    count = 62000
+    x, y = rng.uniform(0, TILE, count), rng.uniform(0, TILE, count)
+    # Tufts lean together: the same way as their neighbours, on a torus so that it repeats
+    def field(seed, scale):
+        out = np.empty(count)
+        for i in range(count):
+            a, b = x[i] * 2 * math.pi, y[i] * 2 * math.pi
+            r = scale / (2 * math.pi)
+            out[i] = noise.noise(Vector((math.cos(a) * r + seed, math.sin(a) * r + math.cos(b) * r * 0.8, math.sin(b) * r - seed)))
+        return out
+    turn = (field(5, 5) * 2.4 + field(11, 13) * 1.6) * math.pi + rng.normal(0, 1.5, count)
+    tall = np.clip(0.03 + field(17, 9) * 0.016 + rng.normal(0, 0.007, count), 0.012, 0.06)
+    lean = np.clip(rng.normal(0.62, 0.28, count) + field(23, 11) * 0.4, 0.05, 1.35)
+    wide = rng.uniform(0.0011, 0.0024, count)
+    dry = np.clip(field(31, 4) * 1.2 + rng.normal(0, 0.3, count), 0, 1)
+    fresh, straw = np.array([0.075, 0.13, 0.028]), np.array([0.3, 0.26, 0.11])
+    tint = fresh * rng.uniform(0.6, 1.45, (count, 1)) * np.column_stack([rng.uniform(0.85, 1.25, count), np.ones(count), rng.uniform(0.7, 1.2, count)])
+    tint = tint * (1 - dry[:, None] * 0.75) + straw * dry[:, None] * 0.75
+    SEGMENTS = 5
+    points, tints, faces, base = [], [], [], 0
+    for dx in (-TILE, 0, TILE):
+        for dy in (-TILE, 0, TILE):
+            k = (x + dx > -0.07) & (x + dx < TILE + 0.07) & (y + dy > -0.07) & (y + dy < TILE + 0.07)
+            many = int(k.sum())
+            if not many:
+                continue
+            strip = []
+            for i in range(SEGMENTS + 1):
+                t = i / SEGMENTS
+                bend = lean[k] * t
+                out = tall[k] * t * np.sin(bend) * 1.15
+                up = tall[k] * t * np.cos(bend * 0.9)
+                half = wide[k] * (1 - t ** 2.2 * 0.93)
+                cx, cy = x[k] + dx + np.cos(turn[k]) * out, y[k] + dy + np.sin(turn[k]) * out
+                sx, sy = -np.sin(turn[k]) * half, np.cos(turn[k]) * half
+                strip += [np.column_stack([cx - sx, cy - sy, up]), np.column_stack([cx + sx, cy + sy, up + half * 0.35])]
+            points.append(np.stack(strip, 1).reshape(-1, 3))
+            shade = np.repeat(np.linspace(0.45, 1.15, SEGMENTS + 1), 2)
+            tints.append((tint[k][:, None] * shade[None, :, None]).reshape(-1, 3))
+            quads = np.array([[i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2] for i in range(SEGMENTS)])
+            faces.append((quads[None] + (np.arange(many) * (SEGMENTS + 1) * 2)[:, None, None] + base).reshape(-1, 4))
+            base += many * (SEGMENTS + 1) * 2
+    points, tints, faces = np.concatenate(points), np.concatenate(tints), np.concatenate(faces)
+    data = bpy.data.meshes.new('Blades')
+    data.vertices.add(len(points))
+    data.vertices.foreach_set('co', points.astype(np.float32).ravel())
+    data.loops.add(faces.size)
+    data.loops.foreach_set('vertex_index', faces.ravel().astype(np.int32))
+    data.polygons.add(len(faces))
+    data.polygons.foreach_set('loop_start', np.arange(0, faces.size, 4, dtype=np.int32))
+    data.update(calc_edges=True)
+    data.color_attributes.new('Tint', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.column_stack([tints, np.ones(len(tints))]).astype(np.float32).ravel())
+    data.materials.append(blades)
+    s.collection.objects.link(bpy.data.objects.new('Blades', data))
+    render(s, 'grass')
+
+
+for make in (brick, stone, asphalt, concrete, grass):
+    if not only or make.__name__ in only:
+        make()

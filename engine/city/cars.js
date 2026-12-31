@@ -2099,7 +2099,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
     const lamp = spec.front.lamp;
     const L = lampFrame(lamp, true);
     const housing = cov(L.d, L.w).mul(L.facing);
-    const lens = cov(L.d.add(0.005), L.w).mul(housing);
+    const lens = cov(L.d.add(0.0025), L.w).mul(housing);
     const ledW = lamp.drl === 'clamp' ? 0.0075 : 0.0055;
     let drl = lamp.drl === 'none' ? float(0.0)
       : lamp.drl === 'under' ? band(L.dBot.add(LED_INSET), ledW, fwY).mul(smoothstep(0.02, 0.06, L.t))
@@ -2110,6 +2110,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
     let bucket = float(0.0);
     let projLens = float(0.0);
     let radial = float(1.0);
+    let rise = float(0.0); // how high up a projector's ball, -1 to 1
     let near = float(1.0); // to the nearest projector, in units of the lamp's height
     const [u0, b0, t0] = lamp.inner;
     const [u1, b1, t1] = lamp.outer;
@@ -2122,12 +2123,13 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
       const rk = lamp.bowls ? hk * 0.46 : Math.min(hk * 0.36, 0.034);
       bucket = max(bucket, cov(dist.sub(rk), fr));
       projLens = max(projLens, cov(dist.sub(rk * (lamp.bowls ? 0.8 : 0.6)), fr));
-      if (lamp.bowls) radial = min(radial, dist.div(rk));
+      radial = min(radial, dist.div(rk));
+      if (!lamp.bowls) rise = mix(rise, p.y.add(parallax.y.mul(LAMP_DEPTH)).sub(bk + hk * 0.42).div(rk * 0.6), step(dist, rk));
       near = min(near, dist.div(hk));
     }
     // amber at the outer end round the corner, or (turn: 'inner') at the inner end with a side marker round the corner
     const turn = (lamp.turn === 'inner' ? max(smoothstep(0.2, 0.17, L.t), smoothstep(0.93, 0.95, L.t)) : smoothstep(0.86, 0.9, L.t)).mul(lens);
-    return { d: L.d, housing, lens, near, v: L.v, drl: drl.mul(lens).mul(float(1.0).sub(turn)), bucket: bucket.mul(lens), projLens: projLens.mul(lens), radial, turn };
+    return { frame: L, rise, d: L.d, housing, lens, near, v: L.v, drl: drl.mul(lens).mul(float(1.0).sub(turn)), bucket: bucket.mul(lens), projLens: projLens.mul(lens), radial, turn };
   };
   // Tail lamp: a red lens in a dark housing with its LED signature ('c': lines inside the top & bottom edges joined at
   // the outer end, 'outline': a loop inside the outline, 'stack': bars across the tail section), the white reverse lamp
@@ -2341,22 +2343,31 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
     }
     // Headlamps
     const H = headLampMasks(parallax);
-    const { housing, lens, v, drl, bucket, projLens, radial, turn } = H;
-    // Behind the clear lens, silver reflectors catching the sky (darker towards the bottom), or a smoked housing on
-    // blacked-out trims; each projector sits in a chrome bezel round a dark bucket, each reflector bowl is bright
-    // chrome round its bulb's cap, dimming in rings out to its rim
-    const interior = mix(mix(color(0x5c6670), color(0xc9d1d9), v), mix(color(0x0e1115), color(0x2c333b), v.mul(v)), isBlackout);
+    const { housing, lens, v, drl, bucket, projLens, radial, turn } = H, L = H.frame;
+    // Behind the clear lens, deep in a dark shell: silver reflectors stepped into facets that each catch another piece of
+    // the street, a satin bezel along the bottom (all smoked on blacked-out trims). Each projector is a dark glass ball in a
+    // chrome ring, with the sky upside down in it; each reflector bowl is chrome round its bulb's cap
+    const facet = fract(L.t.add(parallax.x.mul(0.35)).mul(9.0));
+    const step1 = fract(floor(L.t.add(parallax.x.mul(0.35)).mul(9.0)).mul(0.618034).add(0.3));
+    const flutes = mix(float(0.5), step1.mul(0.7).add(facet.mul(0.3)), fadeMed(L.fu.mul(9.0)));
+    const deep = smoothstep(0.0, -0.022, H.d); // the shell's walls shade the reflectors at its edge
+    const silver = mix(color(0x2a3036), color(0xb4bcc4), v.mul(0.55).add(flutes.mul(0.45)).mul(deep.mul(0.75).add(0.25)));
+    const smoked = mix(color(0x0b0d10), color(0x2c333b), v.mul(flutes).mul(deep));
+    const interior = mix(mix(silver, color(0x4a5158), smoothstep(0.24, 0.16, v)), smoked, isBlackout);
     let lampCol;
     if (spec.front.lamp.bowls) {
       // the bowls brighten towards their bulbs, each capped by a small grey shield
-      const bowl = mix(color(0xf2f6fa), interior, smoothstep(0.0, 1.1, radial));
-      const cap = smoothstep(0.16, 0.12, radial).mul(0.6);
-      lampCol = mix(mix(interior, bowl, bucket), color(0xa8b0b8), cap.mul(bucket));
+      const bowl = mix(color(0xdfe5ea), interior.mul(0.7), smoothstep(0.1, 1.0, radial));
+      const cap = smoothstep(0.2, 0.15, radial);
+      lampCol = mix(mix(interior, bowl, bucket), color(0x7c848c), cap.mul(bucket));
     } else {
-      const bezel = mix(color(0x9aa4ae), color(0x14171b), smoothstep(0.55, 0.85, bucket));
-      lampCol = mix(mix(mix(interior, bezel, min(bucket.mul(1.6), 1.0)), color(0xeef4ff), projLens), color(0xffffff), drl);
+      const ring = smoothstep(0.62, 0.7, radial).mul(smoothstep(1.0, 0.9, radial));
+      const well = mix(color(0x0d0f12), color(0xb9c1c8), ring.mul(0.85));
+      const ball = mix(mix(color(0x10151b), color(0x8fa6ba), smoothstep(0.1, -0.75, H.rise)), color(0x05070a), smoothstep(0.35, 0.6, radial));
+      lampCol = mix(mix(interior, well, bucket), ball, projLens);
+      lampCol = mix(lampCol, color(0xf2f5f8), drl);
     }
-    lay(on, housing, color(0x121519), FINISH.gloss);
+    lay(on, housing, color(0x23272c), FINISH.gloss);
     // the clear lens over the reflectors: they share a pixel, which mirrors the street as both
     lay(on, lens, mix(lampCol, color(0xc4782a), turn), [0.12, one.sub(max(turn, projLens)).mul(0.5).add(COAT)]);
     sink(on, H.d, -0.012, 0.03, housing);
@@ -2510,7 +2521,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
   const headlampGlow = ({ lens, drl, projLens, turn, near }) => {
     // (at night the reflectors round the projectors light up too)
     const halo = smoothstep(1.3, 0.2, near);
-    const beams = projLens.mul(nightHeadlamp.mul(2.6).add(1.2)).add(lens.mul(nightHeadlamp.mul(halo.mul(halo).mul(0.55).add(0.06)).add(0.01)));
+    const beams = projLens.mul(nightHeadlamp.mul(3.7).add(0.1)).add(lens.mul(nightHeadlamp.mul(halo.mul(halo).mul(0.55).add(0.06)).add(0.01)));
     const running = drl.mul(nightHeadlamp.mul(0.75).add(1.65));
     const headlamps = color(0xfff8ec).mul(beams.add(running)).mul(one.sub(drl.mul(blink)));
     return headlamps.add(color(0xff9812).mul(max(turn, drl.mul(0.75)).mul(blink).mul(2.4)));

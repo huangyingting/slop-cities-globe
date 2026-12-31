@@ -12,6 +12,7 @@ import { applyGraphics, loadGraphicsSettings, setShadowTile } from './graphics-s
 import { WEATHER, WEATHER_KEYS, blendWeather, liveConditions } from './weather.js';
 import { Leaves, Lightning, Rain, Snow } from '../render/precipitation.js';
 import { setAir } from '../shared/air.js';
+import { createLawnGrass } from '../city/lawn-grass.js';
 import { loadSurfaces } from '../city/surface-textures.js';
 import { LIMITS, PHONE } from './device.js';
 import { releaseUploadedArrays } from '../render/release-arrays.js';
@@ -136,6 +137,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
   const rain = new Rain(scene, (x, z) => Math.max(0, controllerManager.getGroundHeight(x, z, 'person')));
   const snow = new Snow(scene);
   const leaves = new Leaves(scene);
+  const lawnGrass = cityGrid.grass?.length && !PHONE ? createLawnGrass(scene, cityGrid.grass) : null;
   const lightning = new Lightning(scene, (distance, delay) => audioSystem.thunder(distance, delay));
   const play = createPlay(scene, { city, trafficSystem, controllerManager, mapSystem, audioSystem });
 
@@ -249,6 +251,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
     cityBlocks.updateLights?.(camera);
     if (!PHONE) cityBlocks.updateRelief?.(camera, settings.relief);
     streetDetails.update?.(camera);
+    lawnGrass?.update(eye, settings.relief > 0 && settings.snowfall === 0);
     lightingSystem.update(camera.position);
     streetLight.update(renderer, eye, lightingSystem.sunLight, city.cityUniforms.uInteriorGlow.value);
     if (billboards?.update(renderer, camera, elapsed)) screenLight?.update(renderer);

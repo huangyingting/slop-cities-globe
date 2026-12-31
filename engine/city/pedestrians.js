@@ -33,7 +33,8 @@ import {
   normalView,
   positionViewDirection
 } from 'three/tsl';
-import { bumpNormal, noise2D, withPreviousPosition } from './tsl-materials.js';
+import { bumpNormal, bumpGradient, noise2D, withPreviousPosition } from './tsl-materials.js';
+import { surfaces } from './surface-textures.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RAGDOLL_POINTS } from './ragdoll.js';
 import { prand } from '../shared/random.js';
@@ -458,6 +459,16 @@ const HAND = [
   [0.712, 0.013, 0.028, 0, 0],
   [0.728, 0.008, 0.015, 0, 1]
 ];
+// Near, the hand is a palm ...
+const PALM = [
+  [0.525, 0.021, 0.025, 0],
+  [0.552, 0.018, 0.028, 0.002],
+  [0.585, 0.0175, 0.037, 0.004],
+  [0.622, 0.0155, 0.041, 0.004],
+  [0.646, 0.011, 0.039, 0.003]
+];
+// ... with four fingers: [offset forward, where it ends along the arm, radius]
+const FINGERS = [[0.0325, 0.712, 0.0092], [0.0125, 0.724, 0.0096], [-0.0075, 0.716, 0.0092], [-0.0265, 0.697, 0.0082]];
 const HAND_TWIST = 0.45; // relaxed hands: palms turned from facing the thighs towards the back
 
 function armSkin(d, k) {
@@ -675,8 +686,7 @@ function buildPersonGeometry(detail = 1) {
 
     const hand = [];
     const twist = -side * HAND_TWIST;
-    for (const r of HAND) {
-      if (!keep(r, 4)) continue;
+    for (const r of hi ? PALM : HAND.filter((row) => row[4])) {
       const [d, rx, rz, oz] = r;
       hand.push({
         pts: limbRing(at(shM, d, 0, oz), dir, rx, rz, nHand, 2, twist),
@@ -690,9 +700,10 @@ function buildPersonGeometry(detail = 1) {
     if (hi) {
       // Thumb, along the front edge of the (turned) palm
       const thumb = [
-        [0.565, 0.026, 0.011],
-        [0.605, 0.038, 0.0105],
-        [0.64, 0.044, 0.008]
+        [0.56, 0.024, 0.009],
+        [0.6, 0.037, 0.0105],
+        [0.632, 0.043, 0.0092],
+        [0.65, 0.0445, 0.005]
       ].map(([d, oz, r]) => {
         const off = new THREE.Vector3(side * -0.006, 0, oz).applyAxisAngle(_yAxis, twist);
         return {
@@ -703,6 +714,21 @@ function buildPersonGeometry(detail = 1) {
         };
       });
       B.loft(thumb, PART.HAND, { capStart: true, capEnd: true });
+
+      // The fingers, a little curled towards the palm (the index least)
+      FINGERS.forEach(([oz, end, r], i) => {
+        const finger = [[0, 1, 0], [0.45, 0.97, 0.0025], [0.85, 0.82, 0.011], [1, 0.45, 0.016]].map(([t, thick, curl]) => {
+          const d = 0.634 + (end - 0.634) * t;
+          const off = new THREE.Vector3(-side * curl * (0.7 + i * 0.22), 0, oz * (1 - t * 0.12)).applyAxisAngle(_yAxis, twist);
+          return {
+            pts: limbRing(shM.clone().addScaledVector(dir, d).add(off), dir, r * thick, r * thick, 6),
+            ptsF: limbRing(shF.clone().addScaledVector(dir, d * 0.985).addScaledVector(off, 0.88), dir, r * thick * 0.85, r * thick * 0.85, 6),
+            skin: [LIMB.forearm[k], LIMB.forearm[k], 0],
+            axis: null
+          };
+        });
+        B.loft(finger, PART.HAND, { capEnd: true });
+      });
     }
   });
 
@@ -768,7 +794,7 @@ const LEG_COLORS = [0x363944, 0x46607a, 0x64584b, 0x8f8370, 0x3a3a3c];
 const LEG_COLORS_F = [0x31313a, 0x3f608c, 0x5a544c, 0xcfc8bb, 0x6e383c];
 const DENIM_COLORS = [0x34405a, 0x465b7e, 0x7488a4, 0x3c3e43, 0x3a4c6c];
 const SHORTS_COLORS = [0xb3a282, 0x3d4b62, 0x2a2a2d, 0x6b7158, 0x8d8f93];
-const SKIN_COLORS = [0xe0b090, 0xc68863, 0xa96f4c, 0x8a5535, 0x6b3d24, 0xd9a077, 0x4c2c1c];
+const SKIN_COLORS = [0xd8b49f, 0xbb8e78, 0x9f7561, 0x815b49, 0x634335, 0xcfa58c, 0x473027];
 const HAIR_COLORS = [0x1a1512, 0x3a2a1a, 0x584022, 0x6e6862, 0x2a2624, 0x8f6d43, 0x5e3020];
 
 const LEATHER_COLORS = [0x201e1c, 0x2e231a, 0x3b2b1f, 0x4a3524];
@@ -1059,6 +1085,46 @@ function createPersonMaterial(pose, detail = 1) {
   const hemY = fLook.hemY;
   const ndv = clamp(dot(normalView, positionViewDirection), 0.0, 1.0);
   const neckHeight = 1.49;
+  // Which strands of hair grow here: they fall from the crown, alike on both sides of a parting at the front
+  const strandsAt = (fx, fy) => noise2D(vec2(abs(atan(q.x, q.z.add(0.012))).mul(fx), q.y.mul(fy)));
+  const hairlineAt = () => {
+    const hd = normalize(vec2(q.x, q.z.add(0.01)));
+    return hd.y.mul(0.055).add(1.62).sub(hd.x.mul(hd.x).sub(hd.y.mul(hd.y)).mul(0.005));
+  };
+
+  // The simulated folds of the clothes: { how the height grows to the next pixel right & down, height among its surroundings }.
+  // Each person wears them turned round or mirrored
+  const baked = surfaces()?.cloth;
+  const folds = baked ? Fn(() => {
+    const px = length(fwidth(q)).toVar();
+    const dx = vec3(q.y.dFdx(), gx.dFdx(), gz.dFdx()).toVar(), dy = vec3(q.y.dFdy(), gx.dFdy(), gz.dFdy()).toVar();
+    const ax = along.dFdx().toVar(), ay = along.dFdy().toVar();
+    const out = vec3(0.0).toVar();
+    const isCloth = step(pId, 3.5).mul(float(1.0).sub(isPartF(pId, PART.SHOE)));
+    const bare = max(step(neckHeight, q.y).mul(isPartF(pId, PART.BODY)), step(q.y, fLook.bareBelow).mul(isPartF(pId, PART.LEG)))
+      .max(step(fLook.cuffStart, along).mul(isPartF(pId, PART.ARM)));
+    If(isCloth.mul(step(px, 0.03)).mul(bare.oneMinus()).greaterThan(0.5), () => {
+      const arm = isPartF(pId, PART.ARM).toVar(), leg = isPartF(pId, PART.LEG).toVar();
+      const who = fract(fLook.top.mul(0.000137).add(fLook.legs.mul(0.000071))).toVar();
+      const mirror = select(who.greaterThan(0.5), 1.0, -1.0).mul(mix(1.0, limbSide, max(arm, leg))).toVar();
+      const r = max(length(vec2(gx, gz)), 0.01).toVar();
+      const turn = atan(gx, gz).div(Math.PI * 2).mul(mirror).add(max(arm, leg).oneMinus().mul(who).mul(0.6));
+      // (the angle's own derivatives have a seam at the back)
+      const spin = (d) => gz.mul(d.y).sub(gx.mul(d.z)).div(r).mul(mirror);
+      const size = mix(float(0.54), float(0.8), leg).toVar(); // m that they are long
+      const fall = (d, a) => mix(d.x.negate().div(size), a, arm);
+      const down = mix(mix(float(1.49), float(0.9), leg).sub(q.y).div(size), along, arm);
+      const sx = vec2(spin(dx).div(r.mul(Math.PI * 2)), fall(dx, ax)).toVar(), sy = vec2(spin(dy).div(r.mul(Math.PI * 2)), fall(dy, ay)).toVar();
+      const fold = baked(leg.mul(2.0).add(arm), turn, down, sx, sy);
+      const near = smoothstep(0.03, 0.006, px);
+      out.assign(vec3(
+        fold.x.mul(spin(dx)).add(fold.y.mul(fall(dx, ax)).mul(size)),
+        fold.x.mul(spin(dy)).add(fold.y.mul(fall(dy, ay)).mul(size)),
+        fold.z
+      ).mul(near));
+    });
+    return out;
+  })().toVar() : null;
 
   mat.colorNode = Fn(() => {
     const o = outfit();
@@ -1220,15 +1286,19 @@ function createPersonMaterial(pose, detail = 1) {
         const az = atan(q.x, q.z.add(mix(0.012, 0.03, isLong)));
         const strands = wave(az.mul(11.0).add(wave(az.mul(1.4)).mul(0.25))).mul(2.0).sub(1.0);
         const clumps = wave(az.mul(2.1).add(q.y.mul(5.6))).mul(2.0).sub(1.0);
-        const hairShade = mix(float(0.0), strands, fine).mul(0.06).add(clumps.mul(0.07)).add(0.97);
-        outCol.assign(mix(colA.mul(hairShade), colB, param0.mul(step(q.y, 1.755))));
+        const lock = strandsAt(13.0, 9.0), hairs = mix(float(0.5), strandsAt(62.0, 14.0), fine);
+        const hairShade = mix(float(0.0), strands, fine).mul(0.05).add(clumps.mul(0.05)).add(lock.sub(0.5).mul(0.5)).add(hairs.sub(0.5).mul(0.55)).add(0.97);
+        // It thins out to single strands over the skin at the hairline
+        const edge = q.y.sub(hairlineAt()).sub(hairs.mul(0.009)).sub(lock.mul(0.007));
+        const thin = smoothstep(0.007, -0.003, edge).mul(isLong.oneMinus());
+        outCol.assign(mix(colA.mul(hairShade), colB, max(param0.mul(step(q.y, 1.755)), thin)));
       })
       .ElseIf(pId.greaterThan(4.5), () => {
         // Head: hairline, then on the face eyes (whites, irises & lash lines in their sockets), brows, nostrils, lips,
         // a flush on the cheeks, stubble or a beard & sunglasses; ears & sideburns on the sides
         const hd = normalize(vec2(q.x, q.z.add(0.01)));
         const hairline = hd.y.mul(0.055).add(1.62).sub(hd.x.mul(hd.x).sub(hd.y.mul(hd.y)).mul(0.005)).add(param0.mul(0.3));
-        const hairMask = smoothstep(hairline.sub(0.004), hairline.add(0.004), q.y);
+        const hairMask = smoothstep(-0.003, 0.004, q.y.sub(hairline).sub(mix(float(0.5), strandsAt(62.0, 14.0), fine).mul(0.009)).add(0.002));
         const skinCol = colA.toVar();
         const beardCol = colB.mul(0.85);
         If(q.z.greaterThan(0.035), () => {
@@ -1261,8 +1331,8 @@ function createPersonMaterial(pose, detail = 1) {
           If(o.beard.greaterThan(0.5), () => {
             const jaw = smoothstep(1.594, 1.575, q.y).mul(float(1.0).sub(lips));
             const moustache = smoothstep(1.553, 1.556, q.y).mul(smoothstep(1.57, 1.566, q.y)).mul(smoothstep(0.026, 0.02, abs(q.x))).mul(front);
-            const grain = mix(float(0.5), wave(atan(q.x, q.z).mul(14.0).add(q.y.mul(22.0))), fine);
-            const amount = max(jaw, moustache).mul(float(1.0).sub(eyeOpen)).mul(mix(float(0.3), grain.mul(0.12).add(0.86), step(1.5, o.beard)));
+            const grain = mix(float(0.5), noise2D(vec2(abs(atan(q.x, q.z)).mul(46.0).add(q.y.mul(60.0)), q.y.mul(95.0))), fine);
+            const amount = max(jaw, moustache).mul(float(1.0).sub(eyeOpen)).mul(mix(float(0.3), grain.mul(0.3).add(0.76), step(1.5, o.beard)));
             skinCol.assign(mix(skinCol, beardCol, amount));
           });
           const eyes = mix(mix(skinCol, color(0xcfc6b9), eyeOpen.mul(0.85)), fLook.eyeCol, iris);
@@ -1294,10 +1364,8 @@ function createPersonMaterial(pose, detail = 1) {
     const cloth = float(1.0).sub(max(fSkin, fHair));
     const grazing = float(1.0).sub(ndv);
     const sheen = grazing.mul(grazing).mul(grazing).mul(0.28).mul(cloth);
-    // Light scattered under the skin comes back out redder than its surface: warm the face & hands a little, so cool
-    // sky light doesn't leave them grey
-    const warm = mix(vec3(1.0), vec3(1.07, 0.97, 0.9), fSkin);
-    return outCol.mul(warm).mul(sheen.add(1.0)).mul(occlusion.mul(0.45).add(0.55));
+    if (folds) outCol.mulAssign(folds.z.mul(0.22).add(1.0).clamp(0.72, 1.12));
+    return outCol.mul(sheen.add(1.0)).mul(occlusion.mul(0.45).add(0.55));
   })();
 
   // Folds: across the inside of the elbows and knees, down from the shoulders and round the waist
@@ -1305,6 +1373,10 @@ function createPersonMaterial(pose, detail = 1) {
     const height = float(0.0).toVar();
     const px = max(length(fwidth(q)), 0.0001).toVar();
     const isCloth = step(pId, 3.5).mul(float(1.0).sub(isPartF(pId, PART.SHOE)));
+    If(step(PART.HAIR - 0.5, pId).mul(step(px, 0.004)).greaterThan(0.5), () => {
+      height.assign(strandsAt(48.0, 10.0).mul(0.0011).add(strandsAt(13.0, 9.0).mul(0.004)).mul(smoothstep(0.004, 0.0015, px)).mul(fLook.bald.oneMinus()));
+    });
+    if (folds) return bumpGradient(height.dFdx().add(folds.x.mul(1.7)), height.dFdy().add(folds.y.mul(1.7)));
     If(isCloth.mul(step(px, 0.02)).greaterThan(0.5), () => {
       const shift = fract(fLook.top.mul(0.000137)).mul(9.0);
       const fold = (x, y) => { const n = noise2D(vec2(x, y).add(shift)); return abs(n.sub(0.5)).mul(2.0).oneMinus().pow(2.0); };

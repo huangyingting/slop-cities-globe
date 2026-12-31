@@ -107,6 +107,10 @@ Buildings, streets, parks, signals and trees of all cities but New York (cities/
 OpenStreetMap, (c) OpenStreetMap contributors, and available under the Open Database License (ODbL) 1.0:
 https://www.openstreetmap.org/copyright
 
+New York's (cities/new-york/js/nyc-geodata.js, public/data/new-york), as packed by mrdoob/slop-newyork: Borough Boundaries, Street
+Centerline, Parks Properties, Building Footprints and Forestry Tree Points from NYC Open Data; Central Park, piers, landmarks and
+the New Jersey shore (c) OpenStreetMap contributors (ODbL). Barcelona's is packed by biko8/slop-barcelona.
+
 Singapore's tree inventory: Trees.sg (c) National Parks Board, as collected by https://github.com/cheeaun/sgtreesdata
 
 The hills of San Francisco and Seattle (cities/*/js/geodata.js) are derived from elevation data of the US Geological

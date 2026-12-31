@@ -52,10 +52,60 @@ export const postBox = (hex) => () => mergeGeometries([
   ...[-0.22, 0.22].map((x) => box(0.05, 0.2, 0.4, x, 0.1, 0, 0x22262a)), box(0.36, 0.05, 0.03, 0, 1.0, 0.25, 0x15181b)
 ]);
 
-export const planter = ({ tub = 0x9b968b, leaf = 0x3f6b33, flower = 0xc9557b } = {}) => () => mergeGeometries([
-  tube(0.55, 0.42, 0.6, 0, 0.3, 0, tub, 12),
-  ...Array.from({ length: 9 }, (_, i) => painted(new THREE.IcosahedronGeometry(0.24, 1).translate(Math.cos(i * 2.4) * 0.34 * (i / 9 + 0.3), 0.72 + (i % 3) * 0.12, Math.sin(i * 2.4) * 0.34 * (i / 9 + 0.3)), i % 3 ? leaf : flower))
-].map((g) => (g.index ? g.toNonIndexed() : g)));
+/** A tapered tub with a rim, full of leaves (each two triangles folded along its rib) with flowers standing over them */
+export const planter = ({ tub = 0x9b968b, leaf = 0x3f6b33, flower = 0xc9557b } = {}) => () => {
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const position = [], normal = [], colour = [], centre = new THREE.Vector3(0, 0.55, 0);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3(), out = new THREE.Vector3();
+  const triangle = (p, q, r, hues) => {
+    n.crossVectors(b.subVectors(q, p), c.subVectors(r, p)).normalize();
+    out.addVectors(p, q).add(r).divideScalar(3).sub(centre).normalize();
+    // Seen from outside, and shaded half as the leaf it is and half as the bush it belongs to
+    const flip = n.dot(out) < 0;
+    if (flip) n.negate();
+    n.lerp(out, 0.45).normalize();
+    for (const k of flip ? [0, 2, 1] : [0, 1, 2]) {
+      [p, q, r][k].toArray(position, position.length);
+      n.toArray(normal, normal.length);
+      hues[k].toArray(colour, colour.length);
+    }
+  };
+  const dir = new THREE.Vector3(), side = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+  const blade = (root, length, width, droop, dark, light) => {
+    side.crossVectors(dir, up).normalize();
+    const middle = root.clone().addScaledVector(dir, length * 0.5), tip = root.clone().addScaledVector(dir, length);
+    tip.y -= length * droop;
+    const left = middle.clone().addScaledVector(side, width), right = middle.clone().addScaledVector(side, -width);
+    left.y += width * 0.45; right.y += width * 0.45;
+    triangle(root, left, tip, [dark, light, light]);
+    triangle(root, right, tip, [dark, light, light]);
+  };
+  for (let i = 0; i < 270; i++) {
+    const turn = i * 2.39996, r = Math.sqrt((i + 0.5) / 270), y = 1 - r * r;
+    const root = new THREE.Vector3(Math.cos(turn) * r * 0.5, 0.6 + y * 0.3 * (0.75 + random() * 0.4), Math.sin(turn) * r * 0.5);
+    dir.set(Math.cos(turn) * (0.35 + r * 0.9) + (random() - 0.5), 0.75 * y + 0.1 + random() * 0.5, Math.sin(turn) * (0.35 + r * 0.9) + (random() - 0.5)).normalize();
+    const tone = new THREE.Color(leaf).offsetHSL((random() - 0.5) * 0.05, (random() - 0.5) * 0.12, (random() - 0.45) * 0.1);
+    blade(root, 0.13 + random() * 0.1, 0.022 + random() * 0.018, 0.15 + r * 0.5 * random(), tone.clone().multiplyScalar(0.4), tone);
+  }
+  const heart = new THREE.Color(0xe8c34a);
+  for (let i = 0; i < 17; i++) {
+    const turn = i * 2.39996 + 0.7, r = Math.sqrt((i + 0.4) / 17) * 0.46;
+    const head = new THREE.Vector3(Math.cos(turn) * r, 0.8 + (0.21 - r * r) * 1.3 + random() * 0.06, Math.sin(turn) * r);
+    const tone = new THREE.Color(flower).offsetHSL((random() - 0.5) * 0.03, 0, (random() - 0.4) * 0.12);
+    for (let k = 0; k < 5; k++) {
+      const at = (k / 5) * Math.PI * 2 + i;
+      dir.set(Math.cos(at), 0.35, Math.sin(at)).normalize();
+      blade(head, 0.055 + random() * 0.012, 0.024, 0.3, k ? tone.clone().multiplyScalar(0.75) : heart, tone);
+    }
+  }
+  const plants = new THREE.BufferGeometry();
+  for (const [name, values] of Object.entries({ position, normal, color: colour })) plants.setAttribute(name, new THREE.Float32BufferAttribute(values, 3));
+  return mergeGeometries([
+    tube(0.52, 0.41, 0.52, 0, 0.27, 0, tub, 20), tube(0.57, 0.55, 0.09, 0, 0.555, 0, tub, 20),
+    tube(0.51, 0.51, 0.01, 0, 0.605, 0, 0x2e241b, 14), plants
+  ]);
+};
 
 const ball = (r, x, y, z, hex, squash = 1) => painted(new THREE.SphereGeometry(r, 12, 8).scale(1, squash, 1).translate(x, y, z), hex);
 const dome = (r, x, y, z, hex, squash = 1) => painted(new THREE.SphereGeometry(r, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, squash, 1).translate(x, y, z), hex);
