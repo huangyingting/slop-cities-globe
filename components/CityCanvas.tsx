@@ -121,9 +121,12 @@ function CityScene({ cityId, place, events }: { cityId: string; place: Place; ev
       };
       const cycle = (items: { id: string }[], current: string, step: number) =>
         items[(items.findIndex((item) => item.id === current) + step + items.length) % items.length].id;
+      const follow = city.cameras.filter((c) => c.category === 'follow');
+      const cycleCamera = (step: number) => setCamera(cameraSystem.getActivePreset().category === 'follow'
+        ? cycle(follow, cameraSystem.activePresetId, step) : 'chase');
       const gamepad: GamepadControls = new GamepadControls(controllerManager, cameraSystem, {
         onCycleMode: (step) => setMode(cycle(city.modes, controllerManager.activeMode, step)),
-        onCycleCamera: (step) => setCamera(cycle(city.cameras, cameraSystem.activePresetId, step)),
+        onCycleCamera: cycleCamera,
         onToggleMap: () => toggleMap(),
         onCloseMap: () => toggleMap(false),
         onAct: () => controls.act(),
@@ -131,7 +134,7 @@ function CityScene({ cityId, place, events }: { cityId: string; place: Place; ev
       listeners.end();
 
       const controls: CityControls = {
-        city, setMode, setCamera, toggleMap,
+        city, setMode, setCamera, cycleCamera, toggleMap,
         setTime: (id) => {
           world.setTime(id);
           publish();

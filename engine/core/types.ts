@@ -112,6 +112,7 @@ export type CityControls = {
   city: CityPack;
   setMode: (id: string) => void;
   setCamera: (id: string) => void;
+  cycleCamera: (step: number) => void;
   setTime: (id: string) => void;
   setWeather: (id: string) => void;
   setSeason: (id: string) => void;

@@ -180,11 +180,28 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
 
   // The time of day, the weather and the season: as chosen, or all three as they are there now ('live')
   const sky = { weather: 'clear', season: 'summer', live: null, nextLive: 0 };
-  let weatherChange = null; // { from, to, start, shown }
+  let weatherChange = null;
+  let liveRequest = 0;
+  function stopLive() {
+    if (sky.weather !== 'live') return;
+    liveRequest++;
+    sky.weather = 'custom';
+    sky.live = null;
+  }
   const skyLight = new THREE.Color();
-  const changeWeather = (to) => { weatherChange = { from: { ...settings }, to, start: performance.now(), shown: 0 }; };
+  const changeWeather = (to) => {
+    const clearing = settings.rain > 0.05 && !to.rain && !to.snowfall && to.clouds < 0.4 && !to.dust && !to.fog;
+    const after = clearing ? to : null;
+    if (clearing) to = { ...to, wetness: Math.max(settings.wetness, to.wetness), rainbow: 1 };
+    weatherChange = { from: { ...settings }, to, after, start: performance.now(), duration: WEATHER_CHANGE, shown: 0 };
+  };
   const setGraphics = (patch) => {
-    if (WEATHER_KEYS.some((key) => key in patch)) weatherChange = null; // the player's own choice
+    if (WEATHER_KEYS.some((key) => key in patch)) {
+      stopLive();
+      sky.weather = 'custom';
+      weatherChange = null;
+      patch = { ...patch, rainbow: 0 };
+    }
     applyGraphics(patch, { settings, rendering, lightingSystem });
   };
   function setTime(id) {
@@ -197,20 +214,24 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
     setSeason(id, place);
   }
   function refreshLive() {
+    const request = ++liveRequest;
     sky.nextLive = performance.now() + LIVE_INTERVAL;
     liveConditions(place).then((now) => {
-      if (sky.weather !== 'live') return;
+      if (request !== liveRequest) return;
       sky.live = `${now.temperature}°C`;
       changeWeather(now.weather);
       setTime(now.time);
       chooseSeason(now.season);
     }).catch((error) => {
       console.warn('No live weather:', error.message);
-      if (sky.weather === 'live') sky.live = 'No connection';
+      if (request === liveRequest) sky.live = 'No connection';
     });
   }
   /** `atOnce`: without the sky changing over a few seconds first */
   function setWeather(id, atOnce = false) {
+    if (id === 'custom') return stopLive();
+    if (id !== 'live' && !Object.hasOwn(WEATHER, id)) return;
+    stopLive();
     sky.weather = id;
     sky.live = null;
     if (id === 'live') {
@@ -257,12 +278,15 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
     if (billboards?.update(renderer, camera, elapsed)) screenLight?.update(renderer);
     if (weatherChange) {
       // In steps, as the sky is baked for every one of them
-      const t = Math.min(1, (now - weatherChange.start) / (WEATHER_CHANGE * 1000));
+      const t = Math.min(1, (now - weatherChange.start) / (weatherChange.duration * 1000));
       if (t >= 1 || t - weatherChange.shown > 0.025) {
         const { from, to } = weatherChange;
         weatherChange.shown = t;
         applyGraphics(blendWeather(from, to, t * t * (3 - 2 * t)), { settings, rendering, lightingSystem });
-        if (t >= 1) weatherChange = null;
+        if (t >= 1) {
+          const { after } = weatherChange;
+          weatherChange = after ? { from: to, to: after, start: now, duration: 60, shown: 0 } : null;
+        }
       }
     }
     setAir(settings);
@@ -318,12 +342,15 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
   return {
     camera, controllerManager, cameraSystem, lightingSystem, audioSystem, mapSystem, trafficSystem, play, settings, frame,
     teleportTo,
-    setGraphics, setTime, setWeather, setSeason: chooseSeason, sky,
+    setGraphics, setWeather, sky,
+    setTime(id) { stopLive(); setTime(id); },
+    setSeason(id) { stopLive(); chooseSeason(id); },
     onResize(width, height) {
       cameraSystem.onResize(width, height);
       rendering.updateResolution();
     },
     dispose() {
+      liveRequest++;
       savePlayer(storageKey, controllerManager);
       audioSystem.dispose();
       rendering.dispose();

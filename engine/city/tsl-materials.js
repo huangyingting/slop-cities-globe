@@ -844,7 +844,8 @@ function storefront(wall, shop, y) {
         const steel = pickNode(gateFinish, [0x8b8e8d, 0x8b8e8d, 0x74777a, 0x2f4a3a, 0x6e2a24, 0x2c3f5c]);
         const rise = y.sub(gateBottom);
         const grime = smoothstep(1.2, 0.0, rise).mul(0.3).add(noise2D(vec2(x.mul(0.8), y.mul(3.0)).add(id)).mul(0.15));
-        const ribbed = mix(steel, steel.mul(0.55), slats).mul(float(1).sub(grime));
+        const brush = noise2D(vec2(x.mul(2), y.mul(180))).sub(0.5).mul(smoothstep(0.009, 0.002, fw.y));
+        const ribbed = mix(steel, steel.mul(0.55), slats).mul(float(1).sub(grime).add(brush.mul(0.22)));
         // Graffiti, kept off the bottom bar: marker tags scribbled in patches (iso-lines of noise) on most gates, and
         // a bubble-letter piece (filled noise blobs with a dark outline) on a third of them
         const wall = band(y, 0.45, 2.3, fw.y).mul(band(x, 0.3, width.sub(0.3), fw.x));
@@ -864,7 +865,10 @@ function storefront(wall, shop, y) {
       // Finish the opaque parts first, so that few of their values stay live through the glass
       const opaque = mix(surface, gateColor, gate).toVar();
       const signEmission = ink.mul(signInk).mul(signGlow).mul(night).mul(1.6).mul(float(1).sub(gate)).toVar();
-      const glassRough = float(0.06).add(float(1).sub(smoothstep(0.3, 0.9, y)).mul(0.14));
+      const splash = noise2D(vec2(x.mul(11), y.mul(4)).add(id)).toVar();
+      const dirt = smoothstep(0.95, 0.25, y).mul(splash).toVar();
+      opaque.mulAssign(dirt.mul(-0.38).add(1));
+      const glassRough = dirt.mul(0.38).add(0.06);
       const baseRough = pickNode(basePick, [0.16, 0.3, frameRough, 0.32], float);
       const baseMetal = pickNode(basePick, [0.02, 0.02, frameMetal, 0.02], float);
       const flatRough = mix(mix(mix(frameRough, baseRough, bulkhead), float(0.5), signPanel), glassRough, seen);
@@ -944,13 +948,13 @@ function storefront(wall, shop, y) {
         const interior = mix(room.mul(light).mul(mix(0.35, 0.95, lit)), light, fixture.mul(lit));
         const interiorGlow = lit.mul(float(0.55).add(fixture.mul(2.2)));
         // The glass lets less of the interior through at grazing angles, where it mirrors the street
-        glassColor.assign(interior.mul(float(1).sub(sheen)));
+        glassColor.assign(mix(interior.mul(float(1).sub(sheen)), color(0x756957), dirt.mul(0.38)));
         // Shops are lit by day as well as by night, so their interiors still read through the glass by day
         glassEmission.assign(interior.mul(interiorGlow).mul(float(1).sub(sheen)).mul(max(cityUniforms.uInteriorGlow, 0.62)));
       });
 
       // The gate covers the glass (seen is zero under it)
-      out.assign(mat3(mix(opaque, glassColor, seen), glassEmission.mul(seen).add(signEmission), finish));
+      out.assign(mat3(mix(opaque, glassColor, seen), glassEmission.mul(seen).mul(dirt.mul(-0.4).add(1)).add(signEmission), finish));
     });
     return out;
   })().toVar();
@@ -3110,6 +3114,11 @@ function createCurbMaterial() {
     roughness: 0.72
   });
 
+  const chips = Fn(() => {
+    const p = positionWorld;
+    const edge = max(gridLine(p.x, 1.5, 0.035), gridLine(p.z, 1.5, 0.035));
+    return edge.mul(smoothstep(0.53, 0.8, tableNoise(p.xz.mul(28)).y)).mul(smoothstep(0.05, 0.01, length(fwidth(p))));
+  })().toVar();
   mat.colorNode = Fn(() => {
     const wp = positionWorld;
     const topFace = smoothstep(0.5, 0.85, normalWorldGeometry.y).toVar();
@@ -3129,7 +3138,7 @@ function createCurbMaterial() {
     const joints = max(gridLine(wp.x, 1.5, 0.005), gridLine(wp.z, 1.5, 0.005));
     const scuffs = smoothstep(0.55, 0.8, tableNoise(vec2(q.x.mul(0.9), wp.y.mul(14.0))).z).mul(0.45).mul(topFace.oneMinus());
     const wetFilm = smoothstep(0.2, 0.8, cityUniforms.uRoadWetness); // rain-darkened granite, like the roadway's film
-    return mix(stone.mul(0.7), stone, topFace).mul(scuffs.oneMinus()).mul(joints.mul(0.45).oneMinus()).mul(mix(float(1.0), float(0.78), wetFilm));
+    return mix(stone.mul(0.7), stone, topFace).mul(scuffs.oneMinus()).mul(joints.mul(0.45).oneMinus()).mul(mix(float(1.0), float(0.78), wetFilm)).mul(chips.mul(-0.32).add(1));
   })();
 
   mat.roughnessNode = mix(float(0.72), float(0.5), smoothstep(0.2, 0.8, cityUniforms.uRoadWetness));
@@ -3137,7 +3146,7 @@ function createCurbMaterial() {
   mat.normalNode = Fn(() => {
     const px = length(fwidth(positionWorld));
     return bumpNormal(fadedDetail(px.lessThan(0.05), 0.0, () =>
-      tableNoiseFine(positionWorld.xz.mul(11.0)).x.sub(0.5).mul(0.0022).mul(smoothstep(0.05, 0.01, px))));
+      tableNoiseFine(positionWorld.xz.mul(11.0)).x.sub(0.5).mul(0.0022).mul(smoothstep(0.05, 0.01, px))).sub(chips.mul(0.008)));
   })();
 
   return mat;
@@ -3949,7 +3958,7 @@ function createGodRayMaterial() {
 /**
  * Soft Rounded-Rectangle Under-Vehicle Contact Shadow (Ambient Occlusion) TSL Material
  */
-function createContactShadowMaterial() {
+function createContactShadowMaterial(person = false) {
   const mat = new THREE.MeshBasicNodeMaterial({
     transparent: true,
     depthWrite: false,
@@ -3958,6 +3967,7 @@ function createContactShadowMaterial() {
 
   const shadowOpacity = Fn(() => {
     const uvCentered = uv().sub(vec2(0.5, 0.5)).mul(2.0);
+    if (person) return smoothstep(1, 0, length(uvCentered)).mul(0.27);
     const p = abs(uvCentered);
     // Rounded-box SDF in normalized [-1, 1]^2 quad coords with smooth falloff to 0 before quad edges
     const q = p.sub(vec2(0.64, 0.70));
@@ -3965,8 +3975,8 @@ function createContactShadowMaterial() {
     const chassisAO = smoothstep(0.30, -0.14, d);
     const coreAO = smoothstep(0.76, 0.12, p.x).mul(smoothstep(0.82, 0.16, p.y));
     // Extra contact darkening directly under the 4 tires
-    const wheelPatch = smoothstep(0.22, 0.0, length(p.sub(vec2(0.68, 0.56)).mul(vec2(1.4, 1.0))));
-    return clamp(chassisAO.mul(0.72).add(coreAO.mul(0.18)).add(wheelPatch.mul(0.18)), 0.0, 0.88);
+    const wheelPatch = smoothstep(0.2, 0.035, length(p.sub(vec2(0.73, 0.56)).mul(vec2(1.0, 1.4))));
+    return clamp(chassisAO.mul(0.66).add(coreAO.mul(0.18)).add(wheelPatch.mul(0.5)), 0.0, 0.94);
   })();
 
   mat.colorNode = Fn(() => color(0x020305))();

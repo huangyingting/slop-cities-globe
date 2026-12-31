@@ -1,8 +1,8 @@
 'use client';
 
 import {
-  ArrowLeft, Bike, BusFront, CarTaxiFront, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Cloudy, Ellipsis, Eye, EyeOff, Flower2, Footprints, Haze, Helicopter, Leaf, LocateFixed, Map as MapIcon, MapPin,
-  Maximize, Minimize, Minus, MoonStar, Plus, Radio, Rainbow, Scan, Scooter, Search, SlidersHorizontal, Snowflake, Sun, Sunset, SunDim, Tornado, TreeDeciduous, Video, Volume2, VolumeX, Wind, X,
+  ArrowLeft, Bike, BusFront, CarTaxiFront, CloudFog, CloudLightning, CloudRain, CloudSnow, Cloudy, Ellipsis, Eye, EyeOff, Flower2, Footprints, Helicopter, Leaf, LocateFixed, Map as MapIcon, MapPin,
+  Maximize, Minimize, Minus, MoonStar, Plus, Radio, Scan, Scooter, Search, SlidersHorizontal, Snowflake, Sun, Sunset, SunDim, Tornado, TreeDeciduous, Video, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CityControls, GraphicsSettings, HudState } from '@/engine/core/types';
@@ -23,19 +23,12 @@ const TIMES = [
 ];
 const WEATHERS = [
   { value: 'clear', label: 'Clear', icon: <Sun /> },
-  { value: 'fair', label: 'Partly cloudy', icon: <CloudSun /> },
   { value: 'cloudy', label: 'Overcast', icon: <Cloudy /> },
-  { value: 'windy', label: 'Windy', icon: <Wind /> },
-  { value: 'drizzle', label: 'Drizzle', icon: <CloudDrizzle /> },
   { value: 'rain', label: 'Rain', icon: <CloudRain /> },
   { value: 'storm', label: 'Thunderstorm', icon: <CloudLightning /> },
-  { value: 'rainbow', label: 'After the rain', detail: 'A rainbow, opposite a low sun', icon: <Rainbow /> },
   { value: 'fog', label: 'Fog', icon: <CloudFog /> },
-  { value: 'haze', label: 'Haze', icon: <Haze /> },
-  { value: 'dust', label: 'Dust storm', icon: <Tornado /> },
   { value: 'snow', label: 'Snow', icon: <Snowflake /> },
   { value: 'blizzard', label: 'Blizzard', icon: <CloudSnow /> },
-  { value: 'live', label: 'Live', detail: 'Time, weather and season as they are there now', icon: <Radio /> },
 ];
 const SEASONS = [
   { value: 'spring', label: 'Spring', icon: <Flower2 /> },
@@ -51,7 +44,7 @@ const KEYS: Record<string, [string, string][]> = {
   helicopter: [['Space', 'Up'], ['Q', 'Down'], ['W S', 'Forward / back'], ['A D', 'Turn']],
 };
 const COMMON_KEYS: [string, string][] = [
-  ['Drag', 'Look around'], ['Wheel', 'Zoom'], ['V', 'Next camera'], ['T', 'Time of day'], ['M', 'Map'], ['H', 'Hide interface'],
+  ['Drag', 'Look around'], ['Wheel', 'Chase zoom'], ['V', 'Next follow camera'], ['T', 'Time of day'], ['M', 'Map'], ['H', 'Hide interface'],
 ];
 const EFFECTS: { key: keyof GraphicsSettings; label: string; detail: string }[] = [
   { key: 'ssr', label: 'Reflections', detail: 'Wet streets, glass and car paint' },
@@ -126,7 +119,7 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing) return;
       const digit = Number(e.code.replace('Digit', ''));
       if (city.modes[digit - 1]) controls.setMode(city.modes[digit - 1].id);
-      else if (e.code === 'KeyV') controls.setCamera(next(city.cameras.map((c) => c.id), hud.camera, e.shiftKey ? -1 : 1));
+      else if (e.code === 'KeyV') controls.cycleCamera(e.shiftKey ? -1 : 1);
       else if (e.code === 'KeyT') controls.setTime(next(TIMES.map((t) => t.value), hud.time, 1));
       else if (e.code === 'KeyN') controls.toggleSound();
       else if (e.code === 'KeyB') controls.honk();
@@ -149,9 +142,10 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
   };
 
   const { name, streets } = splitPlace(hud.place);
-  const followViews = city.cameras.map((c) => ({
-    value: c.id, label: c.name, group: c.category === 'follow' ? 'With you' : 'Around the city',
-  }));
+  const views = (category: 'follow' | 'scenic') => city.cameras
+    .filter((c) => c.category === category).map((c) => ({ value: c.id, label: c.name }));
+  const scenic = views('scenic');
+  const landmark = scenic.find((c) => c.value === hud.camera);
   const { touch } = hud;
   const { card } = hud;
   const readout = (
@@ -164,17 +158,18 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
   const weather = (
     <Select
       label="Weather" value={hud.weather} options={WEATHERS} onChange={controls.setWeather} className="hud-weather"
-      display={hud.weather === 'live' && hud.live ? `Live, ${hud.live}` : undefined}
+      display={hud.weather === 'live' ? `Live · ${hud.live ?? '…'}` : hud.weather === 'dust' ? 'Dust storm' : hud.weather === 'custom' ? 'Custom' : undefined}
+      icon={hud.weather === 'live' ? <Radio /> : hud.weather === 'dust' ? <Tornado /> : undefined}
     />
   );
   const season = <Select label="Season" value={hud.season} options={SEASONS} onChange={controls.setSeason} />;
-  const camera = <Select label="Camera" value={hud.camera} options={followViews} onChange={controls.setCamera} icon={<Video />} className="hud-camera" />;
+  const camera = <Select label="Follow camera" value={hud.camera} options={views('follow')} display={landmark?.label} onChange={controls.setCamera} icon={<Video />} className="hud-camera" />;
   const map = (
     <Tooltip label="Map" keys="M">
       <button type="button" className="chip chip-icon" onClick={() => controls.toggleMap(true)} aria-label="Map"><MapIcon /></button>
     </Tooltip>
   );
-  const panelName = touch ? 'Options' : 'Weather and graphics';
+  const panelName = touch ? 'Options' : 'Views, weather and graphics';
 
   return (
     <div className="hud" data-touch={touch} data-hidden={hidden} data-map={hud.mapOpen} onClick={releaseFocus}>
@@ -206,8 +201,8 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
                   {hud.sound ? <Volume2 /> : <VolumeX />}
                 </button>
               </Tooltip>
-              <Tooltip label="Weather and graphics" keys="G">
-                <button type="button" className="chip chip-icon" onClick={() => setPanel((p) => !p)} aria-label="Weather and graphics" aria-expanded={panel}>
+              <Tooltip label={panelName} keys="G">
+                <button type="button" className="chip chip-icon" onClick={() => setPanel((p) => !p)} aria-label={panelName} aria-expanded={panel}>
                   <SlidersHorizontal />
                 </button>
               </Tooltip>
@@ -281,11 +276,22 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
                 </div>
               </section>
             )}
+            {scenic.length > 0 && (
+              <section className="panel-season">
+                <span>Sightseeing</span>
+                <Select label="Sightseeing" value={hud.camera} options={scenic} display={landmark ? undefined : 'Choose view'}
+                  onChange={(id) => { controls.setCamera(id); setPanel(false); }} />
+              </section>
+            )}
             <section>
+              <Switch label="Live conditions" detail="Local time, weather and season. Manual changes stop sync."
+                checked={hud.weather === 'live'} onChange={(on) => controls.setWeather(on ? 'live' : 'custom')} />
               {hud.weather === 'live' && (
                 <p className="readout">{hud.live ?? 'Asking…'} · Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></p>
               )}
               <div className="panel-season"><span>Trees</span>{season}</div>
+              <Switch label="Dust storm" detail="Special weather effect" checked={hud.weather === 'dust'}
+                onChange={(on) => controls.setWeather(on ? 'dust' : 'clear')} />
               <Slider label="Rain" value={settings.rain} min={0} max={1} step={0.05} format={percent} onChange={(rain) => controls.setGraphics({ rain })} />
               <Slider label="Wind" value={settings.wind} min={0} max={1} step={0.05} format={percent} onChange={(wind) => controls.setGraphics({ wind })} />
               <Slider label="Fog" value={settings.fog} min={0} max={1} step={0.05} format={percent} onChange={(fog) => controls.setGraphics({ fog })} />

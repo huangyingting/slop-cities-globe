@@ -145,7 +145,7 @@ function createScooter(scene) {
     speed: 0,
     leanAngle: 0,
     cameraTargetOffset: new THREE.Vector3(0, 1.45, 0),
-    chaseDistance: 4.4,
+    chaseDistance: 5,
     chaseHeight: 2.1
   };
 }

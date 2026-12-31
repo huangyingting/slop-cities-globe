@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { color, float, mix, normalWorldGeometry, positionWorld, smoothstep, vec2 } from 'three/tsl';
+import { abs, color, float, fract, fwidth, max, mix, normalWorldGeometry, positionWorld, smoothstep, uv, vec2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noise2D, createWaterMaterial, createRoadSurfaceMaterial, createSidewalkMaterial, createCurbMaterial, createParkLawnMaterial } from '../../engine/city/tsl-materials.js';
 import { groundAt, hasTerrain, layPolygon, drapeSurface, slopeAt } from '../../engine/shared/terrain.js';
@@ -133,6 +133,26 @@ function inset(pts, d) {
     const k = Math.min(1 / Math.max(1 + a.x * b.x + a.z * b.z, 0.4), 1.6) * d;
     return { x: p.x + (a.x + b.x) * k, z: p.z + (a.z + b.z) * k };
   });
+}
+
+// The block edges run with the sidewalk on their left in xz. Put inlets on the road side.
+function drain(p, q, length, along) {
+  const dx = (q.x - p.x) / length, dz = (q.z - p.z) / length;
+  const plate = new THREE.PlaneGeometry(0.72, 0.4).rotateX(-Math.PI / 2).rotateY(-Math.atan2(dz, dx));
+  plate.translate(p.x + dx * along + dz * 0.23, 0.012, p.z + dz * along - dx * 0.23);
+  return drapeSurface(plate.toNonIndexed());
+}
+
+function drainMaterial() {
+  const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0.65, roughness: 0.54 });
+  const p = abs(uv().sub(0.5));
+  const bar = abs(fract(uv().x.mul(12)).sub(0.5));
+  const slot = smoothstep(0.32, 0.21, bar).mul(smoothstep(0.46, 0.43, p.x))
+    .mul(smoothstep(0.41, 0.37, p.y)).mul(smoothstep(0.02, 0.05, p.y));
+  const openings = mix(float(0.32), slot, smoothstep(0.09, 0.025, fwidth(uv().x)));
+  mat.colorNode = mix(color(0x53504a), color(0x100f0d), openings);
+  mat.roughnessNode = max(float(0.54), openings);
+  return mat;
 }
 
 // Merged by 500 m cells, so that only those in view are drawn
@@ -470,7 +490,7 @@ function buildGround(scene, config, { hillside = false } = {}) {
   group.add(new THREE.Mesh(quays.geometry(), quayMat));
 
   // Curb islands: a granite curb round the sidewalk
-  const curbs = [], walks = [], sidewalks = [];
+  const curbs = [], walks = [], sidewalks = [], drains = [];
   for (const b of config.BLOCKS) {
     const inner = inset(b.poly, CURB);
     const curb = new Surface();
@@ -480,6 +500,8 @@ function buildGround(scene, config, { hillside = false } = {}) {
       const j = (i + 1) % n;
       const [k, m] = inward ? [i, j] : [j, i];
       const p = b.poly[k], q = b.poly[m], r = inner[k], t = inner[m];
+      const length = Math.hypot(q.x - p.x, q.z - p.z);
+      for (let at = 5; at < length - 9; at += 44) drains.push(drain(p, q, length, at));
       curb.quad([q.x, 0, q.z], [p.x, 0, p.z], [p.x, SIDEWALK_Y, p.z], [q.x, SIDEWALK_Y, q.z]);
       curb.quad([q.x, SIDEWALK_Y, q.z], [p.x, SIDEWALK_Y, p.z], [r.x, SIDEWALK_Y, r.z], [t.x, SIDEWALK_Y, t.z]);
     }
@@ -488,6 +510,7 @@ function buildGround(scene, config, { hillside = false } = {}) {
     sidewalks.push({ minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, polygon: { outer: b.poly, holes: [] } });
   }
   addChunks(group, curbs, createCurbMaterial());
+  addChunks(group, drains, drainMaterial(), { keep: ['uv'], cell: 180, cull: 90 });
   addChunks(group, walks, createSidewalkMaterial());
 
   // Lawns inside the property lines, but not where the city is paved from wall to wall

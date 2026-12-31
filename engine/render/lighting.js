@@ -361,7 +361,8 @@ class LightingSystem {
     this.uSkyExposure.value = s.skyExposure;
     this.uNightFactor.value = s.nightFactor;
     this.uDust.value = dust;
-    this.uRainbow.value = this.rainbow * (1 - s.nightFactor) * Math.min(1, s.lightIntensity);
+    const lowSun = THREE.MathUtils.smoothstep(s.sunDir.y, 0, 0.08) * (1 - THREE.MathUtils.smoothstep(s.sunDir.y, 0.45, 0.67));
+    this.uRainbow.value = this.rainbow * lowSun * (1 - s.nightFactor) * Math.min(1, s.lightIntensity);
     this.uSunward.value.copy(s.lightDir);
     this.uGlowZenith.value.copy(s.glowZenith);
     this.uGlowHorizon.value.copy(s.glowHorizon);
@@ -373,7 +374,7 @@ class LightingSystem {
     this.cityUniforms.uSkyHorizonColor.value.copy(s.skyHorizon);
     // On a dark day the lights are on, the street lamps' too
     this.cityUniforms.uInteriorGlow.value = s.interiorGlow + Math.max(0, Math.max(rain, dust * 0.5) - 0.4) * Math.max(0, 1 - s.interiorGlow);
-    this.cityUniforms.uRoadWetness.value = Math.max(s.roadWetness * (1 - snow), this.wetness, rain * 0.9);
+    this.cityUniforms.uRoadWetness.value = Math.max(this.wetness, rain * 0.9);
 
     this.scene.environmentIntensity = s.envIntensity;
     if (bake) this.bakeEnvironmentMap();

@@ -28,6 +28,10 @@ class CameraSystem {
     );
 
     this.activePresetId = 'chase';
+    this.views = new Map();
+    this.clearance = 1;
+    this.actionSide = 1;
+    this.anchor = new THREE.Vector3();
     this.orbitYawOffset = 0.0;
     this.orbitPitchOffset = 0.09;
     this.zoomMultiplier = 1.0;
@@ -56,6 +60,7 @@ class CameraSystem {
     canvas.style.touchAction = 'none';
 
     canvas.addEventListener('pointerdown', (e) => {
+      if (this.activePresetId !== 'chase' && this.activePresetId !== 'pov') return;
       if (e.button !== 0 || pointers.size >= 2) return;
       // Only two touch pointers may share a gesture; mouse and pen drags stay independent.
       if (pointers.size && (e.pointerType !== 'touch' || pointers.values().next().value.type !== 'touch')) return;
@@ -78,12 +83,12 @@ class CameraSystem {
 
       if (pair) {
         const distance = Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y);
-        if (previousDistance > 1 && distance > 1) {
+        if (this.activePresetId === 'chase' && previousDistance > 1 && distance > 1) {
           this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier * previousDistance / distance));
         }
       } else {
         this.orbitYawOffset -= dx * 0.0065;
-        this.orbitPitchOffset = Math.max(-0.32, Math.min(0.68, this.orbitPitchOffset + dy * 0.005));
+        this.pitchBy(dy * 0.005);
       }
       this.userOrbitTimer = 4.0;
     });
@@ -106,6 +111,7 @@ class CameraSystem {
     });
 
     canvas.addEventListener('wheel', (e) => {
+      if (this.activePresetId !== 'chase') return;
       e.preventDefault();
       this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + e.deltaY * 0.001));
     }, { passive: false });
@@ -114,7 +120,16 @@ class CameraSystem {
   setCameraPreset(presetId, snapImmediately = false) {
     const preset = CAMERA_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
-    this.activePresetId = preset.id;
+    if (this.activePresetId !== preset.id) {
+      this._clearPointers();
+      const { orbitYawOffset, orbitPitchOffset, zoomMultiplier, userOrbitTimer } = this;
+      this.views.set(this.activePresetId, { orbitYawOffset, orbitPitchOffset, zoomMultiplier, userOrbitTimer });
+      this.resetOrbit();
+      if (preset.id === 'pov') this.orbitPitchOffset = 0;
+      Object.assign(this, this.views.get(preset.id));
+      this.clearance = 1;
+      this.activePresetId = preset.id;
+    }
     this.camera.fov = preset.fov;
     this.camera.updateProjectionMatrix();
     if (snapImmediately) {
@@ -129,9 +144,14 @@ class CameraSystem {
     if (this.activePresetId !== 'chase') zoom = 0;
     if (!lookX && !lookY && !zoom) return;
     this.orbitYawOffset -= lookX * 2.0 * dt;
-    this.orbitPitchOffset = Math.max(-0.32, Math.min(0.68, this.orbitPitchOffset + lookY * 1.25 * dt));
+    this.pitchBy(lookY * 1.25 * dt);
     this.zoomMultiplier = Math.max(0.45, Math.min(2.4, this.zoomMultiplier + zoom * 0.9 * dt));
     this.userOrbitTimer = 4.0;
+  }
+
+  pitchBy(delta) {
+    const pov = this.activePresetId === 'pov';
+    this.orbitPitchOffset = THREE.MathUtils.clamp(this.orbitPitchOffset + delta, pov ? -1.4 : -0.32, pov ? 1.3 : 0.68);
   }
 
   resetOrbit() {
@@ -145,13 +165,15 @@ class CameraSystem {
     // Arrive with a fresh chase view, without carrying a previous drive or gesture into the destination.
     this._clearPointers();
     this.isDragging = false;
+    this.setCameraPreset('chase', true);
+    this.views.clear();
     this.resetOrbit();
+    this.clearance = this.actionSide = 1;
     this.smoothedSpeed = 0;
     this.followEntity = null;
     this.followOffset.set(0, 0, 0);
     this.followLookOffset.set(0, 0, 0);
     this.followBaseY = 0;
-    this.setCameraPreset('chase', true);
   }
 
   getActivePreset() {
@@ -167,6 +189,28 @@ class CameraSystem {
   onResize(width, height) {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+  }
+
+  // Sweep overlapping balls from the subject to the lens, in the same flat frame as the colliders.
+  clearFraction(end) {
+    const a = this.anchor, radius = 0.38;
+    const distance = a.distanceTo(end);
+    const steps = Math.ceil(distance / 0.28);
+    const nearby = this.controllerManager.nearColliders(a.x, a.z, distance + radius);
+    let limit = steps;
+    for (const c of nearby) {
+      if (Math.max(a.y, end.y) + radius <= (c.minY ?? 0) || Math.min(a.y, end.y) - radius >= c.maxY ||
+          Math.max(a.x, end.x) + radius <= c.minX || Math.min(a.x, end.x) - radius >= c.maxX ||
+          Math.max(a.z, end.z) + radius <= c.minZ || Math.min(a.z, end.z) - radius >= c.maxZ) continue;
+      for (let i = 1; i <= limit; i++) {
+        const t = i / steps;
+        if (this.controllerManager.sphereContact(c, a.x + (end.x - a.x) * t, a.y + (end.y - a.y) * t, a.z + (end.z - a.z) * t, radius)) {
+          limit = i - 1;
+          break;
+        }
+      }
+    }
+    return steps ? limit / steps : 1;
   }
 
   update(dt, elapsed) {
@@ -196,6 +240,7 @@ class CameraSystem {
     }
 
     const totalYaw = entity.heading + this.orbitYawOffset;
+    this.anchor.copy(entity.position).add(entity.cameraTargetOffset);
 
     switch (this.activePresetId) {
       case 'chase': {
@@ -211,10 +256,11 @@ class CameraSystem {
 
         // Looks past the entity along the camera's own orbit direction, so dragging the camera around keeps the
         // entity centred (without a drag that is straight ahead of it)
-        const lookUpBias = entity.type === 'helicopter' ? 0.2 : (entity.type === 'car' ? 0.52 : 1.55);
+        // Keep the feet or rear wheels above the mode bar at the default zoom.
+        const lookHeight = entity.type === 'helicopter' || entity.seat ? entity.cameraTargetOffset.y + 0.2 : 0.95;
         desiredLook.set(
           entity.position.x + Math.sin(totalYaw) * 5.2,
-          entity.position.y + entity.cameraTargetOffset.y + lookUpBias,
+          entity.position.y + lookHeight,
           entity.position.z + Math.cos(totalYaw) * 5.2
         );
         break;
@@ -225,11 +271,18 @@ class CameraSystem {
         const backDist = entity.type === 'car' ? 3.6 : (entity.type === 'helicopter' ? 8.5 : entity.seat ? entity.chaseDistance * 0.8 : 2.8);
         const lowY = entity.type === 'helicopter' ? entity.position.y + 1.2 : entity.position.y + 0.92;
 
-        desiredPos.set(
-          entity.position.x - Math.sin(entity.heading) * backDist + Math.cos(entity.heading) * sideOffset,
+        const place = (side) => desiredPos.set(
+          entity.position.x - Math.sin(entity.heading) * backDist + Math.cos(entity.heading) * sideOffset * side,
           Math.max(0.55, lowY),
-          entity.position.z - Math.cos(entity.heading) * backDist - Math.sin(entity.heading) * sideOffset
+          entity.position.z - Math.cos(entity.heading) * backDist - Math.sin(entity.heading) * sideOffset * side
         );
+        if (this.clearFraction(place(this.actionSide)) < 1) {
+          if (this.clearFraction(place(-this.actionSide)) === 1) this.actionSide *= -1;
+          else {
+            place(0);
+            desiredPos.y = entity.position.y + entity.chaseHeight;
+          }
+        }
         desiredLook.set(
           entity.position.x + Math.sin(entity.heading) * 3.2,
           entity.position.y + 1.05,
@@ -242,8 +295,8 @@ class CameraSystem {
         let fwdOffset = 0.35;
         let eyeY = 1.68;
         if (entity.type === 'car') {
-          fwdOffset = 0.55;
-          eyeY = 1.52;
+          fwdOffset = entity.driverEye.z;
+          eyeY = entity.driverEye.y;
         } else if (entity.type === 'scooter') {
           fwdOffset = 0.3;
           eyeY = 1.72;
@@ -258,15 +311,16 @@ class CameraSystem {
           eyeY = entity.seat.eye;
         }
 
+        const side = entity.driverEye?.x ?? 0;
         desiredPos.set(
-          entity.position.x + Math.sin(entity.heading) * fwdOffset,
+          entity.position.x + Math.sin(entity.heading) * fwdOffset + Math.cos(entity.heading) * side,
           entity.position.y + eyeY,
-          entity.position.z + Math.cos(entity.heading) * fwdOffset
+          entity.position.z + Math.cos(entity.heading) * fwdOffset - Math.sin(entity.heading) * side
         );
         desiredLook.set(
-          entity.position.x + Math.sin(totalYaw) * 40.0,
-          entity.position.y + eyeY + Math.sin(-this.orbitPitchOffset) * 18.0 + 1.5,
-          entity.position.z + Math.cos(totalYaw) * 40.0
+          desiredPos.x + Math.sin(totalYaw),
+          desiredPos.y - Math.tan(this.orbitPitchOffset),
+          desiredPos.z + Math.cos(totalYaw)
         );
         break;
       }
@@ -307,6 +361,11 @@ class CameraSystem {
       this.currentLookAt.lerp(desiredLook, k);
     }
 
+    if (this.activePresetId === 'chase' || this.activePresetId === 'action') {
+      const limit = this.clearFraction(this.currentPos);
+      this.clearance = Math.min(limit, this.clearance + dt * 1.6);
+      this.currentPos.lerp(this.anchor, 1 - this.clearance);
+    }
     this.stand();
   }
 
@@ -315,7 +374,7 @@ class CameraSystem {
     const { camera, currentPos: at, currentLookAt: to } = this;
     camera.userData.lift = liftAt(at.x, at.z, at.y);
     camera.position.set(at.x, at.y + camera.userData.lift, at.z);
-    camera.lookAt(to.x, to.y + liftAt(to.x, to.z, to.y), to.z);
+    camera.lookAt(to.x, to.y + (this.activePresetId === 'pov' ? camera.userData.lift : liftAt(to.x, to.z, to.y)), to.z);
   }
 }
 

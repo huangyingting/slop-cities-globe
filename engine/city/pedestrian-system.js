@@ -1198,7 +1198,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       }
       rig.update(dt, p.x, p.z, d > 0.05 ? Math.atan2(ox, oz) : Math.atan2(p.ux * p.dir, p.uz * p.dir), p.fall ? worldGround : pedGround, p, 0, draw);
     }
-    if (draw) pedCrowd.add(rig, Math.sqrt(distSq));
+    if (draw) pedCrowd.add(rig, Math.sqrt(distSq), !p.fall);
   }
 
   // From however the ragdoll lies: face down, pushing up off the ground (head first); face up, sitting up (feet first)

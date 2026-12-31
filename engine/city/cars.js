@@ -1497,8 +1497,10 @@ function cabinInterior(spec, o, d, hash) {
       .mul(step(q.y, beltY + (front ? 0.12 : 0.08)));
     const restX = front ? seatX : benchX;
     const restY = beltY + (front ? 0.16 : 0.12);
-    const rest = step(abs(ax.sub(restX)), front ? 0.115 : 0.1).mul(step(restY, q.y)).mul(step(q.y, restY + 0.17));
-    hit(select(max(back, rest).greaterThan(0.5), t, far), trim.mul(mix(1.0, 0.8, rest)));
+    const across = abs(ax.sub(Math.abs(restX)));
+    const rest = step(across, front ? 0.115 : 0.1).mul(step(restY, q.y)).mul(step(q.y, restY + 0.17));
+    const bolster = smoothstep(0.115, 0.18, across).mul(smoothstep(0.25, 0.2, across));
+    hit(select(max(back, rest).greaterThan(0.5), t, far), trim.mul(mix(bolster.mul(0.28).add(0.9), 0.8, rest)));
   });
   // Steering wheel (on the left: driver's side): a rim and spokes on a plane tilted towards the driver
   {
@@ -1627,7 +1629,8 @@ function evalWheelFace({ wheelVec, wheelRadius, fwRing, fwSpoke, isPolice, isBla
     const disc = smoothstep(0.2, 0.22, r).mul(smoothstep(0.52, 0.5, r));
     const barrel = smoothstep(0.58, 0.66, r);
     // (concentric scoring, and the shadow of the face round its edge)
-    const discCol = mix(color(0x15171a), color(0x5e6368), disc).mul(smoothstep(0.6, 0.3, r).mul(0.5).add(0.5));
+    const scoring = sin(r.mul(190)).mul(smoothstep(0.008, 0.001, fwRing)).mul(0.14);
+    const discCol = mix(color(0x15171a), color(0x676c71).mul(scoring.add(1)), disc).mul(smoothstep(0.6, 0.3, r).mul(0.5).add(0.5));
     behind.assign(mix(discCol, finish.mul(0.16), barrel));
     discMetal.assign(max(disc, barrel).mul(0.7));
     if (parallax) {
@@ -1648,10 +1651,14 @@ function evalWheelFace({ wheelVec, wheelRadius, fwRing, fwSpoke, isPolice, isBla
   };
 }
 
-function evalTyre(rNorm, fwRing) {
+function evalTyre(rNorm, fwRing, wheelVec, across, footprint) {
   const ribs = band3(rNorm, [0.735, 0.8, 0.86]).mul(smoothstep(0.018, 0.005, fwRing));
   const shade = smoothstep(0.88, 0.96, rNorm).mul(-0.14).add(0.92).add(ribs.mul(0.08));
-  return { color: color(0x1b1c1e).mul(shade), height: ribs.mul(0.0025) };
+  const channel = smoothstep(0.021, 0.008, abs(across.sub(0.115)));
+  const tread = fract(atan(wheelVec.y, wheelVec.x).mul(54 / (2 * Math.PI)).add(across.mul(3.2)));
+  const groove = max(channel, smoothstep(0.12, 0.04, abs(tread.sub(0.5))))
+    .mul(smoothstep(0.94, 0.99, rNorm)).mul(smoothstep(0.014, 0.003, footprint));
+  return { color: color(0x1b1c1e).mul(shade).mul(groove.mul(-0.65).add(1)), height: ribs.mul(0.0025).sub(groove.mul(0.004)) };
 }
 const band3 = (r, at) => at.map((c) => smoothstep(0.018, 0.004, abs(r.sub(c)))).reduce((a, b) => max(a, b));
 
@@ -1721,7 +1728,7 @@ function createCarWheelMaterial({ instanced = false, style = 0, wheelRadius = BO
       metal.assign(face.metal);
       height.assign(face.height);
     }).ElseIf(isTyre.greaterThan(0.5), () => {
-      const tyre = evalTyre(rNorm, fwRing);
+      const tyre = evalTyre(rNorm, fwRing, wheelVec, abs(p.x).div(wheelRadius), max(fwSpoke, blur.mul(0.02)));
       outCol.assign(tyre.color);
       height.assign(tyre.height);
     });
@@ -2799,7 +2806,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
       metal.assign(face.metal);
       height.assign(face.height);
     }).ElseIf(isTyreRubber.greaterThan(0.5), () => {
-      const tyre = evalTyre(rNorm, fwRing);
+      const tyre = evalTyre(rNorm, fwRing, wheelVec, abs(ax.sub(isCenteredWheel.oneMinus().mul(spec.wheelX))).div(wheelR), max(fwX, fwSpoke));
       outCol.assign(tyre.color);
       height.assign(tyre.height);
     }).ElseIf(isMirror.greaterThan(0.5), () => {
@@ -2844,6 +2851,7 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
 export {
   CAR_PARTS,
   BODY_SPECS,
+  carLayout,
   carBodyHalfWidthAt,
   carTipZ,
   buildCarSidePatch,

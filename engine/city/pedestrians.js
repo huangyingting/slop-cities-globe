@@ -7,6 +7,7 @@ import {
   vec2,
   vec3,
   vec4,
+  uv,
   color,
   attribute,
   instanceIndex,
@@ -520,7 +521,7 @@ function headBump(y) {
   return (a) => {
     let b = 0;
     if (Math.abs(y - 1.592) < 0.02) b += 0.017 * lobe(a, front, 0.16) + 0.004 * (lobe(a, front - 0.62, 0.25) + lobe(a, front + 0.62, 0.25)); // nose tip, cheekbones
-    if (Math.abs(y - 1.622) < 0.02) b += 0.007 * lobe(a, front, 0.14) - 0.005 * (lobe(a, front - 0.4, 0.22) + lobe(a, front + 0.4, 0.22)); // bridge, eye sockets
+    if (Math.abs(y - 1.622) < 0.02) b += 0.009 * lobe(a, front, 0.14) - 0.007 * (lobe(a, front - 0.4, 0.22) + lobe(a, front + 0.4, 0.22)); // bridge, eye sockets
     if (Math.abs(y - 1.652) < 0.02) b += 0.004 * lobe(a, front, 0.6); // brow ridge
     if (Math.abs(y - 1.562) < 0.02) b += 0.004 * lobe(a, front, 0.2) + 0.004 * (lobe(a, front - 0.75, 0.3) + lobe(a, front + 0.75, 0.3));
     if (Math.abs(y - 1.514) < 0.012) b += 0.006 * lobe(a, front, 0.35); // chin
@@ -554,7 +555,8 @@ function hairShellRing(table, f, t, n) {
     const y = crown + (hairlineY(a) - crown) * f;
     const [, rx, rzF, rzB, cz] = headAt(table, y);
     const p = new THREE.Vector3(Math.cos(a) * rx, y, cz + Math.sin(a) * (Math.sin(a) >= 0 ? rzF : rzB));
-    const k = t * (1 - 0.75 * f * f);
+    const sweep = 1 + 0.26 * Math.cos(a - 0.8) + 0.12 * Math.sin(5 * a + f * 2);
+    const k = t * (1 - 0.75 * f * f) * sweep;
     const c = new THREE.Vector3(0, 1.635, -0.012);
     out.push(p.sub(c).multiplyScalar(1 + k / Math.max(0.05, p.length())).add(c));
   }
@@ -625,7 +627,7 @@ function buildPersonGeometry(detail = 1) {
   const nLeg = hi ? 12 : 6;
   const nArm = hi ? 10 : 6;
   const nHand = hi ? 8 : 4;
-  const nHead = hi ? 20 : 8;
+  const nHead = hi ? 28 : 8;
   const nShoe = hi ? 12 : 6;
 
   // Torso & neck: a soft-cornered chest (superellipse), with a hint of bust on the female target
@@ -1317,8 +1319,8 @@ function createPersonMaterial(pose, detail = 1) {
           const nostril = smoothstep(0.0042, 0.0022, length(vec2(abs(q.x).sub(0.0085), q.y.sub(1.5865).mul(1.4)))).mul(front);
           const mx = abs(q.x).div(0.0215);
           const curve = max(float(1.0).sub(mx.mul(mx)), 0.2);
-          const dy = q.y.sub(1.549);
-          const below = float(1.549).sub(q.y);
+          const dy = q.y.sub(1.549).sub(mx.mul(mx).min(1).mul(0.002));
+          const below = dy.negate();
           const upperLip = smoothstep(0.0, 0.001, dy).mul(smoothstep(0.006, 0.004, dy.div(curve)));
           const lowerLip = smoothstep(0.0, 0.001, below).mul(smoothstep(0.008, 0.0055, below.div(curve)));
           const lips = max(upperLip.mul(0.9), lowerLip).mul(smoothstep(1.0, 0.8, mx)).mul(front);
@@ -1335,7 +1337,10 @@ function createPersonMaterial(pose, detail = 1) {
             const amount = max(jaw, moustache).mul(float(1.0).sub(eyeOpen)).mul(mix(float(0.3), grain.mul(0.3).add(0.76), step(1.5, o.beard)));
             skinCol.assign(mix(skinCol, beardCol, amount));
           });
-          const eyes = mix(mix(skinCol, color(0xcfc6b9), eyeOpen.mul(0.85)), fLook.eyeCol, iris);
+          const pupil = smoothstep(0.003, 0.0018, length(vec2(ex.add(0.001), ey)));
+          const glint = smoothstep(0.0014, 0.0004, length(vec2(ex.add(0.003), ey.sub(0.002)))).mul(fine);
+          const eye = mix(fLook.eyeCol.mul(pupil.mul(-0.8).add(1)), color(0xfff5e2), glint);
+          const eyes = mix(mix(skinCol, color(0xcfc6b9), eyeOpen.mul(0.75)), eye, iris);
           skinCol.assign(mix(mix(eyes, color(0x1c1512), lash.mul(0.7)), colB.mul(0.55), brow.mul(0.85)));
           // Sunglasses: two dark lenses and a bridge
           If(o.glasses.greaterThan(0.5), () => {
@@ -1345,7 +1350,8 @@ function createPersonMaterial(pose, detail = 1) {
           });
         }).Else(() => {
           const ear = smoothstep(0.075, 0.085, abs(q.x)).mul(smoothstep(0.04, 0.02, abs(q.y.sub(1.607))));
-          skinCol.assign(skinCol.mul(mix(vec3(1.0), vec3(1.08, 0.9, 0.88), ear.mul(0.6))));
+          const hollow = smoothstep(1, 0.3, length(vec2(q.y.sub(1.608).div(0.019), q.z.add(0.018).div(0.012))));
+          skinCol.assign(skinCol.mul(mix(vec3(1.0), vec3(1.05, 0.89, 0.85).mul(hollow.mul(-0.36).add(1)), ear)));
           // The beard up the jaw to the sideburns, the sunglasses' arms back to the ears
           If(o.beard.greaterThan(0.5), () => {
             const jaw = smoothstep(1.594, 1.575, q.y).mul(smoothstep(-0.035, -0.005, q.z));
@@ -1431,15 +1437,39 @@ class PersonCrowd {
       return { pose, mesh, count: 0, max: maxCount, hasZero: true };
     });
     this.meshes = this.lods.map((l) => l.mesh);
+    if (!riding) {
+      const mat = new THREE.MeshBasicNodeMaterial({ color: 0x070605, transparent: true, depthWrite: false, fog: false });
+      mat.opacityNode = smoothstep(0.5, 0.08, length(uv().sub(0.5))).mul(0.54);
+      this.shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.32, 0.52).rotateX(-Math.PI / 2), mat, maxCount * 2);
+      this.shadows.frustumCulled = false;
+      this.shadows.renderOrder = 998;
+      this.shadows.count = 0;
+      this.stamp = new THREE.Matrix4();
+      this.meshes.push(this.shadows);
+    }
   }
 
   begin() {
     for (const l of this.lods) l.count = 0;
+    if (this.shadows) this.shadows.count = 0;
   }
 
-  add(rig, distance = 0) {
+  add(rig, distance = 0, standing = true) {
     const l = this.lods.length > 1 && distance > this.farDistance ? this.lods[1] : this.lods[0];
     if (l.count >= l.max) return;
+    if (this.shadows && standing && distance < 28) {
+      for (const f of rig.feet) {
+        if (f.contact < 0.05) continue;
+        const landing = f.swing && f.w > 0.5;
+        const y = (landing ? f.ty : f.py) + groundAt(f.ax, f.az) + 0.017;
+        const yaw = f.swing ? f.swingYaw : f.yaw;
+        const size = rig.s * Math.sqrt(f.contact) * Math.min(1, (28 - distance) / 5);
+        this.stamp.makeRotationY(yaw).multiplyScalar(size);
+        this.stamp.elements[15] = 1;
+        this.stamp.setPosition(f.ax + Math.sin(yaw) * 0.055, y, f.az + Math.cos(yaw) * 0.055);
+        this.shadows.setMatrixAt(this.shadows.count++, this.stamp);
+      }
+    }
     const { array } = l.pose.value, from = l.count * STRIDE * 4;
     array.set(rig.pose, from);
     if (!this.riding && hasTerrain()) {
@@ -1449,6 +1479,7 @@ class PersonCrowd {
   }
 
   end() {
+    if (this.shadows?.count) this.shadows.instanceMatrix.needsUpdate = true;
     const hideEmpty = ++this.updates > 2;
     for (const l of this.lods) {
       if (l.count === 0) {

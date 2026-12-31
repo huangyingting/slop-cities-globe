@@ -11,6 +11,7 @@ import {
 import { cityUniforms, createContactShadowMaterial } from './tsl-materials.js';
 import {
   BODY_SPECS,
+  carLayout,
   buildCarGeometry,
   buildCarSidePatch,
   buildSteerableWheelGeo,
@@ -516,7 +517,7 @@ class ThirdPersonControllerManager {
     // Soft Under-Foot Contact Shadow (AO)
     const shadowGeo = new THREE.PlaneGeometry(0.95, 0.95);
     shadowGeo.rotateX(-Math.PI * 0.5);
-    const pedShadow = new THREE.Mesh(shadowGeo, createContactShadowMaterial());
+    const pedShadow = new THREE.Mesh(shadowGeo, createContactShadowMaterial(true));
     pedShadow.position.y = 0.02;
     pedShadow.renderOrder = 998;
     root.add(pedShadow);
@@ -555,6 +556,7 @@ class ThirdPersonControllerManager {
     root.add(chassisPivot);
 
     const spec = BODY_SPECS.taxi;
+    const { cowl, deck } = carLayout(spec).belt;
     const taxiLoftMat = createLoftedCarMaterial(spec, CITY.vehicles.taxi.player);
 
     // 1. 3D Lofted Taxi Body + Curved Windscreens + Crowned Roof + Side Mirrors + Roof Sign
@@ -660,7 +662,11 @@ class ThirdPersonControllerManager {
       steerAngle: 0,
       wheelSpin: 0,
       cameraTargetOffset: new THREE.Vector3(0, 0.96, 0),
-      chaseDistance: 5.5,
+      driverEye: new THREE.Vector3(
+        (Math.min(cowl.x, deck.x) - 0.07) * (CITY.driveSide === 'left' ? -0.5 : 0.5),
+        (cowl.y + deck.y) / 2 + 0.33, spec.interior.seats[0] + 0.2
+      ),
+      chaseDistance: 7.6,
       chaseHeight: 2.12
     };
   }
@@ -756,7 +762,7 @@ class ThirdPersonControllerManager {
       leanAngle: 0,
       pedalPhase: 0,
       cameraTargetOffset: new THREE.Vector3(0, 1.35, 0),
-      chaseDistance: 4.8,
+      chaseDistance: 5.4,
       chaseHeight: 2.05
     };
   }
@@ -1026,7 +1032,7 @@ class ThirdPersonControllerManager {
         if (p.shadow) {
           p.shadow.position.y = groundY - p.position.y + 0.02;
           const sScale = Math.max(0.45, 1 - Math.max(0, jumpAir) * 0.35);
-          p.shadow.scale.set(sScale, sScale, 1);
+          p.shadow.scale.set(sScale, 1, sScale);
         }
         p.rig.update(dt, p.position.x, p.position.z, p.heading, personGround, this, jumpAir);
         p.crowd.begin();

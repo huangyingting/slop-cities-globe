@@ -24,8 +24,8 @@ Built with Next.js (static export), React Three Fiber and three.js r188.
   else on screen is computed. `lawn-grass.js` has blades of grass stand on the lawns around the camera. They read the city being played through `active-city.js`.
 - `engine/play/`: things to do in every city. Taxi fares, riding buses, trams and cable cars, and the way there along real
   streets (`routing.js`, on the traffic's own road graph).
-- `engine/core/weather.js`, `engine/render/precipitation.js`, `engine/shared/season.js` and `engine/render/snow.js`: thirteen kinds of
-  weather, from a light haze to a thunderstorm, a blizzard or a dust storm, and the seasons, as chosen or
+- `engine/core/weather.js`, `engine/render/precipitation.js`, `engine/shared/season.js` and `engine/render/snow.js`: seven weather
+  presets, a dust storm in settings, and the seasons, as chosen or
   as they are in the city right now ([Open-Meteo](https://open-meteo.com/), CC BY 4.0, asked for only when Live is picked).
 - `engine/core/device.js`: what phones get instead: 16 lights, no sun shadows, less traffic, fewer people. `?phone` in the address
   plays that version on a computer, `?full` the other on a phone.

@@ -134,7 +134,7 @@ export default function Select<T extends string>({ label, value, options, onChan
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        aria-label={`${label}: ${chosen?.label ?? ''}`}
+        aria-label={`${label}: ${display ?? chosen?.label ?? ''}`}
         onClick={() => (open ? close() : show())}
         onKeyDown={onButtonKey}
       >

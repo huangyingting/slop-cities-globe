@@ -5,15 +5,10 @@ import { hasSeasons, seasonOn } from '../shared/season.js';
 const CALM = { rain: 0, wetness: 0, clouds: 0, fog: 0, snow: 0, snowfall: 0, wind: 0, storm: 0, dust: 0, rainbow: 0 };
 export const WEATHER = Object.fromEntries(Object.entries({
   clear: {},
-  fair: { clouds: 0.3, wind: 0.15 },
-  cloudy: { clouds: 0.75, wind: 0.2 },
-  windy: { clouds: 0.25, wind: 1 },
-  drizzle: { rain: 0.25, wetness: 0.55, clouds: 0.85, fog: 0.05, wind: 0.1 },
+  cloudy: { clouds: 0.95, wind: 0.4 },
   rain: { rain: 0.65, wetness: 0.8, clouds: 1, wind: 0.3 },
   storm: { rain: 1, wetness: 1, clouds: 1, wind: 0.85, storm: 1 },
-  rainbow: { wetness: 0.7, clouds: 0.12, wind: 0.15, rainbow: 1 },
-  fog: { wetness: 0.25, clouds: 0.35, fog: 0.8 },
-  haze: { clouds: 0.1, fog: 0.16, dust: 0.3 },
+  fog: { wetness: 0.25, clouds: 0.35, fog: 0.8, wind: 0.06 },
   dust: { clouds: 0.3, fog: 0.42, wind: 0.75, dust: 1 },
   snow: { clouds: 0.85, fog: 0.06, snow: 1, snowfall: 0.6, wind: 0.1 },
   blizzard: { clouds: 1, fog: 0.62, snow: 1, snowfall: 1, wind: 1 }
