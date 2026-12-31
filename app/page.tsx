@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, ExternalLink, Play } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import GameView from '@/components/GameView';
 import Tooltip from '@/components/ui/Tooltip';
 import { CITIES, MORE_CITIES, cityImage, playableCity } from '@/lib/data';
@@ -82,7 +82,7 @@ export default function Home() {
             {city.credit && <>Based on the city by <a href={city.credit.url} target="_blank" rel="noopener noreferrer">{city.credit.name}</a></>}
             {city.credit && city.osm && <br />}
             {city.osm && <>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a></>}
-            {city.data && <>, <a href={city.data.url} target="_blank" rel="noopener noreferrer">{city.data.name}</a></>}
+            {city.data?.map((source) => <Fragment key={source.url}>, <a href={source.url} target="_blank" rel="noopener noreferrer">{source.name}</a></Fragment>)}
           </p>
         </div>
       </section>

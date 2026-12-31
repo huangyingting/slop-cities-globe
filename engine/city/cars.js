@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { cityUniforms } from './tsl-materials.js';
+import { cityUniforms, noise2D } from './tsl-materials.js';
 import { CITY } from './active-city.js';
 import {
   Fn,
@@ -2703,8 +2703,12 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
 
       const under = smoothstep(-0.25, -0.55, n.y);
       lay(on, under, color(0x0c0e11), FINISH.rubber);
-      outCol.assign(bCol);
-      rough.assign(bRough.add(smoothstep(sillY + 0.10, sillY - 0.01, p.y).mul(0.16)));
+      const washed = fract(floor(wCode.div(256.0).add(0.01)).mul(0.618034).add(paint.g.mul(5.3))).toVar(); // how long ago
+      const spray = smoothstep(0.5, 0.05, wheelDist.sub(archR)).mul(0.5);
+      const dust = smoothstep(sillY + 0.42, sillY - 0.02, p.y).mul(0.6).add(spray.mul(smoothstep(belt, sillY, p.y))).mul(washed.mul(washed).mul(0.75).add(0.08))
+        .mul(noise2D(vec2(p.z.mul(3.1), p.y.mul(7.0)).add(washed.mul(40.0))).mul(0.7).add(0.55)).clamp(0.0, 0.55);
+      outCol.assign(mix(bCol, color(0x857a6a).mul(ao), dust));
+      rough.assign(bRough.add(smoothstep(sillY + 0.10, sillY - 0.01, p.y).mul(0.16)).add(dust.mul(0.7)).min(0.95));
       metal.assign(bMetal);
     }).ElseIf(isWindow.greaterThan(0.5), () => {
       const { glass, frontGlass, rearGlass, seal } = evalWindowGlass();

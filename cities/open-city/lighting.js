@@ -4,14 +4,14 @@ import { skyDirection } from '../../engine/render/lighting.js';
 
 const DAY = {
   golden: {
-    lightColor: 0xffc083, lightIntensity: 5.2, hemiSky: 0xa5bcdf, hemiGround: 0xb08c6c, hemiIntensity: 1.46,
+    lightColor: 0xffc083, lightIntensity: 5.2, hemiSky: 0xa5bcdf, hemiGround: 0xb08c6c, hemiIntensity: 1.75,
     skyTop: 0x2c5a92, skyHorizon: 0xeed2b2, fogColor: 0xdac5ae, fogDensity: 0.00017, interiorGlow: 0.46, roadWetness: 0.28, envIntensity: 0.55,
     mieCoefficient: 0.026, cloudCoverage: 0.38, cloudDensity: 0.4, skyExposure: 0.22, nightFactor: 0, glowZenith: 0x3e507c, glowHorizon: 0x6e6874
   },
   midday: {
-    lightColor: 0xfff4e4, lightIntensity: 6.4, hemiSky: 0xb0d2f6, hemiGround: 0xaa957c, hemiIntensity: 1.56,
-    skyTop: 0x2463ab, skyHorizon: 0xcadff2, fogColor: 0xc8dbec, fogDensity: 0.00013, interiorGlow: 0.25, roadWetness: 0.1, envIntensity: 0.58,
-    mieCoefficient: 0.018, cloudCoverage: 0.36, cloudDensity: 0.38, skyExposure: 0.07, nightFactor: 0, glowZenith: 0x000000, glowHorizon: 0x000000
+    lightColor: 0xfff4e4, lightIntensity: 6.4, hemiSky: 0xb0d2f6, hemiGround: 0xaa957c, hemiIntensity: 2.15,
+    skyTop: 0x2463ab, skyHorizon: 0xcadff2, fogColor: 0xc8dbec, fogDensity: 0.00013, interiorGlow: 0.25, roadWetness: 0.1, envIntensity: 0.72,
+    mieCoefficient: 0.018, cloudCoverage: 0.36, cloudDensity: 0.38, skyExposure: 0.098, nightFactor: 0, glowZenith: 0x0a1422, glowHorizon: 0x39434c
   },
   twilight: {
     lightColor: 0x8cb0e8, lightIntensity: 0, hemiSky: 0x4b6ba8, hemiGround: 0x685048, hemiIntensity: 1.29,

@@ -406,6 +406,69 @@ function smoothParameter(parameter, timeConstant, epsilon = 0.0001) {
   };
 }
 
+/** Rain: the hiss of the drops all around, and their patter on what is near */
+export function createRainVoice(ctx, resources, output) {
+  const master = ctx.createGain();
+  master.gain.value = 0;
+  master.connect(output);
+  const sources = [], nodes = [master];
+  const layer = (type, frequency, q, level, rate, pan) => {
+    const noise = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain(), place = ctx.createStereoPanner();
+    noise.buffer = resources.noise;
+    noise.loop = true;
+    noise.playbackRate.value = rate;
+    filter.type = type;
+    filter.frequency.value = frequency;
+    filter.Q.value = q;
+    gain.gain.value = level;
+    place.pan.value = pan;
+    noise.connect(filter).connect(gain).connect(place).connect(master);
+    noise.start(ctx.currentTime, resources.noise.duration * Math.random());
+    sources.push(noise);
+    nodes.push(noise, filter, gain, place);
+  };
+  layer('highpass', 2600, 0.4, 0.1, 1, -0.6);
+  layer('highpass', 3100, 0.4, 0.1, 0.87, 0.6);
+  layer('bandpass', 780, 0.5, 0.13, 0.71, 0);
+  const level = smoothParameter(master.gain, 0.5);
+  return {
+    update(amount, now = ctx.currentTime) { level(clamp(amount) ** 1.3 * 0.55, Math.max(ctx.currentTime, now)); },
+    dispose() {
+      for (const source of sources) source.stop();
+      for (const node of nodes) node.disconnect();
+    }
+  };
+}
+
+/** A peal of thunder: a crack if it is near, then a rumble that rolls on, the longer and duller the further off */
+export function createThunder(ctx, resources, output, distance, when) {
+  const near = clamp(1 - (distance - 1000) / 3200), length = 5 + (1 - near) * 3;
+  const gain = ctx.createGain(), filter = ctx.createBiquadFilter(), noise = ctx.createBufferSource();
+  noise.buffer = resources.noise;
+  noise.loop = true;
+  noise.playbackRate.value = 0.42;
+  filter.type = 'lowpass';
+  filter.Q.value = 0.6;
+  filter.frequency.setValueAtTime(260 + near * 1500, when);
+  filter.frequency.exponentialRampToValueAtTime(90, when + length);
+  gain.gain.setValueAtTime(0, ctx.currentTime);
+  gain.gain.setValueAtTime(0, when);
+  let t = when + 0.03;
+  gain.gain.linearRampToValueAtTime(0.35 + near * 0.55, t);
+  for (let k = 0; k < 6; k++) { // it rolls
+    const fade = 1 - (t - when) / length;
+    t += 0.18 + Math.random() * 0.5;
+    gain.gain.linearRampToValueAtTime((0.1 + near * 0.16) * fade, t);
+    t += 0.1 + Math.random() * 0.24;
+    gain.gain.linearRampToValueAtTime((0.24 + near * 0.3) * fade * (0.5 + Math.random() * 0.5), t);
+  }
+  gain.gain.linearRampToValueAtTime(0, Math.max(t + 0.5, when + length));
+  noise.connect(filter).connect(gain).connect(output);
+  noise.onended = () => { for (const node of [noise, filter, gain]) node.disconnect(); };
+  noise.start(when, Math.random() * resources.noise.duration);
+  noise.stop(Math.max(t + 0.6, when + length + 0.1));
+}
+
 export function createWindVoice(ctx, resources, output) {
   const master = ctx.createGain();
   master.gain.setValueAtTime(0, ctx.currentTime);
@@ -462,7 +525,7 @@ export function createWindVoice(ctx, resources, output) {
     gust.start(ctx.currentTime, i * resources.gusts.duration * 0.37);
   }
   return {
-    update({ speed = 0, altitude = 0, night = 0, traffic = 0, enclosure = 0 } = {}, now = ctx.currentTime) {
+    update({ speed = 0, altitude = 0, night = 0, traffic = 0, enclosure = 0, weather = 0 } = {}, now = ctx.currentTime) {
       if (disposed) return;
       now = Math.max(ctx.currentTime, finite(now, ctx.currentTime));
       const motion = clamp(Math.abs(finite(speed)) / 55);
@@ -471,8 +534,8 @@ export function createWindVoice(ctx, resources, output) {
       const shelter = 1 - clamp(enclosure) * 0.65;
       for (const channel of channels) {
         // Walls shelter ambient wind; the rush from riding or flying still follows the player's motion.
-        channel.air((0.010 * shelter + motion * 0.012 + exposure * 0.015) * quiet, now);
-        channel.cutoff(1550 + motion * 700 + exposure * 850, now);
+        channel.air((0.010 * shelter + motion * 0.012 + exposure * 0.015 + weather * 0.05) * quiet, now);
+        channel.cutoff(1550 + motion * 700 + exposure * 850 - weather * 700, now);
         channel.rumble((0.003 + clamp(traffic) * 0.020) * quiet * (1 - exposure * 0.5), now);
       }
     },

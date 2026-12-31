@@ -37,21 +37,21 @@ const TIME_PRESETS = {
     lightIntensity: 6.6,
     hemiSky: 0xaad2ff,
     hemiGround: 0xb89678, // Warm sunlit masonry & pavement bounce
-    hemiIntensity: 1.58,
+    hemiIntensity: 2.18,
     skyTop: 0x225ea8,
     skyHorizon: 0xc8dff5,
     fogColor: 0xc6dcf2,
     fogDensity: 0.00018,
     interiorGlow: 0.24,
     roadWetness: 0.08,
-    envIntensity: 0.58,
+    envIntensity: 0.719,
     mieCoefficient: 0.02, // the clearest air of the day
     cloudCoverage: 0.32,
     cloudDensity: 0.35,
-    skyExposure: 0.07,
+    skyExposure: 0.098,
     nightFactor: 0.0,
-    glowZenith: 0x000000,
-    glowHorizon: 0x000000
+    glowZenith: 0x0a1422,
+    glowHorizon: 0x39434c
   },
   twilight: {
     id: 'twilight',

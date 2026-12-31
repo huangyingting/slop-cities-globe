@@ -21,6 +21,10 @@ export type GraphicsSettings = {
   fog: number;
   snow: number;
   snowfall: number;
+  wind: number;
+  storm: number;
+  dust: number;
+  rainbow: number;
 };
 
 export type Teleport = { id: string; name: string; x: number; z: number; heading?: number };

@@ -1,8 +1,8 @@
 'use client';
 
 import {
-  ArrowLeft, Bike, BusFront, CarTaxiFront, CloudFog, CloudRain, Cloudy, Ellipsis, Eye, EyeOff, Flower2, Footprints, Helicopter, Leaf, LocateFixed, Map as MapIcon, MapPin,
-  Maximize, Minimize, Minus, MoonStar, Plus, Radio, Scan, Scooter, Search, SlidersHorizontal, Snowflake, Sun, Sunset, SunDim, TreeDeciduous, Video, Volume2, VolumeX, X,
+  ArrowLeft, Bike, BusFront, CarTaxiFront, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Cloudy, Ellipsis, Eye, EyeOff, Flower2, Footprints, Haze, Helicopter, Leaf, LocateFixed, Map as MapIcon, MapPin,
+  Maximize, Minimize, Minus, MoonStar, Plus, Radio, Rainbow, Scan, Scooter, Search, SlidersHorizontal, Snowflake, Sun, Sunset, SunDim, Tornado, TreeDeciduous, Video, Volume2, VolumeX, Wind, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { CityControls, GraphicsSettings, HudState } from '@/engine/core/types';
@@ -23,10 +23,18 @@ const TIMES = [
 ];
 const WEATHERS = [
   { value: 'clear', label: 'Clear', icon: <Sun /> },
-  { value: 'cloudy', label: 'Cloudy', icon: <Cloudy /> },
+  { value: 'fair', label: 'Partly cloudy', icon: <CloudSun /> },
+  { value: 'cloudy', label: 'Overcast', icon: <Cloudy /> },
+  { value: 'windy', label: 'Windy', icon: <Wind /> },
+  { value: 'drizzle', label: 'Drizzle', icon: <CloudDrizzle /> },
   { value: 'rain', label: 'Rain', icon: <CloudRain /> },
+  { value: 'storm', label: 'Thunderstorm', icon: <CloudLightning /> },
+  { value: 'rainbow', label: 'After the rain', detail: 'A rainbow, opposite a low sun', icon: <Rainbow /> },
   { value: 'fog', label: 'Fog', icon: <CloudFog /> },
+  { value: 'haze', label: 'Haze', icon: <Haze /> },
+  { value: 'dust', label: 'Dust storm', icon: <Tornado /> },
   { value: 'snow', label: 'Snow', icon: <Snowflake /> },
+  { value: 'blizzard', label: 'Blizzard', icon: <CloudSnow /> },
   { value: 'live', label: 'Live', detail: 'Time, weather and season as they are there now', icon: <Radio /> },
 ];
 const SEASONS = [
@@ -279,6 +287,7 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
               )}
               <div className="panel-season"><span>Trees</span>{season}</div>
               <Slider label="Rain" value={settings.rain} min={0} max={1} step={0.05} format={percent} onChange={(rain) => controls.setGraphics({ rain })} />
+              <Slider label="Wind" value={settings.wind} min={0} max={1} step={0.05} format={percent} onChange={(wind) => controls.setGraphics({ wind })} />
               <Slider label="Fog" value={settings.fog} min={0} max={1} step={0.05} format={percent} onChange={(fog) => controls.setGraphics({ fog })} />
               <Slider label="Wet streets" value={settings.wetness} min={0} max={1} step={0.05} format={percent} onChange={(wetness) => controls.setGraphics({ wetness })} />
               <Slider

@@ -126,6 +126,13 @@ Heights of buildings in Shanghai, Chicago, Istanbul and Rio de Janeiro that Open
 World Settlement Footprint 3D, (c) German Aerospace Center (DLR), licensed CC BY 4.0:
 https://creativecommons.org/licenses/by/4.0/ and https://download.geoservice.dlr.de/WSF3D/files/
 
+Shanghai's buildings that OpenStreetMap lacks, and heights of those it has no height for, are derived from 3D-GloBFP, Che, Y.
+et al. (2024), Building height of Asia in 3D-GloBFP, https://doi.org/10.5281/zenodo.12674244, licensed CC BY 4.0. Changes:
+outlines simplified, heights rounded to storeys.
+
+Heights of buildings in Chicago and Seattle are taken from Overture Maps (https://overturemaps.org/), under the ODbL 1.0: lidar
+of the US Geological Survey (public domain) and Microsoft's Global ML Building Footprints (ODbL).
+
 ---- https://github.com/LightYearZh/slop-wuhan ----
 
 MIT License

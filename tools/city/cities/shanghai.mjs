@@ -11,6 +11,7 @@ export default {
   strip: 4,
   driveSide: 'right',
   heights: true,
+  fillGaps: true,
   districts: [
     { name: 'The Bund', at: [31.2400, 121.4852], r: 440, style: 'bund' },
     { name: 'South Bund', at: [31.2345, 121.4865], r: 440, style: 'bund' },

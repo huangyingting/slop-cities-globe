@@ -1,5 +1,5 @@
 import { createSynthResources, createMotorVoice, setControlRate } from './audio-synthesis.js';
-import { createEventResources, playEvent, createWindVoice } from './audio-events.js';
+import { createEventResources, playEvent, createRainVoice, createThunder, createWindVoice } from './audio-events.js';
 import { CityAudioSources } from './audio-sources.js';
 import { CityAcoustics } from './audio-acoustics.js';
 
@@ -103,7 +103,8 @@ class CityAudioSystem {
     this.onCollision = (impact) => this.crash(impact);
     for (const system of this.collisionSystems) system.setCollisionListener?.(this.onCollision);
     this.motorParams = { speed: 0, load: 0, verticalSpeed: 0, doppler: 1, seed: 0 };
-    this.windParams = { speed: 0, altitude: 0, night: 0, traffic: 0, enclosure: 0 };
+    this.windParams = { speed: 0, altitude: 0, night: 0, traffic: 0, enclosure: 0, weather: 0 };
+    this.weather = { rain: 0, wind: 0, snow: 0 };
     this.footPosition = { x: 0, y: 0, z: 0, seed: 0 };
     this.onGesture = (event) => {
       if (event.type === 'keydown' && (event.repeat || event.metaKey || event.ctrlKey || /INPUT|TEXTAREA|SELECT/.test(event.target?.tagName))) return;
@@ -170,6 +171,7 @@ class CityAudioSystem {
     this.reflectionFilter.Q.value = 0.5;
     this.reflections.connect(this.reverb).connect(this.reflectionFilter).connect(this.mix);
     this.wind = createWindVoice(context, this.resources, this.mix);
+    this.rain = createRainVoice(context, this.resources, this.mix);
     context.onstatechange = () => this.onStateChange();
   }
 
@@ -506,8 +508,21 @@ class CityAudioSystem {
         }
       }
     }
-    Object.assign(this.windParams, { speed: Math.min(sources.motion, 50), altitude: position.y, traffic: sources.traffic, night: night ? 1 : 0, enclosure });
+    Object.assign(this.windParams, { speed: Math.min(sources.motion, 50), altitude: position.y, traffic: sources.traffic, night: night ? 1 : 0, enclosure, weather: this.weather.wind });
     this.wind.update(this.windParams, now);
+    this.rain.update(this.weather.rain, now);
+  }
+
+  setWeather({ rain, wind, snow }) {
+    this.weather.rain = rain;
+    this.weather.wind = wind;
+    this.weather.snow = snow;
+  }
+
+  /** Thunder from `distance` m away, heard `delay` s from now */
+  thunder(distance, delay) {
+    if (!this.ready || !this.enabled || this.context?.state !== 'running' || document.hidden) return;
+    createThunder(this.context, this.resources, this.mix, distance, this.context.currentTime + delay);
   }
 
   dispose() {
@@ -518,6 +533,7 @@ class CityAudioSystem {
     document.removeEventListener('visibilitychange', this.onVisibility);
     this.reset();
     this.wind?.dispose(true);
+    this.rain?.dispose();
     for (const node of [this.mix, this.compressor, this.master, this.reflections, this.reverb, this.reflectionFilter]) node?.disconnect();
     if (this.context) {
       this.context.onstatechange = null;

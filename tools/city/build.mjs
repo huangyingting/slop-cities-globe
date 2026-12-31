@@ -319,8 +319,35 @@ export async function buildCity(cityOrId, { out, data } = {}) {
     // ...and by how tall its surroundings are, where that is known: as far from what is typical as it suggests, up to a
     // point, but no towers on small lots
     const around = city.heights ? openHeights(dir) : null;
-    const estimate = (type, style, area, x, z) => {
-      const typical = storeysOf(type, style, area);
+    // Better, where there is one: a height for this very building, measured (measured.json, by OpenStreetMap's own ids) or
+    // estimated from satellite images (footprints.json, matched by place)
+    const optional = (name) => (fs.existsSync(path.join(dir, name)) ? JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) : null);
+    const measured = optional('measured.json') ?? {}, prints = new Map(), PRINT_CELL = 60;
+    const printsAt = (x, z) => `${Math.floor(x / PRINT_CELL)},${Math.floor(z / PRINT_CELL)}`;
+    for (const [height, ...at] of optional('footprints.json') ?? []) {
+      const ring = [];
+      for (let i = 0; i < at.length; i += 2) ring.push(toWorld(at[i], at[i + 1]));
+      const [x, z] = centroid(ring), key = printsAt(x, z);
+      if (!prints.has(key)) prints.set(key, []);
+      prints.get(key).push({ height, ring, x, z, area: Math.abs(ringArea(ring)) });
+    }
+    const seenFromSpace = (ring, x, z) => {
+      let sum = 0, weight = 0;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of prints.get(printsAt(x + i * PRINT_CELL, z + j * PRINT_CELL)) ?? []) {
+        if (pointInRing(p.x, p.z, ring) || pointInRing(x, z, p.ring)) { sum += p.height * p.area; weight += p.area; }
+      }
+      return weight ? sum / weight : 0;
+    };
+    const from = { mapped: 0, measured: 0, 'from space': 0, guessed: 0 };
+    const estimate = (type, style, area, x, z, ring) => {
+      const typical = storeysOf(type, style, area), own = TYPICAL[type] < 3 ? 0 : seenFromSpace(ring, x, z) / LEVEL;
+      if (own) {
+        // On a small lot it takes in its taller neighbours: halfway to what is typical there
+        const lot = area < 120 ? 6 : area < 260 ? 12 : 60;
+        from['from space']++;
+        return Math.max(1, Math.round(Math.min(lot, area < 260 ? (own + typical) / 2 : own)));
+      }
+      from.guessed++;
       const seen = around && !(TYPICAL[type] < 4) && area >= 45 ? around(...frame.toLonLat(x, z)) / LEVEL : 0;
       if (!seen) return typical;
       const lot = area < 120 ? 5 : area < 260 ? 8 : area < 450 ? 18 : 40;
@@ -360,9 +387,11 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         const hs = holes.map((h) => rdpRing(h, 0.3)).filter((h) => h.length >= 3).map((h) => (ringArea(h) < 0 ? h.reverse() : h));
         const type = t.building && t.building !== 'yes' ? t.building : t['building:part'] && t['building:part'] !== 'yes' ? t['building:part'] : 'yes';
         const area = Math.abs(ringArea(o));
-        let top = num(t.height) > 0 ? num(t.height) : levelsOf(t) > 0 ? levelsOf(t) * LEVEL : 0;
+        const own = part ? 0 : measured[`${e.type[0]}${e.id}`] ?? 0;
+        let top = num(t.height) > 0 ? num(t.height) : own > 2 ? own : levelsOf(t) > 0 ? levelsOf(t) * LEVEL : 0;
         const tagged = top > 0;
-        if (!tagged) top = estimate(type, districtStyle(cx, cz), area, cx, cz) * LEVEL;
+        if (tagged) from[num(t.height) > 0 || own <= 2 ? 'mapped' : 'measured']++;
+        else top = estimate(type, districtStyle(cx, cz), area, cx, cz, o) * LEVEL;
         let bottom = num(t.min_height) > 0 ? num(t.min_height) : num(t['building:min_level']) > 0 ? num(t['building:min_level']) * LEVEL : 0;
         if (type === 'roof' && !(part && t['roof:shape'])) { bottom = Math.max(bottom, top - 0.6, 2.6); top = Math.max(top, bottom + 0.4); } // canopies & covered walkways
         if (top - bottom < 0.3) continue;
@@ -381,6 +410,35 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         items.push({ part, type: part && type === 'roof' && t['roof:shape'] ? 'yes' : type, outer: o, holes: hs, cx, cz, top, bottom, area, shop: !!t.shops, ...appearance(t), ...(city.minarets && !t['roof:colour'] && (t['roof:shape'] === 'dome' || (type === 'mosque' && !t['roof:shape'])) && { roof: 'dome', roofColour: '#7f898f' }) });
       }
     }
+    // Buildings that nobody has mapped yet, as seen from space: only whole ones on a block, clear of all that is mapped
+    if (city.fillGaps) {
+      const FILL_CELL = 64, taken = new Map();
+      const cellsOf = (ring, visit) => {
+        const b = bbox(ring);
+        for (let i = Math.floor(b.x0 / FILL_CELL); i <= Math.floor(b.x1 / FILL_CELL); i++) for (let j = Math.floor(b.z0 / FILL_CELL); j <= Math.floor(b.z1 / FILL_CELL); j++) visit(`${i},${j}`);
+      };
+      const take = (ring) => cellsOf(ring, (k) => { if (!taken.has(k)) taken.set(k, new Set()); taken.get(k).add(ring); });
+      for (const b of items) take(b.outer);
+      const touches = (p, q) => p.some(([x, z]) => pointInRing(x, z, q)) || q.some(([x, z]) => pointInRing(x, z, p)) || pointInRing(...centroid(p), q);
+      const places = blocks.filter((b) => !(b.park > 0.4)).map((b) => ({ poly: b.poly, ...bbox(b.poly) }));
+      let filled = 0;
+      for (const { height, ring, x, z, area } of [...prints.values()].flat()) {
+        if (area < 45 || area > 9000 || !pointInRing(x, z, detail) || !landAt(x, z) || cleared(x, z)) continue;
+        const block = places.find((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pointInRing(x, z, b.poly));
+        if (!block || !ring.every(([px, pz]) => pointInRing(px, pz, block.poly))) continue;
+        let free = true;
+        cellsOf(ring, (k) => { if (free) for (const other of taken.get(k) ?? []) if (touches(ring, other)) { free = false; break; } });
+        const outer = rdpRing(ring, 0.6);
+        if (!free || outer.length < 3) continue;
+        if (ringArea(outer) > 0) outer.reverse();
+        take(outer);
+        const storeys = Math.max(1, Math.round(Math.min(area < 120 ? 6 : area < 260 ? 12 : 60, area < 260 ? (height / LEVEL + storeysOf('yes', districtStyle(x, z), area)) / 2 : height / LEVEL)));
+        items.push({ part: false, type: 'yes', outer, holes: [], cx: x, cz: z, top: storeys * LEVEL, bottom: 0, area, shop: false, ...appearance({}) });
+        filled++;
+      }
+      log(`${filled} buildings that are not on the map added`);
+    }
+    log(`heights: ${Object.entries(from).map(([k, n]) => `${n} ${k}`).join(', ')}`);
     // Parts without a look of their own take the building's they belong to; a shop inside makes its ground floor one
     const LOOKS = ['colour', 'finish', 'roof', 'roofColour', 'year'];
     const shopCells = new Map();

@@ -22,7 +22,8 @@ Built with Next.js (static export), React Three Fiber and three.js r188.
   computed. They read the city being played through `active-city.js`.
 - `engine/play/`: things to do in every city. Taxi fares, riding buses, trams and cable cars, and the way there along real
   streets (`routing.js`, on the traffic's own road graph).
-- `engine/core/weather.js`, `engine/shared/season.js` and `engine/render/snow.js`: rain, fog, snow and the seasons, as chosen or
+- `engine/core/weather.js`, `engine/render/precipitation.js`, `engine/shared/season.js` and `engine/render/snow.js`: thirteen kinds of
+  weather, from a light haze to a thunderstorm, a blizzard or a dust storm, and the seasons, as chosen or
   as they are in the city right now ([Open-Meteo](https://open-meteo.com/), CC BY 4.0, asked for only when Live is picked).
 - `engine/core/device.js`: what phones get instead: 16 lights, no sun shadows, less traffic, fewer people. `?phone` in the address
   plays that version on a computer, `?full` the other on a phone.
@@ -65,6 +66,12 @@ flat, heights being those over the ground; `engine/shared/terrain.js` lifts what
 slow a car down, and all water lies at sea level. `peaks` puts back the summits that a coarse model rounds off.
 
 `heights: true` estimates the buildings nobody has measured from a satellite survey of building heights (`heights.mjs`),
+A height for the very building is better, where there is one: `measured.json` (by OpenStreetMap's ids, for Chicago and
+Seattle from [Overture Maps](https://overturemaps.org/)) or `footprints.json` (by place, for Shanghai; `shapes.mjs` takes it out
+of the 3D-GloBFP shapefiles), both next to the city's other raw data. Check such estimates against the buildings whose height is
+mapped first: they halved the error for Shanghai's towers, and doubled it in Istanbul, which does without them. `fillGaps: true`
+adds the buildings of `footprints.json` that nobody has mapped yet.
+
 `beaches: true` lays sand, and `minarets: true` draws thin towers as minarets.
 
 ## Develop
@@ -103,7 +110,9 @@ Authority of Japan for Tokyo; Geoscience Australia for Sydney;
 NASA's SRTM and the European Union's Copernicus EU-DEM, via Mapzen, for Istanbul and Rio de Janeiro.
 
 Building heights in Shanghai, Chicago, Istanbul and Rio de Janeiro where OpenStreetMap has none: World Settlement
-Footprint 3D © DLR, CC BY 4.0.
+Footprint 3D © DLR, CC BY 4.0. In Shanghai also [3D-GloBFP](https://doi.org/10.5281/zenodo.12674244), Che et al. 2024,
+CC BY 4.0; in Chicago and Seattle the US Geological Survey's lidar and Microsoft's building footprints, via Overture Maps,
+ODbL.
 
 Tokyo's buildings and their heights: [Project PLATEAU](https://www.mlit.go.jp/plateau/), Ministry of Land,
 Infrastructure, Transport and Tourism of Japan, CC BY 4.0 (`tools/city/plateau.mjs`).

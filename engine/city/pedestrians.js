@@ -33,10 +33,11 @@ import {
   normalView,
   positionViewDirection
 } from 'three/tsl';
-import { withPreviousPosition } from './tsl-materials.js';
+import { bumpNormal, noise2D, withPreviousPosition } from './tsl-materials.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RAGDOLL_POINTS } from './ragdoll.js';
 import { prand } from '../shared/random.js';
+import { air as weather } from '../shared/air.js';
 import { groundAt, hasTerrain } from '../shared/terrain.js';
 
 // Skinned characters for pedestrian-system.js and the player controllers.
@@ -756,16 +757,16 @@ function buildPersonGeometry(detail = 1) {
 // ============================================================================
 // 3. TSL MATERIAL: GPU SKINNING + PROCEDURAL CLOTHES
 // ============================================================================
-const COAT_COLORS = [0x2b3a52, 0x33332f, 0x8a6a44, 0x5a2f2f, 0x4f5238, 0x6a6a66, 0x222024, 0x7d3f22];
-const COAT_COLORS_F = [0x7a2630, 0xb89a72, 0x2e3e5c, 0x1f1d22, 0xc9c1b2, 0x5b6b4a, 0x8c5a7a, 0x3c3c40];
-const TEE_COLORS = [0xe6e4de, 0x1d1d1f, 0x8b8e94, 0x2b3651, 0x5c6849, 0x9a3434, 0x9db4cf, 0xd3c3a2];
-const KNIT_COLORS = [0x5f666f, 0x252a3b, 0x6a2c33, 0xd3cbba, 0x31463a, 0x1e1e21, 0x8f7253, 0x4b5a77];
+const COAT_COLORS = [0x3a4d6b, 0x4a4a45, 0x9a7a52, 0x6e3a38, 0x646a48, 0x83837e, 0x35343a, 0x8d4d2c, 0xb5a78e, 0x54708a];
+const COAT_COLORS_F = [0x8e333d, 0xc2a67e, 0x3f547a, 0x343238, 0xd2cabb, 0x6c7d59, 0x9d6a8a, 0x55555a, 0x5f8a94, 0xd8a0a0];
+const TEE_COLORS = [0xe6e4de, 0x2e2e31, 0x9a9da3, 0x3a486b, 0x6e7c58, 0xac4040, 0x9db4cf, 0xd3c3a2, 0xd9b44a, 0x5fa08c];
+const KNIT_COLORS = [0x747c86, 0x3a4159, 0x7e3840, 0xd3cbba, 0x436050, 0x333338, 0x9f8161, 0x5d6f92];
 const SHIRT_COLORS = [0xe8e6e0, 0xb8c4d8, 0xcfc8b8, 0x9aa7b8];
 const ACCENT_COLORS = [0xeae8e2, 0x1b1b1d, 0xb03a32, 0x2f4b7c, 0xd6b045, 0x6f8f5a];
 const TIE_COLORS = [0x1e2b4c, 0x6b1f2a, 0x2b2b30, 0x3f5c7d, 0x5a4a2a];
-const LEG_COLORS = [0x22242c, 0x35485b, 0x51473d, 0x7c7160, 0x252526];
-const LEG_COLORS_F = [0x1c1c22, 0x2f4a6e, 0x46413b, 0xcfc8bb, 0x5a2a2e];
-const DENIM_COLORS = [0x232b3b, 0x34435c, 0x5f7088, 0x28292c, 0x2b374d];
+const LEG_COLORS = [0x363944, 0x46607a, 0x64584b, 0x8f8370, 0x3a3a3c];
+const LEG_COLORS_F = [0x31313a, 0x3f608c, 0x5a544c, 0xcfc8bb, 0x6e383c];
+const DENIM_COLORS = [0x34405a, 0x465b7e, 0x7488a4, 0x3c3e43, 0x3a4c6c];
 const SHORTS_COLORS = [0xb3a282, 0x3d4b62, 0x2a2a2d, 0x6b7158, 0x8d8f93];
 const SKIN_COLORS = [0xe0b090, 0xc68863, 0xa96f4c, 0x8a5535, 0x6b3d24, 0xd9a077, 0x4c2c1c];
 const HAIR_COLORS = [0x1a1512, 0x3a2a1a, 0x584022, 0x6e6862, 0x2a2624, 0x8f6d43, 0x5e3020];
@@ -1057,6 +1058,7 @@ function createPersonMaterial(pose, detail = 1) {
   const limbSide = sign(q.x);
   const hemY = fLook.hemY;
   const ndv = clamp(dot(normalView, positionViewDirection), 0.0, 1.0);
+  const neckHeight = 1.49;
 
   mat.colorNode = Fn(() => {
     const o = outfit();
@@ -1298,6 +1300,26 @@ function createPersonMaterial(pose, detail = 1) {
     return outCol.mul(warm).mul(sheen.add(1.0)).mul(occlusion.mul(0.45).add(0.55));
   })();
 
+  // Folds: across the inside of the elbows and knees, down from the shoulders and round the waist
+  mat.normalNode = Fn(() => {
+    const height = float(0.0).toVar();
+    const px = max(length(fwidth(q)), 0.0001).toVar();
+    const isCloth = step(pId, 3.5).mul(float(1.0).sub(isPartF(pId, PART.SHOE)));
+    If(isCloth.mul(step(px, 0.02)).greaterThan(0.5), () => {
+      const shift = fract(fLook.top.mul(0.000137)).mul(9.0);
+      const fold = (x, y) => { const n = noise2D(vec2(x, y).add(shift)); return abs(n.sub(0.5)).mul(2.0).oneMinus().pow(2.0); };
+      const hang = fold(gx.mul(26.0).add(gz.mul(19.0)), q.y.mul(5.5));
+      const wrap = fold(q.y.mul(24.0).add(gx.mul(12.0)), gx.mul(9.0).add(gz.mul(9.0)));
+      const elbow = smoothstep(0.2, 0.0, abs(along.sub(0.5))).mul(isPartF(pId, PART.ARM));
+      const knee = smoothstep(0.16, 0.0, abs(q.y.sub(0.5))).add(smoothstep(0.24, 0.12, q.y)).mul(isPartF(pId, PART.LEG));
+      const waist = smoothstep(0.16, 0.0, abs(q.y.sub(1.06))).mul(isPartF(pId, PART.BODY));
+      const across = max(max(elbow, knee), waist).clamp(0.0, 1.0);
+      const bare = max(step(neckHeight, q.y).mul(isPartF(pId, PART.BODY)), step(q.y, fLook.bareBelow).mul(isPartF(pId, PART.LEG)));
+      height.assign(mix(hang.mul(0.0045), wrap.mul(0.006), across).mul(bare.oneMinus()).mul(smoothstep(0.02, 0.004, px)));
+    });
+    return bumpNormal(height);
+  })();
+
   mat.aoNode = occlusion;
   // Cloth matte, skin a little glossier, hair in between, leather shoes polished
   const fragSkin = max(isPartF(pId, PART.HAND), isPartF(pId, PART.HEAD));
@@ -1385,6 +1407,45 @@ class PersonCrowd {
     }
   }
 }
+
+// Umbrellas, for as many as have one up: a canopy of eight panels on its stick
+const UMBRELLA_COLORS = [0x23252b, 0x23252b, 0x2c3f63, 0x7c2430, 0x3d5a4a, 0xc9a13b, 0xb9bcc2, 0x8a4d74, 0x3b7f95];
+export class Umbrellas {
+  constructor(max = 90) {
+    const canopy = new THREE.SphereGeometry(0.64, 8, 3, 0, Math.PI * 2, 0, 0.94).translate(0, -0.64, 0);
+    const stick = new THREE.CylinderGeometry(0.008, 0.008, 0.92, 5).translate(0, -0.44, 0);
+    for (const [part, shade] of [[canopy, 1], [stick, 0.2]]) part.setAttribute('color', new THREE.BufferAttribute(new Float32Array(part.attributes.position.count * 3).fill(shade), 3));
+    this.mesh = new THREE.InstancedMesh(mergeGeometries([canopy, stick]), new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide }), max);
+    this.mesh.name = 'Umbrellas';
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.setColorAt(0, _tint.setHex(0));
+    this.mesh.count = 1; // (one, of no size, for the warm-up)
+    this.mesh.setMatrixAt(0, _place.makeScale(0, 0, 0));
+    this.max = max;
+    this.count = 0;
+  }
+
+  begin() { this.count = 0; }
+
+  add(rig, seed) {
+    if (rig.umbrella < 0.05 || this.count >= this.max) return;
+    const { x, y, z } = rig.hand, up = rig.umbrella;
+    _place.makeScale(0.25 + up * 0.75, 1, 0.25 + up * 0.75).setPosition(x, y + (hasTerrain() ? groundAt(x, z) : 0) + 0.84, z);
+    this.mesh.setMatrixAt(this.count, _place);
+    this.mesh.setColorAt(this.count++, _tint.setHex(UMBRELLA_COLORS[Math.floor(prand(seed) * UMBRELLA_COLORS.length)]));
+  }
+
+  end() {
+    if (!this.count && !this.shown) return;
+    this.shown = this.count > 0;
+    if (!this.count) this.mesh.setMatrixAt(0, _place.makeScale(0, 0, 0));
+    this.mesh.count = Math.max(1, this.count);
+    this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+const _place = new THREE.Matrix4(), _tint = new THREE.Color();
 
 // ============================================================================
 // 5. PERSON RIG: PLANTED FOOTSTEPS, TWO-BONE IK & A GAIT THAT FOLLOWS THE FEET
@@ -1534,6 +1595,10 @@ class PersonRig {
     this.female = female ? 1 : 0;
     this.girth = girth;
     this.armSwing = armSwing;
+    // How hard it has to rain for this one to put up an umbrella, how far up it is and the hand it is in
+    this.shelter = Infinity;
+    this.umbrella = 0;
+    this.hand = new THREE.Vector3();
     this.stride = stride;
     this.bind = BIND[this.female];
     this.placed = false;
@@ -1648,6 +1713,7 @@ class PersonRig {
    * pedestrians: their gait and planted feet still advance, while bone transforms wait until they are drawn.
    */
   update(dt, x, z, heading, ground, owner = null, air = 0, updatePose = true) {
+    this.umbrella += ((weather.rain > this.shelter ? 1 : 0) - this.umbrella) * Math.min(1, dt * 3);
     const dx = x - this.x;
     const dz = z - this.z;
     if (!this.placed || dx * dx + dz * dz > 9) {
@@ -2570,7 +2636,8 @@ class PersonRig {
     const backScale = 1 - 0.42 * this.back;
     for (let i = 0; i < 2; i++) {
       const side = SIDES[i];
-      const drive = -side * armSignal * armScale;
+      const held = i === 1 ? this.umbrella : 0; // in the right hand, before the shoulder
+      const drive = -side * armSignal * armScale * (1 - held);
       const posD = 0.5 * (drive + Math.sqrt(drive * drive + 0.015));
       const negD = posD - drive;
       const walkFlex = drive * 0.46;
@@ -2589,7 +2656,7 @@ class PersonRig {
         ? lerp(0.88, 0.22, descendReach)
         : lerp(-0.56, -0.14, descendReach);
       const airFlex = lerp(jumpStandFlex, jumpRunFlex, moveJump);
-      const flex = lerp(groundFlex, airFlex, airB);
+      const flex = lerp(lerp(groundFlex, airFlex, airB), 0.42, held);
 
       const jumpAbd = 0.14 + 0.2 * Math.sin(Math.PI * jumpProg) + (oppLead < 0 ? 0.08 * moveJump : 0);
       const abduction = 0.095 + (this.girth - 1) * 0.35 + run * (0.06 + 0.03 * sprint) + this.back * run * 0.05
@@ -2599,7 +2666,7 @@ class PersonRig {
       this.jointFrom(BONE.CHEST, LIMB.upperArm[i], _qChest, _chest, _shoulder);
       _qUpper.copy(_qChest)
         .multiply(qZ(_q, side * (abduction - ARM_BIND_ABDUCTION)))
-        .multiply(qY(_q, crossIn))
+        .multiply(qY(_q, lerp(crossIn, -side * 0.75, held)))
         .multiply(qX(_q, -flex));
       this.writeBone(LIMB.upperArm[i], _qUpper, _shoulder);
       const walkElbow = 0.14 * idle + 0.075 * g + 0.42 * posD;
@@ -2609,9 +2676,10 @@ class PersonRig {
       const standAirElbow = (1.28 * launchUp + 0.48 * ascentArc) * (1 - 0.8 * descendReach) + 0.2 * descendReach;
       const runAirElbow = oppLead > 0 ? lerp(1.38, 1.1, descendReach) : lerp(0.95, 1.08, descendReach);
       const airElbow = lerp(standAirElbow, runAirElbow, moveJump);
-      const elbow = lerp(groundElbow, airElbow, airB);
+      const elbow = lerp(lerp(groundElbow, airElbow, airB), 1.95, held);
       this.jointFrom(LIMB.upperArm[i], LIMB.forearm[i], _qUpper, _shoulder, _v);
       this.writeBone(LIMB.forearm[i], _q2.copy(_qUpper).multiply(qX(_q, -elbow)), _v);
+      if (held > 0.02) this.hand.set(0, -FOREARM * this.s, 0).applyQuaternion(_q2).add(_v);
     }
   }
 

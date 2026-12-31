@@ -79,6 +79,7 @@ import {
 } from './active-city.js';
 import { mulberry32 } from '../shared/random.js';
 import { terrainHeight } from '../shared/terrain.js';
+import { uRain, uWind } from '../shared/air.js';
 
 // Procedural city materials: facades and interiors, vegetation, roads, water and lighting effects.
 
@@ -1473,8 +1474,13 @@ function createPreWarBuildingMaterial(opts = {}) {
     // Rain carries the soot of ledges & sills down the walls in streaks, and the street splashes their foot
     const streak = tableNoise(vec2(uCoord.mul(1.7), vCoord.mul(0.06)).add(look.zw.mul(31.0))).x;
     const streaks = mix(float(0.5), smoothstep(0.35, 0.85, streak), float(1.0).sub(smoothstep(0.5, 1.0, fwidth(uCoord).mul(1.7))));
+    const grime = fract(look.z.mul(17.3)).mul(1.15).add(0.45).toVar();
+    const fromSill = effHalfY.sub(cellUV.y).div(effHalfY).clamp(0.0, 1.0);
+    const sillEnds = min(abs(cellUV.x.sub(effHalfX)), abs(cellUV.x.sub(effHalfX.oneMinus())));
+    const drips = smoothstep(0.05, 0.012, sillEnds.add(streak.sub(0.5).mul(0.03))).mul(step(0.001, fromSill)).mul(fromSill.oneMinus().pow(1.5)).mul(open)
+      .mul(float(1.0).sub(smoothstep(0.02, 0.06, fw.x))).mul(isRoof.oneMinus());
     const sootDirt = streaks.mul(mix(float(0.24), float(0.1), smoothstep(10.0, 160.0, vCoord)))
-      .add(smoothstep(1.8, 0.2, vCoord).mul(0.22));
+      .add(smoothstep(1.8, 0.2, vCoord).mul(0.22)).add(drips.mul(0.34)).mul(grime).clamp(0.0, 0.7);
 
     // (only far off, where the reveals have closed up)
     const lintelShadow = smoothstep(oneMinusEffY.sub(0.14), oneMinusEffY, cellUV.y).mul(0.58);
@@ -1549,7 +1555,9 @@ function createPreWarBuildingMaterial(opts = {}) {
     const recessShade = float(1.0).sub(max(lintelShadow, jambShadow).mul(recess.near.oneMinus())).mul(recess.sun);
 
     const upperGlassBase = mix(room.element(0).mul(color(0xb6c6bf)), cGlass, upperGrime);
-    const glassCol = upperGlassBase.mul(recessShade);
+    // (by day the sky in the panes, more of it in some than in others as no two hang quite straight)
+    const sheen = roomCell(cellId.add(vec2(uSeed.add(43.0), 17.0))).y.mul(0.35).add(0.3);
+    const glassCol = mix(upperGlassBase, color(0xb4c6d2), sheen.mul(0.42)).mul(recessShade);
 
     // Painted wood, bronze or aluminium frames
     const frameCol = vec3(0.0).toVar();
@@ -1581,7 +1589,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     return mix(mix(mix(wall, glassRough, glazing), entrance.roughness, entrance.mask), float(0.88), isRoof);
   })();
   // Masonry is no metal: only the glass gets the pipeline's reflections, which it traces for whatever has metalness
-  mat.metalnessNode = glazing.mul(0.06);
+  mat.metalnessNode = glazing.mul(0.2);
   mat.aoNode = mix(float(1.0), recess.sky, windowOpening.mul(float(1.0).sub(inACBox)));
 
   // Hardware derivative bumpNormal for domed brickwork, stone courses, recessed windows & AC louvers. Edges ramp over
@@ -1834,7 +1842,7 @@ function createTreeMaterial({ texture: leafAtlas, normals: leafNormals }, { stil
     const phase = rnd.mul(6.2832);
     // gusts rolling downwind across the city
     const gust = sin(time.mul(0.5).sub(dot(p.xz, TREE_WIND).mul(0.045))).mul(0.5).add(0.5);
-    const strength = gust.mul(gust).mul(0.7).add(0.3);
+    const strength = gust.mul(gust).mul(0.7).add(0.3).mul(uWind.mul(2.6).add(1.0));
     // the whole tree bends with height, leaning downwind and rocking across it
     const h = g.y.div(11.0);
     const bend = h.mul(h);
@@ -1880,7 +1888,7 @@ function createTreeMaterial({ texture: leafAtlas, normals: leafNormals }, { stil
     return vec4(albedo, alpha);
   })();
 
-  mat.roughnessNode = mix(float(0.93), float(0.72).sub(leaf.r.mul(0.1)), isLeaf);
+  mat.roughnessNode = mix(float(0.93), float(0.58).sub(leaf.r.mul(0.12)), isLeaf);
 
   // Crown normals on both faces of the cards (no back-face flip), and every leaf leans off them its own way
   mat.normalNode = Fn(() => {
@@ -2329,6 +2337,26 @@ function createTreeGrateMaterial() {
 }
 
 // Post-rain puddle field (organic standing rainwater pools) shared by every road surface channel
+/** `normal` with the rings that raindrops make in the `pool` on it, where a pixel (`px` m) is small enough to show them */
+const rainRings = (normal, pool, px) => {
+  const amount = pool.mul(uRain).mul(smoothstep(0.03, 0.008, px)).toVar();
+  const tilt = vec2(0.0).toVar();
+  If(amount.greaterThan(0.01), () => {
+    for (const [cells, offset] of [[4.2, 0.0], [5.9, 37.0]]) {
+      const p = positionWorld.xz.mul(cells).add(offset).toVar();
+      const cell = floor(p).toVar();
+      const beat = time.mul(1.7).add(tableCell(cell).x.mul(7.0)).toVar();
+      const place = tableCell(cell.add(floor(beat).mul(vec2(17.0, 5.0)))).toVar(); // a new drop every time
+      const away = fract(p).sub(place.xy.mul(0.5).add(0.25)).toVar();
+      const distance = max(length(away), 0.001).toVar(), age = fract(beat).toVar();
+      const ring = distance.sub(age.mul(0.42)).toVar();
+      const wave = sin(ring.mul(52.0)).mul(smoothstep(0.1, 0.0, abs(ring))).mul(age.oneMinus()).mul(step(place.z, uRain.mul(0.9).add(0.1)));
+      tilt.addAssign(away.div(distance).mul(wave));
+    }
+  });
+  return normalize(normal.add(cameraViewMatrix.mul(vec4(tilt.x, 0.0, tilt.y, 0.0)).xyz.mul(amount).mul(0.16)));
+};
+
 function roadPuddleField(wx, wz) {
   const nMacro = tableNoise(vec2(wx.mul(0.095), wz.mul(0.075))).x;
   const nMid = tableNoise(vec2(wx.mul(0.25).add(19.4), wz.mul(0.22).add(11.8))).y;
@@ -2755,7 +2783,7 @@ function createRoadSurfaceMaterial() {
 
     const height = swell.add(ripples).add(relief.mul(float(1.0).sub(film.mul(0.5)))).add(chipRelief).add(snakeBead)
       .sub(crackGroove).add(patchStep).add(sealBead).sub(bowl);
-    return bumpNormal(mix(height, manholeRelief, isManhole).mul(float(1.0).sub(puddle)));
+    return rainRings(bumpNormal(mix(height, manholeRelief, isManhole).mul(float(1.0).sub(puddle))), puddle, px);
   })();
 
   mat.emissiveNode = Fn(() => {
@@ -2831,7 +2859,17 @@ function createRoadPaintMaterial() {
     });
     return w;
   })();
-  mat.opacityNode = dashes.mul(varying(float(1.0).div(widen))).mul(smoothstep(0.1, 0.6, wear).mul(0.4).add(0.55)).mul(distFade);
+  const chipped = Fn(() => {
+    const whole = float(1.0).toVar();
+    If(detail.greaterThan(0.001), () => {
+      const broad = tableNoise(xz.mul(0.21).add(13.0)).toVar();
+      const chips = tableNoiseFine(xz.mul(21.0)).x.mul(0.45).add(tableNoiseFine(xz.mul(58.0)).y.mul(0.3)).add(tableNoiseFine(xz.mul(5.0)).z.mul(0.25)).toVar();
+      const amount = smoothstep(0.42, 0.78, broad.x).mul(0.18).add(0.29);
+      whole.assign(mix(float(1.0), smoothstep(amount.sub(0.08), amount.add(0.08), chips), detail));
+    });
+    return whole;
+  })();
+  mat.opacityNode = dashes.mul(varying(float(1.0).div(widen))).mul(smoothstep(0.1, 0.6, wear).mul(0.3).add(0.62)).mul(chipped.mul(0.8).add(0.2)).mul(distFade);
 
   // Standing-water puddle mask is zero when uRoadWetness <= 0.1 (e.g. midday); evaluate once and share across channels
   const puddle = Fn(() => {
@@ -2993,7 +3031,7 @@ function createSidewalkMaterial() {
       tableNoiseFine(positionWorld.xz.mul(38.0)).y.sub(0.5).mul(0.0012).mul(smoothstep(0.012, 0.004, px)));
     const height = grain.add(pores).add(tilt).sub(groove).sub(crack.mul(0.0015)).add(gum.mul(0.0008))
       .mul(detail).mul(float(1.0).sub(swPuddle));
-    return bumpNormal(height);
+    return rainRings(bumpNormal(height), swPuddle, px);
   })();
 
   return mat;

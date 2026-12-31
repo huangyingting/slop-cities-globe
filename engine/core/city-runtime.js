@@ -1,3 +1,4 @@
+import * as THREE from 'three/webgpu';
 import { registerCityContext } from '../shared/city-context.js';
 import { CityAudioSystem } from '../shared/audio-system.js';
 import { LightingSystem } from '../render/lighting.js';
@@ -8,7 +9,9 @@ import { setupOcclusionCulling, updateOcclusionCulling, hideOccludedFromGBuffer 
 import { createRendering } from '../render/rendering.js';
 import { precompileShaders, renderWarmUpFrame } from '../render/shader-warmup.js';
 import { applyGraphics, loadGraphicsSettings, setShadowTile } from './graphics-settings.js';
-import { Rain, Snow, WEATHER, liveConditions } from './weather.js';
+import { WEATHER, WEATHER_KEYS, blendWeather, liveConditions } from './weather.js';
+import { Leaves, Lightning, Rain, Snow } from '../render/precipitation.js';
+import { setAir } from '../shared/air.js';
 import { LIMITS, PHONE } from './device.js';
 import { releaseUploadedArrays } from '../render/release-arrays.js';
 import { setSeason } from '../shared/season.js';
@@ -18,6 +21,7 @@ import { createPlay } from '../play/play.js';
 // engine/render/, with its traffic, player, cameras, sound and map.
 
 const TIME_CHANGE = 2; // s
+const WEATHER_CHANGE = 5; // s
 const SAVE_INTERVAL = 5000; // ms
 const RELEASE_INTERVAL = 20000; // ms
 const LIVE_INTERVAL = 600000; // ms
@@ -127,8 +131,10 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
   const mapSystem = new build.CityMap({
     controllerManager, cameraSystem, trafficSystem, allBlocks: cityBlocks.allBlocks, onTeleport: teleportTo,
   });
-  const rain = new Rain(scene);
+  const rain = new Rain(scene, (x, z) => Math.max(0, controllerManager.getGroundHeight(x, z, 'person')));
   const snow = new Snow(scene);
+  const leaves = new Leaves(scene);
+  const lightning = new Lightning(scene, (distance, delay) => audioSystem.thunder(distance, delay));
   const play = createPlay(scene, { city, trafficSystem, controllerManager, mapSystem, audioSystem });
 
   const cullingRoots = city.staticGroups.map((name) => scene.getObjectByName(name)).filter(Boolean);
@@ -170,7 +176,13 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
 
   // The time of day, the weather and the season: as chosen, or all three as they are there now ('live')
   const sky = { weather: 'clear', season: 'summer', live: null, nextLive: 0 };
-  const setGraphics = (patch) => applyGraphics(patch, { settings, rendering, lightingSystem });
+  let weatherChange = null; // { from, to, start, shown }
+  const skyLight = new THREE.Color();
+  const changeWeather = (to) => { weatherChange = { from: { ...settings }, to, start: performance.now(), shown: 0 }; };
+  const setGraphics = (patch) => {
+    if (WEATHER_KEYS.some((key) => key in patch)) weatherChange = null; // the player's own choice
+    applyGraphics(patch, { settings, rendering, lightingSystem });
+  };
   function setTime(id) {
     if (id === lightingSystem.activePresetId) return;
     lightingSystem.transitionTo(id, TIME_CHANGE);
@@ -185,7 +197,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
     liveConditions(place).then((now) => {
       if (sky.weather !== 'live') return;
       sky.live = `${now.temperature}°C`;
-      setGraphics(now.weather);
+      changeWeather(now.weather);
       setTime(now.time);
       chooseSeason(now.season);
     }).catch((error) => {
@@ -193,15 +205,17 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
       if (sky.weather === 'live') sky.live = 'No connection';
     });
   }
-  function setWeather(id) {
+  /** `atOnce`: without the sky changing over a few seconds first */
+  function setWeather(id, atOnce = false) {
     sky.weather = id;
     sky.live = null;
     if (id === 'live') {
       refreshLive();
       return;
     }
-    setGraphics(WEATHER[id]);
-    if (id === 'snow') chooseSeason('winter');
+    changeWeather(WEATHER[id]);
+    if (atOnce) weatherChange.start = -Infinity;
+    if (WEATHER[id].snowfall) chooseSeason('winter');
   }
   chooseSeason(sky.season);
 
@@ -236,10 +250,26 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
     lightingSystem.update(camera.position);
     streetLight.update(renderer, eye, lightingSystem.sunLight, city.cityUniforms.uInteriorGlow.value);
     if (billboards?.update(renderer, camera, elapsed)) screenLight?.update(renderer);
-    rain.update(dt, camera, settings.rain);
-    snow.update(camera, settings.snowfall);
+    if (weatherChange) {
+      // In steps, as the sky is baked for every one of them
+      const t = Math.min(1, (now - weatherChange.start) / (WEATHER_CHANGE * 1000));
+      if (t >= 1 || t - weatherChange.shown > 0.025) {
+        const { from, to } = weatherChange;
+        weatherChange.shown = t;
+        applyGraphics(blendWeather(from, to, t * t * (3 - 2 * t)), { settings, rendering, lightingSystem });
+        if (t >= 1) weatherChange = null;
+      }
+    }
+    setAir(settings);
+    lightning.update(dt, camera, settings.storm);
+    lightingSystem.setFlash(lightning.level);
+    skyLight.copy(lightingSystem.hemiLight.color).multiplyScalar(lightingSystem.hemiLight.intensity * 0.4);
+    rain.update(dt, elapsed, camera, settings.rain, settings.wind, skyLight);
+    snow.update(dt, camera, settings.snowfall, settings.wind, skyLight);
+    leaves.update(dt, camera, settings.wind, sky.season === 'autumn' || sky.season === 'winter' ? 0 : 1, skyLight);
     if (sky.weather === 'live' && now > sky.nextLive) refreshLive();
     rendering.update(dt, player.mesh?.position ?? player.position);
+    audioSystem.setWeather(settings);
     audioSystem.update(dt, elapsed, camera, lightingSystem.activePresetId === 'midnight');
     mapSystem.update();
     if (!document.hidden && now >= nextSave) {

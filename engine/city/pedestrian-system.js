@@ -1,7 +1,7 @@
 import { LIMITS } from '../core/device.js';
 import { blockAt, CITY } from './active-city.js';
 import { createPedestrianRoutes } from './pedestrian-routes.js';
-import { PersonCrowd, PersonRig, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './pedestrians.js';
+import { PersonCrowd, PersonRig, Umbrellas, PRONE_RISE, SUPINE_RISE, RISE_BLEND } from './pedestrians.js';
 import { Ragdoll, RAGDOLL_POINTS, moverLocal } from './ragdoll.js';
 import { prand } from '../shared/random.js';
 
@@ -83,6 +83,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   // One instanced draw per level of detail; every pedestrian has a PersonRig that plants its footsteps on the
   // sidewalk (no sliding), with their own build, height, sex, hair, clothes and gait
   const pedCrowd = new PersonCrowd(NUM_PEDS);
+  const umbrellas = new Umbrellas();
   const peds = [];
   for (let i = 0; i < NUM_PEDS; i++) {
     const female = prand(i, 1) < 0.48;
@@ -144,6 +145,9 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
         stride: 0.94 + prand(i, 7) * 0.12
       })
     });
+    // Seven in ten carry an umbrella, and put it up sooner or later
+    const patience = prand(i, 11);
+    if (patience < 0.7) peds[i].rig.shelter = 0.2 + patience * 0.45;
   }
 
   const KERB = 1.6; // how far along a crosswalk track pedestrians wait to cross (the curb is 2 m along)
@@ -987,6 +991,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     p.rig.update(dt, p.x, p.z, heading, pedGround, p, 0, draw);
     if (!draw) return;
     pedCrowd.add(p.rig, Math.sqrt(distSq));
+    if (distSq < 6400) umbrellas.add(p.rig, p.index + 0.7);
   }
 
   function update(dt, elapsed, x, z, jump, view, activeMode) {
@@ -1039,6 +1044,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
     meet(dt);
     gatherCurbs();
     pedCrowd.begin();
+    umbrellas.begin();
     for (let i = 0; i < NUM_PEDS; i++) {
       const p = peds[i];
       if (!p.placed) continue;
@@ -1056,6 +1062,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
       renderPed(p, dt);
     }
     pedCrowd.end();
+    umbrellas.end();
   }
 
   // =========================================================================
@@ -1216,7 +1223,7 @@ function createPedestrianSystem(network, { player, nearEdges, nearSignals, mayCr
   const smoothstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
   return {
-    peds, meshes: pedCrowd.meshes, update, fallen,
+    peds, meshes: [...pedCrowd.meshes, umbrellas.mesh], update, fallen,
     setWorld(w) { world = w; },
     setHitListener(listener) { onHit = listener; }
   };

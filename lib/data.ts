@@ -8,7 +8,7 @@ export type City = {
   /** Whose city it is based on */
   credit?: { name: string; url: string };
   /** Whose data it uses besides OpenStreetMap's, where that has to be credited */
-  data?: { name: string; url: string };
+  data?: { name: string; url: string }[];
   /** Built from OpenStreetMap's data */
   osm?: boolean;
   /** The share of its broad-leaved trees that bloom in spring, as cherries */
@@ -30,7 +30,7 @@ export const CITIES: City[] = [
   {
     id: 'shanghai', name: 'Shanghai', country: 'China', lat: 31.239, lon: 121.4857, osm: true,
     text: 'The Bund and the towers of Lujiazui across the Huangpu, tea by the Yu Garden, and lane houses under plane trees.',
-    data: { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }
+    data: [{ name: '3D-GloBFP, Che et al. (CC BY 4.0)', url: 'https://doi.org/10.5281/zenodo.12674244' }, { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
   },
   {
     id: 'london', name: 'London', country: 'United Kingdom', lat: 51.508, lon: -0.11, osm: true,
@@ -43,7 +43,7 @@ export const CITIES: City[] = [
   {
     id: 'istanbul', name: 'Istanbul', country: 'Türkiye', lat: 41.017, lon: 28.975, osm: true,
     text: 'Domes and minarets over the Golden Horn, white ferries between two continents, and the red tram of İstiklal.',
-    data: { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }
+    data: [{ name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
   },
   {
     id: 'amsterdam', name: 'Amsterdam', country: 'Netherlands', lat: 52.3731, lon: 4.8926, osm: true,
@@ -57,7 +57,7 @@ export const CITIES: City[] = [
   {
     id: 'sydney', name: 'Sydney', country: 'Australia', lat: -33.8675, lon: 151.2085, osm: true,
     text: 'The Opera House and the Harbour Bridge, green ferries, and terraces of iron lace over the coves.',
-    data: { name: 'Geoscience Australia (CC BY 4.0)', url: 'https://creativecommons.org/licenses/by/4.0/' }
+    data: [{ name: 'Geoscience Australia (CC BY 4.0)', url: 'https://creativecommons.org/licenses/by/4.0/' }]
   },
   {
     id: 'singapore', name: 'Singapore', country: 'Singapore', lat: 1.2834, lon: 103.8607, osm: true,
@@ -67,17 +67,18 @@ export const CITIES: City[] = [
   {
     id: 'chicago', name: 'Chicago', country: 'United States', lat: 41.882, lon: -87.6278, osm: true,
     text: 'The elevated trains rattling round the Loop, black towers, the river between its bridges, and a lake like a sea.',
-    data: { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }
+    data: [{ name: 'Overture Maps', url: 'https://overturemaps.org/' }, { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
   },
   {
     id: 'rio', name: 'Rio de Janeiro', country: 'Brazil', lat: -22.965, lon: -43.18, osm: true,
     text: 'Copacabana’s waves in stone and water, the cable car up the Sugarloaf, and Christ over all of it.',
-    data: { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }
+    data: [{ name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
   },
   {
     id: 'seattle', name: 'Seattle', country: 'United States', lat: 47.6062, lon: -122.3321, osm: true,
     text: 'The Space Needle, Pike Place Market and the ferries of Elliott Bay, with Mount Rainier on the horizon.',
-    credit: { name: 'treycausey', url: 'https://github.com/treycausey/slop-seattle' }
+    credit: { name: 'treycausey', url: 'https://github.com/treycausey/slop-seattle' },
+    data: [{ name: 'Overture Maps', url: 'https://overturemaps.org/' }]
   },
   {
     id: 'san-francisco', name: 'San Francisco', country: 'United States', lat: 37.7793, lon: -122.4193, osm: true,
@@ -86,7 +87,7 @@ export const CITIES: City[] = [
   {
     id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6595, lon: 139.7005, osm: true, blossom: 0.4,
     text: 'Shibuya’s crossing to the towers of Shinjuku, under neon and power lines, with green trains running through.',
-    data: { name: 'Project PLATEAU, MLIT Japan (CC BY 4.0)', url: 'https://www.mlit.go.jp/plateau/' }
+    data: [{ name: 'Project PLATEAU, MLIT Japan (CC BY 4.0)', url: 'https://www.mlit.go.jp/plateau/' }]
   }
 ];
 

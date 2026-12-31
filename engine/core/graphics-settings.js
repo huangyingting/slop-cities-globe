@@ -35,8 +35,8 @@ export const GRAPHICS_PRESETS = PHONE ? {
 
 const STORAGE_KEY = 'slop-cities:graphics';
 const COMPOSED = ['upscaler', 'ssr', 'gtao', 'godrays', 'bloom', 'dof', 'lensflare', 'chromatic'];
-const WEATHER = { exposureOffset: 0, wetness: 0, rain: 0, clouds: 0, fog: 0, snow: 0, snowfall: 0 };
-const LIGHT = ['wetness', 'rain', 'clouds', 'fog', 'snow'];
+const WEATHER = { exposureOffset: 0, wetness: 0, rain: 0, clouds: 0, fog: 0, snow: 0, snowfall: 0, wind: 0, storm: 0, dust: 0, rainbow: 0 };
+const LIGHT = ['wetness', 'rain', 'clouds', 'fog', 'snow', 'dust', 'rainbow'];
 
 function defaultPreset() {
   if (PHONE) return 'phone';

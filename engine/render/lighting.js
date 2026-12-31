@@ -19,7 +19,11 @@ import {
   exp,
   abs,
   select,
-  renderGroup
+  renderGroup,
+  luminance,
+  acos,
+  degrees,
+  smoothstep
 } from 'three/tsl';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { SunLight } from 'three/addons/lights/SunLight.js';
@@ -104,6 +108,7 @@ function blendStates(a, b, t, out) {
 const HAZE_HEIGHT = 900;
 const FOG_HEIGHT = 140;
 const FOG_DENSITY = 0.011;
+const DUSTY_LIGHT = new THREE.Color(0xe0a060);
 
 class LightingSystem {
   /** `presets`: the city's times of day, by id. `cityUniforms`: what its materials read of the light */
@@ -118,6 +123,9 @@ class LightingSystem {
     this.clouds = 0;
     this.fog = 0;
     this.snow = 0; // lying
+    this.dust = 0; // in the air
+    this.rainbow = 0;
+    this.flash = 0; // of lightning, now
     // What is shown, and a change of time of day under way (blending `from` into `to`)
     this.state = lightingState();
     this.from = lightingState();
@@ -158,13 +166,31 @@ class LightingSystem {
     // (a dull warm glow along the horizon, darker overhead)
     this.uGlowZenith = uniform(new THREE.Color(0x000000));
     this.uGlowHorizon = uniform(new THREE.Color(0x000000));
+    this.uFlash = uniform(0);
+    this.uDust = uniform(0);
+    this.uRainbow = uniform(0);
+    this.uSunward = uniform(new THREE.Vector3(0, 1, 0));
     const rawSkyNode = this.sky.material.colorNode;
     this.sky.material.colorNode = Fn(() => {
       const raw = rawSkyNode;
       const dayCol = raw.rgb.mul(this.uSkyExposure);
-      const down = float(1.0).sub(max(normalize(positionWorld.sub(cameraPosition)).y, 0.0));
+      const view = normalize(positionWorld.sub(cameraPosition)).toVar();
+      const down = float(1.0).sub(max(view.y, 0.0));
       const glow = mix(this.uGlowZenith, this.uGlowHorizon, down.mul(down).mul(down).mul(down));
-      const finalSky = dayCol.mul(float(1.0).sub(this.uNightFactor)).add(glow);
+      const finalSky = dayCol.mul(float(1.0).sub(this.uNightFactor)).add(glow).toVar();
+      // Dust takes the blue out of the light, most along the ground. The fog, which has the sky's colours, takes it from here
+      const veil = this.uDust.mul(down.mul(down).mul(0.75).add(0.25));
+      finalSky.assign(mix(finalSky, luminance(finalSky).mul(vec3(1.12, 0.8, 0.5)), veil));
+      // A rainbow stands 42 degrees around the point opposite the sun, red outside, and a paler one the other way round at 51
+      const bow = degrees(acos(dot(view, this.uSunward.negate()).clamp(-1, 1))).toVar();
+      const band = (from, width) => {
+        const t = bow.sub(from).div(width);
+        const hump = (at) => smoothstep(0.42, 0.0, t.sub(at).abs());
+        return vec3(hump(0.8), hump(0.52), hump(0.24));
+      };
+      const brightness = luminance(finalSky).mul(this.uRainbow).mul(smoothstep(-0.01, 0.06, view.y));
+      finalSky.addAssign(band(40.2, 2.4).mul(0.5).add(band(54, -3.4).mul(0.14)).add(smoothstep(41, 36, bow).mul(0.05)).mul(brightness));
+      finalSky.addAssign(vec3(0.5, 0.56, 0.72).mul(this.uFlash).mul(raw.b.mul(0.02).add(0.35).min(1.4)));
       return vec4(finalSky, float(1.0));
     })();
 
@@ -289,18 +315,19 @@ class LightingSystem {
     this.transition = { start: performance.now(), seconds, baked: -Infinity };
   }
 
-  setWeather({ rain = this.rain, wetness = this.wetness, clouds = this.clouds, fog = this.fog, snow = this.snow }) {
-    const overcast = Math.max(rain, clouds) !== this.cover;
-    Object.assign(this, { rain, wetness, clouds, fog, snow });
+  setWeather({ rain = this.rain, wetness = this.wetness, clouds = this.clouds, fog = this.fog, snow = this.snow, dust = this.dust, rainbow = this.rainbow }) {
+    const overcast = Math.max(rain, clouds) !== this.cover || dust !== this.dust;
+    Object.assign(this, { rain, wetness, clouds, fog, snow, dust, rainbow });
     if (!this.transition) this.applyState(this.state, overcast);
   }
 
   applyState(s, bake = true) {
-    const { rain, fog, snow } = this;
+    const { rain, fog, snow, dust } = this;
     const cover = this.cover = Math.max(rain, this.clouds);
     // The directional light is the sun by day and the moon once the sun has set
     this.sunLight.color.copy(s.lightColor);
-    this.sunLight.intensity = s.lightIntensity * (1 - 0.82 * cover) * (1 - 0.6 * fog); // clouds hide it
+    if (dust) this.sunLight.color.lerp(DUSTY_LIGHT, dust * 0.6);
+    this.sunLight.intensity = s.lightIntensity * (1 - 0.82 * cover) * (1 - 0.6 * fog) * (1 - 0.35 * dust); // clouds hide it
     this.sunLight.position.copy(s.lightDir);
     this.sunLight.updateMatrixWorld();
     this.uHazeSunDir.value.copy(s.lightDir);
@@ -308,8 +335,10 @@ class LightingSystem {
     this.uHazeSunColor.value.copy(s.lightColor).multiplyScalar(this.sunLight.intensity * 0.5);
 
     this.hemiLight.color.copy(s.hemiSky);
+    if (dust) this.hemiLight.color.lerp(DUSTY_LIGHT, dust * 0.65);
     this.hemiLight.groundColor.copy(s.hemiGround);
-    this.hemiLight.intensity = s.hemiIntensity * (1 + 0.25 * cover) * (1 + 0.25 * snow); // and scatter it
+    this.skyLight = s.hemiIntensity * (1 + 0.25 * cover) * (1 + 0.25 * snow); // and scatter it
+    this.hemiLight.intensity = this.skyLight + this.flash * 2.6;
 
     this.scene.fog.color.copy(s.fogColor);
     this.scene.fog.density = s.fogDensity * (1 + 5 * rain) + FOG_DENSITY * fog;
@@ -331,6 +360,9 @@ class LightingSystem {
     }
     this.uSkyExposure.value = s.skyExposure;
     this.uNightFactor.value = s.nightFactor;
+    this.uDust.value = dust;
+    this.uRainbow.value = this.rainbow * (1 - s.nightFactor) * Math.min(1, s.lightIntensity);
+    this.uSunward.value.copy(s.lightDir);
     this.uGlowZenith.value.copy(s.glowZenith);
     this.uGlowHorizon.value.copy(s.glowHorizon);
 
@@ -339,11 +371,20 @@ class LightingSystem {
     this.cityUniforms.uSkySunDir?.value.copy(s.lightDir);
     this.cityUniforms.uSkyTopColor.value.copy(s.skyTop);
     this.cityUniforms.uSkyHorizonColor.value.copy(s.skyHorizon);
-    this.cityUniforms.uInteriorGlow.value = s.interiorGlow;
+    // On a dark day the lights are on, the street lamps' too
+    this.cityUniforms.uInteriorGlow.value = s.interiorGlow + Math.max(0, Math.max(rain, dust * 0.5) - 0.4) * Math.max(0, 1 - s.interiorGlow);
     this.cityUniforms.uRoadWetness.value = Math.max(s.roadWetness * (1 - snow), this.wetness, rain * 0.9);
 
     this.scene.environmentIntensity = s.envIntensity;
     if (bake) this.bakeEnvironmentMap();
+  }
+
+  /** The light of a lightning bolt: every frame, as it needs nothing baked */
+  setFlash(level) {
+    if (level === this.flash) return;
+    this.flash = level;
+    this.uFlash.value = level;
+    this.hemiLight.intensity = this.skyLight + level * 2.6;
   }
 
   update(focusPos) {

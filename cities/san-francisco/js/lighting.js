@@ -18,12 +18,12 @@ export const TIME_PRESETS = {
     id: 'midday',
     sunDir: skyDirection(51, 190, 0), // 13:20
     lightColor: 0xfff3e2, lightIntensity: 6.3,
-    hemiSky: 0xb2d2f2, hemiGround: 0x9d9682, hemiIntensity: 1.55,
+    hemiSky: 0xb2d2f2, hemiGround: 0x9d9682, hemiIntensity: 2.139,
     skyTop: 0x2566ad, skyHorizon: 0xcce0f0,
     fogColor: 0xc9dbea, fogDensity: 0.00011,
-    interiorGlow: 0.25, roadWetness: 0.12, envIntensity: 0.58,
-    mieCoefficient: 0.016, cloudCoverage: 0.26, cloudDensity: 0.36, skyExposure: 0.07, nightFactor: 0,
-    glowZenith: 0x000000, glowHorizon: 0x000000
+    interiorGlow: 0.25, roadWetness: 0.12, envIntensity: 0.719,
+    mieCoefficient: 0.016, cloudCoverage: 0.26, cloudDensity: 0.36, skyExposure: 0.098, nightFactor: 0,
+    glowZenith: 0x0a1422, glowHorizon: 0x39434c
   },
   twilight: {
     id: 'twilight',

@@ -65,7 +65,7 @@ export default function Select<T extends string>({ label, value, options, onChan
       l.style.minWidth = `${b.width}px`;
       l.style.maxHeight = 'none';
       const up = l.scrollHeight > below && above > below;
-      l.style.maxHeight = `${Math.min(420, up ? above : below)}px`;
+      l.style.maxHeight = `${Math.min(640, up ? above : below)}px`;
       l.style.left = `${Math.max(MARGIN, Math.min(innerWidth - l.offsetWidth - MARGIN, b.left))}px`;
       l.style.top = `${up ? b.top - GAP - l.offsetHeight : b.bottom + GAP}px`;
       l.dataset.up = String(up);

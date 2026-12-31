@@ -10,7 +10,7 @@ declare module '@/engine/core/device.js' {
 
 declare module '@/engine/core/graphics-settings.js' {
   import type { GraphicsSettings } from '@/engine/core/types';
-  export const GRAPHICS_PRESETS: Record<string, Omit<GraphicsSettings, 'exposureOffset' | 'wetness' | 'rain' | 'clouds' | 'fog' | 'snow' | 'snowfall'>>;
+  export const GRAPHICS_PRESETS: Record<string, Omit<GraphicsSettings, 'exposureOffset' | 'wetness' | 'rain' | 'clouds' | 'fog' | 'snow' | 'snowfall' | 'wind' | 'storm' | 'dust' | 'rainbow'>>;
 }
 
 declare module '@/engine/shared/touch-controls.js' {
