@@ -13,6 +13,8 @@ export default {
   elevation: { source: 'terrarium', zoom: 14, sea: 0.5, percentile: 0.5, reach: 10, smooth: 1, bank: 2.2, plain: [4, 60],
     peaks: [[-22.94890, -43.15660, 396, 205, 2.7], [-22.95205, -43.16470, 224, 190, 2.2], [-22.95192, -43.21049, 704, 560, 1.05]], credit: 'Mapzen terrain tiles' },
   heights: true,
+  surveyed: true,
+  fillGaps: true,
   beaches: true,
   districts: [
     { name: 'Babilônia', at: [-22.9598, -43.1722], r: 230, style: 'favela' },

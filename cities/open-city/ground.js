@@ -33,11 +33,13 @@ function flatPolygon(outer, y, holes) {
 // The same on the city's ground, over its hills if it has any
 const lay = (outer, y, holes) => (hasTerrain() ? layPolygon(outer, y, holes) : flatPolygon(outer, y, holes));
 
-// Steep lawns lie well over the pavement: both are only as exact as the slope is steep
-function liftOnSlopes(geometry) {
+// Steep lawns lie well over the pavement: both are only as exact as the slope is steep. But never over the sand of `beaches`.
+function liftOnSlopes(geometry, beaches) {
   const at = geometry.attributes.position, slope = {};
   for (let i = 0; i < at.count; i++) {
-    slopeAt(at.getX(i), at.getZ(i), slope);
+    const x = at.getX(i), z = at.getZ(i);
+    if (beaches.some((b) => nearRing(b, x, z, 25))) continue;
+    slopeAt(x, z, slope);
     at.setY(i, at.getY(i) + 0.4 * THREE.MathUtils.smoothstep(Math.hypot(slope.x, slope.z), 0.1, 0.4));
   }
   return geometry;
@@ -489,13 +491,13 @@ function buildGround(scene, config, { hillside = false } = {}) {
   addChunks(group, walks, createSidewalkMaterial());
 
   // Lawns inside the property lines, but not where the city is paved from wall to wall
-  const lawns = [], hills = [];
+  const lawns = [], hills = [], beaches = beachesOf(config);
   for (const ring of decodeRings(config.GEO.lawns)) {
     if (ring.length < 3) continue;
     const block = config.blockAt(ring[0].x, ring[0].z) ?? config.blockAt(ring[1].x, ring[1].z);
     if (block && !LAWN_STYLES.has(block.style) && block.park < 0.25 && !(hillside && Math.max(...ring.map((p) => groundAt(p.x, p.z))) - Math.min(...ring.map((p) => groundAt(p.x, p.z))) > 22)) continue;
     const heights = hillside ? ring.map((p) => groundAt(p.x, p.z)) : [0];
-    if (Math.max(...heights) - Math.min(...heights) > 22) hills.push(liftOnSlopes(lay(ring, SIDEWALK_Y + 0.015)));
+    if (Math.max(...heights) - Math.min(...heights) > 22) hills.push(liftOnSlopes(lay(ring, SIDEWALK_Y + 0.015), beaches));
     else lawns.push(lay(ring, SIDEWALK_Y + 0.015));
   }
   if (hills.length) addChunks(group, hills, createHillsideMaterial());

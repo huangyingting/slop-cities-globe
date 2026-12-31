@@ -50,7 +50,8 @@ export const CITIES: City[] = [
   },
   {
     id: 'amsterdam', name: 'Amsterdam', country: 'Netherlands', lat: 52.3731, lon: 4.8926, osm: true,
-    text: 'Gabled houses leaning over the canals, blue trams, tour boats, houseboats and bicycles against every railing.'
+    text: 'Gabled houses leaning over the canals, blue trams, tour boats, houseboats and bicycles against every railing.',
+    data: [{ name: '3DBAG by tudelft3d and 3DGI (CC BY 4.0)', url: 'https://3dbag.nl/' }]
   },
   {
     id: 'barcelona', name: 'Barcelona', country: 'Spain', lat: 41.3874, lon: 2.1686,
@@ -75,7 +76,7 @@ export const CITIES: City[] = [
   {
     id: 'rio', name: 'Rio de Janeiro', country: 'Brazil', lat: -22.965, lon: -43.18, osm: true,
     text: 'Copacabana’s waves in stone and water, the cable car up the Sugarloaf, and Christ over all of it.',
-    data: [{ name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
+    data: [{ name: 'Prefeitura do Rio (CC BY 4.0)', url: 'https://www.data.rio/' }, { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
   },
   {
     id: 'seattle', name: 'Seattle', country: 'United States', lat: 47.6062, lon: -122.3321, osm: true,
@@ -85,7 +86,8 @@ export const CITIES: City[] = [
   },
   {
     id: 'san-francisco', name: 'San Francisco', country: 'United States', lat: 37.7793, lon: -122.4193, osm: true,
-    text: 'Cable cars over hills as steep as the real ones, painted row houses, and two bridges across the bay.'
+    text: 'Cable cars over hills as steep as the real ones, painted row houses, and two bridges across the bay.',
+    data: [{ name: 'Overture Maps', url: 'https://overturemaps.org/' }]
   },
   {
     id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6595, lon: 139.7005, osm: true, blossom: 0.4,

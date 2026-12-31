@@ -68,9 +68,10 @@ slow a car down, and all water lies at sea level. `peaks` puts back the summits 
 `heights: true` estimates the buildings nobody has measured from a satellite survey of building heights (`heights.mjs`),
 A height for the very building is better. It is read from files next to the city's other raw data, the first of these that has it:
 
-- `measured.json`, by OpenStreetMap's ids: `lidar.py` measures them in a surface and a terrain model (London); Chicago's and
-  Seattle's are from [Overture Maps](https://overturemaps.org/)
-- `footprints.json`, matched by place (`footprints.mjs`): official surveys for Hong Kong and Paris (`surveyed: true`), an estimate
+- `measured.json`, by OpenStreetMap's ids: `lidar.py` measures them in a surface and a terrain model (London), `overture.py`
+  asks [Overture Maps](https://overturemaps.org/) (Chicago, Seattle, San Francisco), `footprints.mjs` the Dutch 3DBAG (Amsterdam)
+- `footprints.json`, matched by place (`footprints.mjs`): official surveys for Hong Kong, Paris and
+  Rio de Janeiro (`surveyed: true`), an estimate
   from space for Shanghai (`shapes.mjs` takes it out of the 3D-GloBFP shapefiles)
 - `guessed.json`: `guess.py` learns from the buildings around that are mapped (Sydney)
 
@@ -117,10 +118,12 @@ NASA's SRTM and the European Union's Copernicus EU-DEM, via Mapzen, for Istanbul
 
 Building heights where OpenStreetMap has none. Hong Kong: Lands Department, the Government of the Hong Kong SAR, via
 [CSDI](https://portal.csdi.gov.hk/). Paris: [BD TOPO](https://geoservices.ign.fr/bdtopo) © IGN, Licence Ouverte 2.0. London: ©
-Environment Agency copyright and/or database right 2022, LIDAR Composite, Open Government Licence v3.0. Shanghai, Chicago,
+Environment Agency copyright and/or database right 2022, LIDAR Composite, Open Government Licence v3.0. Amsterdam:
+[3DBAG](https://3dbag.nl/) by tudelft3d and 3DGI, CC BY 4.0. Rio de Janeiro: Edificações (2013), Prefeitura do Rio de Janeiro,
+CC BY 4.0. Shanghai, Chicago,
 Istanbul, Rio de Janeiro and (as one of the hints for the guesses) Sydney: World Settlement
 Footprint 3D © DLR, CC BY 4.0. In Shanghai also [3D-GloBFP](https://doi.org/10.5281/zenodo.12674244), Che et al. 2024,
-CC BY 4.0; in Chicago and Seattle the US Geological Survey's lidar and Microsoft's building footprints, via Overture Maps,
+CC BY 4.0; in Chicago, Seattle and San Francisco the US Geological Survey's lidar and Microsoft's building footprints, via Overture Maps,
 ODbL.
 
 Tokyo's buildings and their heights: [Project PLATEAU](https://www.mlit.go.jp/plateau/), Ministry of Land,

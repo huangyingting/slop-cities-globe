@@ -157,6 +157,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
   // Buildable: land more than `strip` m from water (or the data's edge)
   const buildable = new Uint8Array(land.d.length);
   let terrain = null;
+  let onCliff = () => false; // on the walls of the raised summits, where nothing stands (terrain.mjs)
   {
     const toWater = land.edt((v) => v === 0);
     if (elevation) {
@@ -171,6 +172,10 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       const heightAt = (at) => {
         const [x, z] = toWorld(at[1], at[0]);
         return near.values[Math.round((z - near.z0) / near.cell) * near.w + Math.round((x - near.x0) / near.cell)];
+      };
+      if (city.elevation.peaks) onCliff = (x, z) => {
+        const at = (i, j) => near.values[Math.max(0, Math.min(near.h - 1, Math.round((z - near.z0) / near.cell) + j)) * near.w + Math.max(0, Math.min(near.w - 1, Math.round((x - near.x0) / near.cell) + i))];
+        return Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1)) / (2 * near.cell) > 0.85;
       };
       let steepest = 0;
       for (let k = 1; k < near.values.length; k++) if (k % near.w) steepest = Math.max(steepest, Math.abs(near.values[k] - near.values[k - 1]) / near.cell);
@@ -303,7 +308,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
     };
     // Storeys of a building without heights, by its type and neighbourhood
     const TYPICAL = {
-      house: 2, detached: 2, terrace: 2, bungalow: 2, semidetached_house: 2, garage: 1, garages: 1, shed: 1, hut: 1, kiosk: 1,
+      houseboat: 1, house: 2, detached: 2, terrace: 2, bungalow: 2, semidetached_house: 2, garage: 1, garages: 1, shed: 1, hut: 1, kiosk: 1,
       service: 1, toilets: 1, train_station: 1, transportation: 1, roof: 1, temple: 2, church: 3, mosque: 2, chapel: 2,
       school: 4, hospital: 8, hotel: 15, industrial: 2, warehouse: 2, parking: 5, civic: 4, public: 4, government: 5
     };
@@ -373,7 +378,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         if (o.length < 3) continue;
         const [cx, cz] = centroid(o);
         if ((!landAt(cx, cz) && !(num(t.min_height) > 0)) || !pointInRing(cx, cz, fetched)) continue;
-        if (cleared(cx, cz)) { hiddenCount++; continue; }
+        if (cleared(cx, cz) || onCliff(cx, cz)) { hiddenCount++; continue; }
         if (ringArea(o) > 0) o.reverse();
         const hs = holes.map((h) => rdpRing(h, 0.3)).filter((h) => h.length >= 3).map((h) => (ringArea(h) < 0 ? h.reverse() : h));
         const type = t.building && t.building !== 'yes' ? t.building : t['building:part'] && t['building:part'] !== 'yes' ? t['building:part'] : 'yes';
@@ -418,7 +423,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       const places = blocks.filter((b) => !(b.park > 0.4)).map((b) => ({ poly: b.poly, ...bbox(b.poly) }));
       let filled = 0;
       for (const { height, ring, x, z, area } of prints.all) {
-        if (area < 45 || area > 9000 || !pointInRing(x, z, detail) || !landAt(x, z) || cleared(x, z)) continue;
+        if (area < (city.surveyed ? 30 : 45) || area > 9000 || !pointInRing(x, z, detail) || !landAt(x, z) || cleared(x, z) || onCliff(x, z)) continue;
         const block = places.find((b) => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pointInRing(x, z, b.poly));
         if (!block || !ring.every(([px, pz]) => pointInRing(px, pz, block.poly))) continue;
         let free = true;
@@ -428,7 +433,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         if (ringArea(outer) > 0) outer.reverse();
         take(outer);
         const storeys = Math.max(1, Math.round(Math.min(area < 120 ? 6 : area < 260 ? 12 : 60, area < 260 ? (height / LEVEL + storeysOf('yes', districtStyle(x, z), area)) / 2 : height / LEVEL)));
-        items.push({ part: false, type: 'yes', outer, holes: [], cx: x, cz: z, top: storeys * LEVEL, bottom: 0, area, shop: false, ...appearance({}) });
+        items.push({ part: false, type: 'yes', outer, holes: [], cx: x, cz: z, top: city.surveyed ? height : storeys * LEVEL, bottom: 0, area, shop: false, ...appearance({}) });
         filled++;
       }
       log(`${filled} buildings that are not on the map added`);

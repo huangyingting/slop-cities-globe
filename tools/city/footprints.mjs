@@ -2,7 +2,8 @@
 // them, or estimates from space (shapes.mjs). They are kept in <data>/<city>/footprints.json, [[height, lon, lat, ...], ...],
 // and matched to OpenStreetMap's buildings by place.
 //
-//   node tools/city/footprints.mjs <city>            fetches them, for the cities in SOURCES
+//   node tools/city/footprints.mjs <city>            fetches them, for the cities in SOURCES (into measured.json, by
+//                                                    OpenStreetMap's ids, where it has those of the other map)
 //   node tools/city/footprints.mjs <city> --check    how far they are from the heights that are mapped
 import fs from 'node:fs';
 import path from 'node:path';
@@ -60,6 +61,42 @@ const SOURCES = {
       return ground;
     };
     return parts.map((p) => [+(p.top - groundOf(p)).toFixed(1), ...p.outline]).filter(([height]) => height > 2);
+  },
+  // The city of Rio de Janeiro's buildings of 2013
+  async rio({ south, west, north, east }) {
+    const out = [], layer = 'https://services5.arcgis.com/mgrvZxGU0bSJbVld/arcgis/rest/services/Quadras_Lotes_Edificacoes/FeatureServer/0/query';
+    for (let offset = 0; ; offset += 2000) {
+      const query = new URLSearchParams({ where: 'ALTURA > 2', geometry: [west, south, east, north].join(), geometryType: 'esriGeometryEnvelope', inSR: 4326, outSR: 4326,
+        outFields: 'ALTURA', orderByFields: 'FID', resultOffset: offset, resultRecordCount: 2000, f: 'geojson' });
+      const { features } = await json(`${layer}?${query}`);
+      for (const { geometry, properties: p } of features) if (geometry) for (const o of outlines(geometry)) out.push([+p.ALTURA.toFixed(1), ...o]);
+      if (features.length < 2000) return out;
+      await wait(500);
+    }
+  },
+  // 3DBAG: the Dutch register of buildings, measured in the national lidar. OpenStreetMap has its ids.
+  async amsterdam({ south, west, north, east }, elements) {
+    const heights = new Map();
+    // (Rijksdriehoek coordinates, near enough for a box: from the reference point in Amersfoort)
+    const rd = (lon, lat) => { const a = 0.36 * (lat - 52.1551744), b = 0.36 * (lon - 5.38720621); return [155000 + 190094.945 * b - 11832.228 * a * b, 463000 + 309056.544 * a + 3638.893 * b * b]; };
+    const [x0, y0] = rd(west, south).map((v) => Math.floor(v) - 30), [x1, y1] = rd(east, north).map((v) => Math.ceil(v) + 30), STEP = 600;
+    for (let x = x0; x < x1; x += STEP) for (let y = y0; y < y1; y += STEP) {
+      const query = new URLSearchParams({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: 'BAG3D:lod12', outputFormat: 'application/json', srsName: 'EPSG:28992', count: 9000,
+        propertyName: 'identificatie,b3_h_70p,b3_h_max,b3_h_maaiveld,b3_dak_type', bbox: [x, y, Math.min(x1, x + STEP), Math.min(y1, y + STEP), 'EPSG:28992'].join() });
+      const { features } = await json(`https://data.3dbag.nl/api/BAG3D/wfs?${query}`);
+      for (const { properties: p } of features) {
+        if (p.b3_h_70p === null) continue;
+        const height = (p.b3_dak_type === 'slanted' ? p.b3_h_max : p.b3_h_70p) - p.b3_h_maaiveld, id = p.identificatie.split('.').pop();
+        heights.set(id, Math.max(heights.get(id) ?? 0, height));
+      }
+      await wait(300);
+    }
+    const byId = {};
+    for (const { type, id, tags } of elements) {
+      const height = heights.get((tags?.['ref:bag'] ?? '').padStart(16, '0'));
+      if (height > 2) byId[`${type[0]}${id}`] = +height.toFixed(1);
+    }
+    return { byId };
   },
   // IGN's BD TOPO: the height of the eaves over the ground, and where it is known that of the roof
   async paris({ south, west, north, east }) {
@@ -134,19 +171,25 @@ async function main() {
   const dir = path.join(process.env.GEO_DATA || path.join(import.meta.dirname, 'data'), id), file = path.join(dir, 'footprints.json');
   const { elements } = JSON.parse(fs.readFileSync(path.join(dir, 'osm_buildings.json'), 'utf8')), bounds = boundsOf(elements);
   if (!check) {
-    const list = await SOURCES[id](bounds);
+    const list = await SOURCES[id](bounds, elements);
+    if (list.byId) {
+      fs.writeFileSync(path.join(dir, 'measured.json'), JSON.stringify(list.byId));
+      console.log(`[${id}] ${Object.keys(list.byId).length} buildings with heights`);
+      return;
+    }
     fs.writeFileSync(file, JSON.stringify(list));
     console.log(`[${id}] ${list.length} buildings with heights`);
     return;
   }
   const across = 111320 * Math.cos((bounds.south * Math.PI) / 180), toWorld = (lon, lat) => [(lon - bounds.west) * across, (bounds.north - lat) * 110900];
-  const { heightOf } = openFootprints(JSON.parse(fs.readFileSync(file, 'utf8')), toWorld);
+  const ids = path.join(dir, 'measured.json'), measured = fs.existsSync(ids) ? JSON.parse(fs.readFileSync(ids, 'utf8')) : {};
+  const { heightOf } = openFootprints(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [], toWorld);
   const known = { height: [], levels: [] };
   let missing = 0, found = 0;
-  for (const { tags = {}, geometry } of elements) {
+  for (const { type, id: number, tags = {}, geometry } of elements) {
     if (!tags.building || !geometry) continue;
     const ring = geometry.map((p) => toWorld(p.lon, p.lat)), mapped = parseFloat(tags.height), levels = parseFloat(tags['building:levels']);
-    const height = heightOf(ring, ...centroid(ring), mapped > 0 || levels > 0);
+    const height = measured[`${type[0]}${number}`] ?? heightOf(ring, ...centroid(ring), mapped > 0 || levels > 0);
     if (mapped > 0) { if (height) known.height.push([mapped, height]); } else if (levels > 0) { if (height) known.levels.push([levels * 3.2, height]); } else { missing++; if (height) found++; }
   }
   console.log(`[${id}] ${found} of the ${missing} buildings without a height found`);

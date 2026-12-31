@@ -130,7 +130,7 @@ Shanghai's buildings that OpenStreetMap lacks, and heights of those it has no he
 et al. (2024), Building height of Asia in 3D-GloBFP, https://doi.org/10.5281/zenodo.12674244, licensed CC BY 4.0. Changes:
 outlines simplified, heights rounded to storeys.
 
-Heights of buildings in Chicago and Seattle are taken from Overture Maps (https://overturemaps.org/), under the ODbL 1.0: lidar
+Heights of buildings in Chicago, Seattle and San Francisco are taken from Overture Maps (https://overturemaps.org/), under the ODbL 1.0: lidar
 of the US Geological Survey (public domain) and Microsoft's Global ML Building Footprints (ODbL).
 
 Heights of buildings that OpenStreetMap has none for:
@@ -140,8 +140,11 @@ Heights of buildings that OpenStreetMap has none for:
 - London: LIDAR Composite DSM and DTM 2022, (c) Environment Agency copyright and/or database right 2022. All rights reserved.
   Contains public sector information licensed under the Open Government Licence v3.0:
   https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+- Amsterdam: 3DBAG by tudelft3d and 3DGI, licensed CC BY 4.0: https://3dbag.nl/
+- Rio de Janeiro: Edificações (2013), Prefeitura da Cidade do Rio de Janeiro, licensed CC BY 4.0: https://www.data.rio/
 - Sydney: guessed from OpenStreetMap's own and World Settlement Footprint 3D, (c) DLR, CC BY 4.0
-Changes: matched to OpenStreetMap's outlines and rounded; towers missing on Hong Kong's and Paris's podiums added.
+Changes: matched to OpenStreetMap's outlines and rounded; towers missing on the podiums of Hong Kong, Paris
+and Rio de Janeiro, and buildings missing in Rio de Janeiro, added.
 
 ---- https://github.com/LightYearZh/slop-wuhan ----
 
