@@ -132,6 +132,61 @@ export function sloop(g) {
   box(g, wood, 0, 0.56, 1.5, 1.1, 0.35, 1);
 }
 
+/** Istanbul's ferry: white, with a yellow funnel */
+export function vapur(g) {
+  const white = doubleSided(surface(0xf1efe8, 0, { roughness: 0.5, floodlit: 0.14 })), dark = doubleSided(surface(0x1d2c3a)), yellow = surface(0xe9b21c), glass = windows(), red = surface(0xb3261e);
+  hull(g, dark, 58, 12, 2.2, 1);
+  const upper = hull(g, white, 57, 11.8, 1.3, 1, 1.6);
+  upper.scale.x = 0.99;
+  box(g, glass, 0, 2.9, -2, 10.4, 1.7, 40);
+  for (let k = -9; k <= 9; k++) for (const x of [-5.3, 5.3]) box(g, white, x, 2.9, -2 + k * 2.2, 0.16, 1.7, 0.5);
+  box(g, white, 0, 4.6, -2, 11.4, 0.3, 44);
+  box(g, glass, 0, 4.9, -3, 8.6, 1.7, 32);
+  for (let k = -7; k <= 7; k++) for (const x of [-4.4, 4.4]) box(g, white, x, 4.9, -3 + k * 2.2, 0.16, 1.7, 0.5);
+  box(g, white, 0, 6.6, -3, 10.4, 0.25, 37);
+  box(g, white, 0, 6.8, 9, 6.4, 2.2, 4);
+  box(g, glass, 0, 7.6, 9.1, 6.5, 0.9, 4.1);
+  const funnel = cylinder(g, yellow, 0, 6.8, -5, 1.5, 1.8, 5, 18);
+  funnel.scale.z = 1.4;
+  cylinder(g, dark, 0, 11.6, -5, 1.45, 1.5, 0.7, 18).scale.z = 1.4;
+  box(g, red, 0, 9.4, -2.85, 1.1, 1.1, 0.12);
+  beam(g, white, [0, 6.8, 13], [0, 13, 12], 0.1);
+  beam(g, white, [0, 6.8, -18], [0, 12, -19], 0.1);
+}
+
+/** A Huangpu cruise boat: three decks outlined in lights */
+export function riverCruise(g) {
+  const white = doubleSided(surface(0xe9e6df, 0, { roughness: 0.45, floodlit: 0.25 })), red = surface(0x9e2320, 0, { floodlit: 0.3, glow: 0xff7a50 }), glass = windows();
+  const gold = surface(0xe8b24a, 0.2, { floodlit: 2.2, glow: 0xffc860 }), blue = surface(0x6fb8ff, 0, { floodlit: 2.4, glow: 0x5aa8ff });
+  hull(g, white, 62, 13, 2.8, 1);
+  [[12, 46, 0], [10.6, 40, -1], [8.8, 30, -2]].forEach(([w, d, z], k) => {
+    const y = 2.4 + k * 3;
+    box(g, glass, 0, y, z, w - 0.8, 2.5, d - 1);
+    for (let i = 0; i <= d / 3; i++) for (const x of [-w / 2 + 0.4, w / 2 - 0.4]) box(g, white, x, y, z - d / 2 + 0.6 + i * 3 * 0.96, 0.2, 2.5, 0.3);
+    box(g, white, 0, y + 2.5, z, w, 0.3, d + 1);
+    box(g, k % 2 ? blue : gold, 0, y + 2.62, z, w + 0.12, 0.12, d + 1.12);
+  });
+  // A little pavilion with turned-up eaves on the top deck
+  for (const x of [-2.4, 2.4]) for (const z of [-7, -2]) box(g, red, x, 11.6, z, 0.3, 2.8, 0.3);
+  mesh(g, new THREE.CylinderGeometry(1, 5.4, 2.2, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 1.2), gold, 0, 15.4, -4.5);
+  box(g, white, 0, 11.4, 8, 5, 2.2, 4);
+  box(g, glass, 0, 12, 8.1, 5.1, 1, 4.1);
+  box(g, gold, 0, 0.9, 0, 13.1, 0.14, 40);
+}
+
+/** Chicago's open-topped boat for architecture tours */
+export function tourBoat(g) {
+  const white = doubleSided(surface(0xf0f1ee, 0, { roughness: 0.45 })), blue = surface(0x1f4f8f), glass = windows(), seat = surface(0x2b5fa5);
+  hull(g, white, 28, 7.4, 2, 1);
+  box(g, blue, 0, 0.9, -1, 7.5, 0.3, 24);
+  box(g, glass, 0, 1.4, -2, 6.4, 1.5, 19);
+  box(g, white, 0, 2.9, -2, 7, 0.25, 22);
+  for (let row = 0; row < 9; row++) for (const x of [-1.8, 1.8]) box(g, seat, x, 3.15, -11 + row * 1.9, 2.6, 0.75, 0.45);
+  for (const x of [-3.4, 3.4]) box(g, white, x, 3.15, -3, 0.08, 1, 20);
+  box(g, white, 0, 3.1, 8, 3, 1.9, 2.4);
+  box(g, glass, 0, 3.9, 8.1, 3.1, 0.8, 2.5);
+}
+
 /** A round trip along a line of places and back, keeping `off` m to the right */
 export const thereAndBack = (places, off) => {
   const KY = 111200, kx = 111320 * Math.cos((places[0][0] * Math.PI) / 180), line = [];

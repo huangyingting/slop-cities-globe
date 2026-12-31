@@ -8,7 +8,8 @@ import { createParkedCars } from '../../engine/city/parked-cars.js';
 import { createTreeField, treeSpecies, TREE_HEIGHTS } from '../../engine/shared/trees.js';
 import { buildWires } from './wires.js';
 import { hashPos } from '../../engine/shared/random.js';
-import { groundAt, leanWithGround } from '../../engine/shared/terrain.js';
+import { beachesOf, holds } from './ground.js';
+import { groundAt, leanWithGround, slopeAt } from '../../engine/shared/terrain.js';
 
 // What stands on the streets of a city built from OpenStreetMap: its mapped trees and traffic signals, street lamps and
 // furniture along every sidewalk, name signs at the corners and cars parked at the curb
@@ -191,6 +192,24 @@ function buildStreet(scene, renderer, config, colliders, options) {
           const pick = hashPos(x, 6, z), kind = treeSpecies(parkTrees.species[Math.floor(pick * parkTrees.species.length)]);
           sites.push({ x, y: SIDEWALK_Y + groundAt(x, z), z, species: kind, scale: 0.7 + hashPos(z, 9, x) * 0.6, tier: 0 });
         }
+      }
+    }
+  }
+  // Nothing but palms grows in sand
+  const beaches = beachesOf(config);
+  for (const t of sites) if (beaches.some((b) => t.x > b.minX && t.x < b.maxX && t.z > b.minZ && t.z < b.maxZ && holds(b.ring, t.x, t.z))) t.species = treeSpecies('palm');
+  // Forest on the slopes nobody builds on
+  if (options.hillTrees) {
+    const { density, species, step = 15 } = options.hillTrees, slope = { x: 0, z: 0 };
+    for (const b of config.BLOCKS) {
+      if (b.maxX - b.minX < 60) continue;
+      for (let gx = b.minX; gx < b.maxX; gx += step) for (let gz = b.minZ; gz < b.maxZ; gz += step) {
+        const x = gx + hashPos(gx, 11, gz) * step, z = gz + hashPos(gz, 12, gx) * step;
+        if (hashPos(x, 13, z) > density || blockAt(x, z) !== b) continue;
+        slopeAt(x, z, slope);
+        const steep = Math.hypot(slope.x, slope.z);
+        if (steep < 0.2 || steep > 1.05 || !onCurb(x, z, 6)) continue;
+        sites.push({ x, y: SIDEWALK_Y + groundAt(x, z), z, species: treeSpecies(species[Math.floor(hashPos(x, 14, z) * species.length)]), scale: 0.65 + hashPos(z, 15, x) * 0.55, tier: 0 });
       }
     }
   }

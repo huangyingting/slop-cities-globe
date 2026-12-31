@@ -92,3 +92,23 @@ declare module '@/cities/amsterdam/city-pack.js' {
   import type { CityPack } from '@/engine/core/types';
   export const CITY_PACK: CityPack;
 }
+
+declare module '@/cities/shanghai/city-pack.js' {
+  import type { CityPack } from '@/engine/core/types';
+  export const CITY_PACK: CityPack;
+}
+
+declare module '@/cities/chicago/city-pack.js' {
+  import type { CityPack } from '@/engine/core/types';
+  export const CITY_PACK: CityPack;
+}
+
+declare module '@/cities/istanbul/city-pack.js' {
+  import type { CityPack } from '@/engine/core/types';
+  export const CITY_PACK: CityPack;
+}
+
+declare module '@/cities/rio/city-pack.js' {
+  import type { CityPack } from '@/engine/core/types';
+  export const CITY_PACK: CityPack;
+}

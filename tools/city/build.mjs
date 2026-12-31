@@ -8,6 +8,8 @@
 //   land        land masses (coastline land minus inland water): [outline, ...holes] each; water [{ name, ring }] the
 //               inland water bodies
 //   parks       [{ name, kind, rings }]
+//   beaches     [ring, ...] where the config asks for them
+//   minarets    [x, z, height, ...] where the config asks for them
 //   roadGraph   street centreline graph (tools/city/graph.mjs) of the vehicle roads at every level; each link ends with
 //               [class index (roadGraph.classes), level (0 at grade, > 0 viaducts, < 0 tunnels), over water (1: a
 //               bridge carrying its street across water at grade)]
@@ -35,8 +37,20 @@ import { makeFrame, gridBearing } from './frame.mjs';
 import { bbox, centroid, pointInRing, rdp, rdpRing, ringArea } from './geom.mjs';
 import { extractBlocks, parkCoverage } from './blocks.mjs';
 import { createGraph } from './graph.mjs';
+import { openHeights, HEIGHTS_CREDIT } from './heights.mjs';
 import { openElevation, terrainGrids } from './terrain.mjs';
 import { areaPolygons, areaRings, coastLand, num, streetPieces, traceRegions, yes as yesTag, VEHICLE_CLASSES } from './osm.mjs';
+
+/** The part of a ring inside a box */
+function cutToBox(ring, x0, z0, x1, z1) {
+  for (const [axis, line, sign] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]]) {
+    ring = ring.flatMap((a, i) => {
+      const b = ring[(i + 1) % ring.length], da = (a[axis] - line) * sign, db = (b[axis] - line) * sign, t = da / (da - db);
+      return [...(da >= 0 ? [a] : []), ...(da * db < 0 ? [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]] : [])];
+    });
+  }
+  return ring;
+}
 
 const log = (...a) => console.log('[city]', ...a);
 const q = (v) => Math.round(v * 10) / 10;
@@ -123,7 +137,8 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       if (uphill(outer)) continue;
       land.fillRing(outer, 0);
       for (const island of holes) land.fillRing(island, 1);
-      if (Math.abs(ringArea(outer)) >= 400) water.push({ name: t.name || '', ring: rdpRing(outer, 0.8) });
+      // (a lake as big as a sea is only its shore here)
+      if (Math.abs(ringArea(outer)) >= 400 && Math.abs(ringArea(outer)) < 1e8) water.push({ name: t.name || '', ring: rdpRing(outer, 0.8) });
     }
   }
   // Piers wide enough to walk and drive on are land
@@ -201,6 +216,8 @@ export async function buildCity(cityOrId, { out, data } = {}) {
     if (rings.length) parks.push({ name: t.name || '', kind: t.leisure || t.landuse, rings });
   }
   parkCoverage(blocks, R, lab, parks);
+  const beaches = city.beaches ? load('beaches').flatMap((e) => areaRings(e, toWorld, 400)).map((r) => flat(rdpRing(r, 0.8))) : null;
+  if (beaches) log(`${beaches.length} beaches`);
   log(`${parks.length} parks; ${blocks.filter((b) => b.park > 0.6).length} blocks mostly park`);
 
   // --- Road graph --------------------------------------------------------------------------------------------------------
@@ -273,6 +290,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
   // type in their neighbourhood. A building drawn in parts (building:part) is its parts, unless they all stand above its
   // own height (a tower on its podium).
   let buildings = null;
+  const minarets = [];
   const groundFootprints = []; // rings standing on the ground (trees can't grow there)
   if (fs.existsSync(path.join(dir, 'osm_buildings.json'))) {
     const LEVEL = 3.2;
@@ -289,13 +307,24 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       school: 4, hospital: 8, hotel: 15, industrial: 2, warehouse: 2, parking: 5, civic: 4, public: 4, government: 5
     };
     const BY_STYLE = { 'glass-towers': 18, offices: 10, shophouses: 3, housing: 12, midrise: 6, lowrise: 3, victorian: 3, filigree: 2, sandstone: 3, canal: 4, amsterdamschool: 4, neon: 7, jutaku: 2, generic: 4,
-      tenements: 9, haussmann: 7, oldtown: 6, stone: 6, terraces: 5 };
+      lilong: 3, bund: 7, chicagoschool: 10, beyoglu: 5, ottoman: 3, carioca: 10, favela: 2, tenements: 9, haussmann: 7, oldtown: 6, stone: 6, terraces: 5 };
     const storeysOf = (type, style, area) => {
+      if (type === 'hotel' && city.heights && BY_STYLE[style] <= 5) return BY_STYLE[style] + 1; // no towers in old towns
       if (TYPICAL[type]) return TYPICAL[type];
       if (area < 45) return area < 20 ? 1 : 2; // kiosks, lodges and pavilions
       if (type === 'residential' || type === 'apartments') return style === 'shophouses' ? 3 : style === 'housing' ? 14 : 6;
       if (type === 'commercial' || type === 'office' || type === 'retail') return style === 'shophouses' ? 3 : (BY_STYLE[style] || 4);
       return (BY_STYLE[style] || 4) + (area > 2500 ? 2 : 0);
+    };
+    // ...and by how tall its surroundings are, where that is known: as far from what is typical as it suggests, up to a
+    // point, but no towers on small lots
+    const around = city.heights ? openHeights(dir) : null;
+    const estimate = (type, style, area, x, z) => {
+      const typical = storeysOf(type, style, area);
+      const seen = around && !(TYPICAL[type] < 4) && area >= 45 ? around(...frame.toLonLat(x, z)) / LEVEL : 0;
+      if (!seen) return typical;
+      const lot = area < 120 ? 5 : area < 260 ? 8 : area < 450 ? 18 : 40;
+      return Math.max(1, Math.round(Math.min(lot, Math.max(typical * 0.55, Math.min(typical * 2.4, Math.sqrt(typical * seen) * 0.4 + seen * 0.6)))));
     };
     const colours = [];
     const colourId = (hex) => {
@@ -333,11 +362,23 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         const area = Math.abs(ringArea(o));
         let top = num(t.height) > 0 ? num(t.height) : levelsOf(t) > 0 ? levelsOf(t) * LEVEL : 0;
         const tagged = top > 0;
-        if (!tagged) top = storeysOf(type, districtStyle(cx, cz), area) * LEVEL;
+        if (!tagged) top = estimate(type, districtStyle(cx, cz), area, cx, cz) * LEVEL;
         let bottom = num(t.min_height) > 0 ? num(t.min_height) : num(t['building:min_level']) > 0 ? num(t['building:min_level']) * LEVEL : 0;
-        if (type === 'roof') { bottom = Math.max(bottom, top - 0.6, 2.6); top = Math.max(top, bottom + 0.4); } // canopies & covered walkways
+        if (type === 'roof' && !(part && t['roof:shape'])) { bottom = Math.max(bottom, top - 0.6, 2.6); top = Math.max(top, bottom + 0.4); } // canopies & covered walkways
         if (top - bottom < 0.3) continue;
-        items.push({ part, type, outer: o, holes: hs, cx, cz, top, bottom, area, shop: !!t.shops, ...appearance(t) });
+        if (t.building === 'city_wall' || t.historic === 'citywalls') { // follows the ground, piece by piece
+          const xs = o.map((v) => v[0]), zs = o.map((v) => v[1]), step = 22;
+          for (let x = Math.min(...xs); x < Math.max(...xs); x += step) for (let z = Math.min(...zs); z < Math.max(...zs); z += step) {
+            const piece = rdpRing(cutToBox(o, x, z, x + step, z + step), 0.2);
+            if (piece.length < 3 || Math.abs(ringArea(piece)) < 6) continue;
+            const [px, pz] = centroid(piece);
+            items.push({ part, type: 'city_wall', outer: piece, holes: [], cx: px, cz: pz, top: Math.min(top, 14), bottom: 0, area: Math.abs(ringArea(piece)), shop: false, ...appearance(t), roof: 'flat' });
+          }
+          continue;
+        }
+        // Minarets, too thin for walls with windows
+        if (city.minarets && tagged && area < 45 && top - bottom > 14) { minarets.push(q(cx), q(cz), Math.round(top)); continue; }
+        items.push({ part, type: part && type === 'roof' && t['roof:shape'] ? 'yes' : type, outer: o, holes: hs, cx, cz, top, bottom, area, shop: !!t.shops, ...appearance(t), ...(city.minarets && !t['roof:colour'] && (t['roof:shape'] === 'dome' || (type === 'mosque' && !t['roof:shape'])) && { roof: 'dome', roofColour: '#7f898f' }) });
       }
     }
     // Parts without a look of their own take the building's they belong to; a shop inside makes its ground floor one
@@ -535,6 +576,8 @@ export async function buildCity(cityOrId, { out, data } = {}) {
     land: landRegions.map((r) => [r.outer, ...r.holes].map(flat)),
     water: water.map((w) => ({ name: w.name, ring: flat(w.ring) })),
     parks: parks.map((p) => ({ name: p.name, kind: p.kind, rings: p.rings.map((r) => flat(rdpRing(r, 0.8))) })),
+    ...(beaches && { beaches }),
+    ...(city.minarets && { minarets }),
     roadGraph,
     blocks: blocks.map((b) => [flat(b.poly), Math.round((b.park || 0) * 100) / 100, b.parkName || '']),
     districts,
@@ -552,7 +595,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
   const header = `// Generated by tools/city/build.mjs ${city.id}; do not edit.
 // ${city.name} in the simulation's world frame (see tools/city/build.mjs for the layout): 1 unit = 1 m, x = grid east,
 // z = grid south, origin at ${city.origin.label}, axes turned ${bearingDeg}° from true north.
-// Source: © OpenStreetMap contributors (ODbL).${city.buildings === 'plateau' ? ' Buildings: Project PLATEAU, MLIT Japan (CC BY 4.0).' : ''}${elevation ? ` Elevation: ${city.elevation.credit}.` : ''}
+// Source: © OpenStreetMap contributors (ODbL).${city.buildings === 'plateau' ? ' Buildings: Project PLATEAU, MLIT Japan (CC BY 4.0).' : ''}${city.heights ? ` ${HEIGHTS_CREDIT}.` : ''}${elevation ? ` Elevation: ${city.elevation.credit}.` : ''}
 `;
   // (as a JSON string: engines parse JSON faster than an object literal this size)
   fs.writeFileSync(file, `${header}export const GEO = JSON.parse(${JSON.stringify(JSON.stringify(GEO))});\n`);

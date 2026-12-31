@@ -1,7 +1,8 @@
 import * as THREE from 'three/webgpu';
+import { color, float, mix, normalWorldGeometry, positionWorld, smoothstep, vec2 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createWaterMaterial, createRoadSurfaceMaterial, createSidewalkMaterial, createCurbMaterial, createParkLawnMaterial } from '../../engine/city/tsl-materials.js';
-import { groundAt, hasTerrain, layPolygon, drapeSurface } from '../../engine/shared/terrain.js';
+import { noise2D, createWaterMaterial, createRoadSurfaceMaterial, createSidewalkMaterial, createCurbMaterial, createParkLawnMaterial } from '../../engine/city/tsl-materials.js';
+import { groundAt, hasTerrain, layPolygon, drapeSurface, slopeAt } from '../../engine/shared/terrain.js';
 import { decodeRings } from './decode.js';
 
 // The ground of a city built from OpenStreetMap: water, land behind its quays, the roadway, curb islands with lawns
@@ -31,6 +32,16 @@ function flatPolygon(outer, y, holes) {
 
 // The same on the city's ground, over its hills if it has any
 const lay = (outer, y, holes) => (hasTerrain() ? layPolygon(outer, y, holes) : flatPolygon(outer, y, holes));
+
+// Steep lawns lie well over the pavement: both are only as exact as the slope is steep
+function liftOnSlopes(geometry) {
+  const at = geometry.attributes.position, slope = {};
+  for (let i = 0; i < at.count; i++) {
+    slopeAt(at.getX(i), at.getZ(i), slope);
+    at.setY(i, at.getY(i) + 0.4 * THREE.MathUtils.smoothstep(Math.hypot(slope.x, slope.z), 0.1, 0.4));
+  }
+  return geometry;
+}
 
 /**
  * A flat geometry cut along a grid of `cell` m. Triangles kilometres long, as a whole city's roadway is made of,
@@ -316,6 +327,8 @@ function buildRailings(config, group) {
     }
     for (let s = 0; s < length; s += 2.4) posts.push([p.x + ((q.x - p.x) * s) / length, p.z + ((q.z - p.z) * s) / length]);
   }
+  const beaches = beachesOf(config);
+  const sandy = ({ x, z }) => beaches.some((b) => nearRing(b, x, z, 16));
   for (const { outer, holes } of config.land) {
     for (const ring of [outer, ...holes]) {
       const line = inset(ring, ring === outer ? 0.7 : -0.7);
@@ -328,7 +341,7 @@ function buildRailings(config, group) {
         const at = (k) => ({ x: a.x + ((b.x - a.x) * k) / steps, z: a.z + ((b.z - a.z) * k) / steps });
         for (let from = 0; from < steps;) {
           let to = from;
-          while (to < steps && !crossed(at(to + 0.5))) to++;
+          while (to < steps && !crossed(at(to + 0.5)) && !sandy(at(to + 0.5))) to++;
           if (to > from) stretch(at(from), at(to));
           from = to + 1;
         }
@@ -350,7 +363,76 @@ function nearSegment(a, b, x, z) {
   return Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
 }
 
-function buildGround(scene, config) {
+export const beachesOf = (config) => (config.GEO.beaches ?? []).map((flat) => {
+  const ring = Array.from({ length: flat.length / 2 }, (_, i) => ({ x: flat[i * 2], z: flat[i * 2 + 1] }));
+  const xs = ring.map((p) => p.x), zs = ring.map((p) => p.z);
+  return { ring, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs) };
+});
+export function holds(ring, x, z) {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a.z > z) !== (b.z > z) && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) hit = !hit;
+  }
+  return hit;
+}
+const nearRing = ({ ring, minX, maxX, minZ, maxZ }, x, z, reach) => x > minX - reach && x < maxX + reach && z > minZ - reach && z < maxZ + reach
+  && (holds(ring, x, z) || ring.some((a, i) => nearSegment(a, ring[(i + 1) % ring.length], x, z) < reach));
+
+/** Sand over the ground, and down into the sea where a beach meets it */
+function buildBeaches(config, group) {
+  const sand = createSandMaterial(), beaches = beachesOf(config), pieces = beaches.map((b) => lay(b.ring, SIDEWALK_Y + 0.04)), slopes = new Surface();
+  for (const { outer, holes } of config.land) for (const ring of [outer, ...holes]) {
+    const landward = (signedArea(ring) > 0) === (ring === outer) ? 1 : -1;
+    const n = ring.length, normals = ring.map((a, i) => {
+      const b = ring[(i + 1) % n], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      return { x: ((b.z - a.z) / l) * landward, z: (-(b.x - a.x) / l) * landward };
+    });
+    const out = (i, d, y) => {
+      const a = normals[(i + n - 1) % n], b = normals[i % n], l = Math.hypot(a.x + b.x, a.z + b.z) || 1, p = ring[i % n];
+      return [p.x + ((a.x + b.x) / l) * d, y, p.z + ((a.z + b.z) / l) * d];
+    };
+    for (let i = 0; i < n; i++) {
+      const a = ring[i], b = ring[(i + 1) % n], middle = [(a.x + b.x) / 2, (a.z + b.z) / 2];
+      if (!beaches.some((beach) => nearRing(beach, ...middle, 14))) continue;
+      const steps = [[-16, SIDEWALK_Y + 0.03], [-1, SIDEWALK_Y + 0.02], [4, -0.5], [16, -1.7], [40, -3.2]];
+      for (let k = 0; k + 1 < steps.length; k++) {
+        const quad = [out(i, ...steps[k]), out(i + 1, ...steps[k]), out(i + 1, ...steps[k + 1]), out(i, ...steps[k + 1])];
+        if (landward < 0) quad.reverse();
+        slopes.quad(...quad);
+      }
+    }
+  }
+  sand.side = THREE.DoubleSide;
+  addChunks(group, pieces, sand);
+  if (slopes.position.length) {
+    const position = new THREE.BufferGeometry(); // (not draped: it goes down to the sea)
+    position.setAttribute('position', new THREE.Float32BufferAttribute(slopes.position, 3));
+    position.setAttribute('normal', new THREE.Float32BufferAttribute(slopes.normal.map((v, i) => (i % 3 === 1 ? Math.abs(v) : v)), 3));
+    addChunks(group, [position], sand);
+  }
+}
+
+function createSandMaterial() {
+  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 }), p = positionWorld;
+  const grain = noise2D(p.xz.mul(1.7)).mul(0.1).add(noise2D(p.xz.mul(0.13)).mul(0.14)).add(0.88);
+  const damp = smoothstep(0.1, -1.6, p.y); // where the waves reach
+  material.colorNode = mix(color(0xe3cfa2), color(0x9c835a), damp).mul(grain);
+  material.roughnessNode = mix(float(0.95), float(0.42), damp);
+  return material;
+}
+
+/** A mountainside: forest floor, and bare granite where it is too steep for one */
+function createHillsideMaterial() {
+  const material = new THREE.MeshStandardNodeMaterial({ roughness: 0.95 }), p = positionWorld;
+  const wild = noise2D(p.xz.mul(0.045)).mul(0.6).add(noise2D(p.xz.mul(0.31)).mul(0.4));
+  const streaks = noise2D(vec2(p.x.add(p.z).mul(0.16), p.y.mul(0.018))).mul(0.5).add(noise2D(vec2(p.x.sub(p.z).mul(0.5), p.y.mul(0.05))).mul(0.5));
+  const rock = smoothstep(0.8, 0.62, normalWorldGeometry.y.add(wild.sub(0.5).mul(0.22)));
+  material.colorNode = mix(mix(color(0x24381a), color(0x4a6029), wild), mix(color(0x4f4943), color(0x9a9084), streaks), rock);
+  return material;
+}
+
+function buildGround(scene, config, { hillside = false } = {}) {
   const group = new THREE.Group();
   group.name = 'CityGrid';
 
@@ -407,14 +489,19 @@ function buildGround(scene, config) {
   addChunks(group, walks, createSidewalkMaterial());
 
   // Lawns inside the property lines, but not where the city is paved from wall to wall
-  const lawns = [];
+  const lawns = [], hills = [];
   for (const ring of decodeRings(config.GEO.lawns)) {
     if (ring.length < 3) continue;
     const block = config.blockAt(ring[0].x, ring[0].z) ?? config.blockAt(ring[1].x, ring[1].z);
-    if (block && !LAWN_STYLES.has(block.style) && block.park < 0.25) continue;
-    lawns.push(lay(ring, SIDEWALK_Y + 0.015));
+    if (block && !LAWN_STYLES.has(block.style) && block.park < 0.25 && !(hillside && Math.max(...ring.map((p) => groundAt(p.x, p.z))) - Math.min(...ring.map((p) => groundAt(p.x, p.z))) > 22)) continue;
+    const heights = hillside ? ring.map((p) => groundAt(p.x, p.z)) : [0];
+    if (Math.max(...heights) - Math.min(...heights) > 22) hills.push(liftOnSlopes(lay(ring, SIDEWALK_Y + 0.015)));
+    else lawns.push(lay(ring, SIDEWALK_Y + 0.015));
   }
+  if (hills.length) addChunks(group, hills, createHillsideMaterial());
   addChunks(group, lawns, createParkLawnMaterial(false));
+
+  if (config.GEO.beaches) buildBeaches(config, group);
 
   // Streets across the water at grade
   const bridges = [], parapets = [];

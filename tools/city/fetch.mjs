@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { loadCity, dataDir } from './config.mjs';
 import { fetchElevation } from './terrain.mjs';
 import { fetchPlateau } from './plateau.mjs';
+import { fetchHeights } from './heights.mjs';
 
 // The Overpass queries of a city's layers, over its detail box grown by its margin
 export function queries(city) {
@@ -22,6 +23,7 @@ export function queries(city) {
     parks: `[out:json][timeout:180];(${area('["leisure"~"^(park|garden|nature_reserve|common)$"]')}${area('["landuse"="recreation_ground"]')});out geom;`,
     buildings: `[out:json][timeout:300];(${area('["building"]')}${area('["building:part"]')});out geom;`,
     ...(city.railways && { rail: `[out:json][timeout:180];way["railway"~"^(${city.railways.join('|')})$"]${bb};out geom;` }),
+    ...(city.beaches && { beaches: `[out:json][timeout:180];(${area('["natural"~"^(beach|sand)$"]')});out geom;` }),
     piers: `[out:json][timeout:180];(${area('["man_made"="pier"]')});out geom;`,
     // traffic signals, trees, and what makes a building's ground floor a shop
     points: `[out:json][timeout:180];(node["highway"="traffic_signals"]${bb};node["natural"="tree"]${bb};node["shop"]${bb};node["amenity"~"^(cafe|restaurant|bar|pub|fast_food|bank|pharmacy|food_court)$"]${bb};);out;`
@@ -74,6 +76,13 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   if (city.elevation) {
     console.log('[fetch] elevation ...');
     try { await fetchElevation(city, dir, force); } catch (e) { console.error(`[fetch] elevation: ${e.message}`); failed++; }
+  }
+  if (city.heights) {
+    const out = path.join(dir, 'heights.json'), [s, w, n, e] = city.detail, m = city.margin;
+    if (!fs.existsSync(out) || force) {
+      console.log('[fetch] heights ...');
+      try { await fetchHeights([s - m, w - m, n + m, e + m], out); } catch (error) { console.error(`[fetch] heights: ${error.message}`); failed++; }
+    }
   }
   for (const [layer, ql] of Object.entries(queries(city))) {
     if (layer === 'buildings' && city.buildings === 'plateau') {

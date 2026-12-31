@@ -40,10 +40,24 @@ const FACADES = {
   sandstone: [createPreWarBuildingMaterial, { windowWidth: 2.4, floorHeight: 3.7, windowRatioX: 0.42, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.9, seed: 67.9, cornerPier: 0.6 }],
   canalhouse: [createPreWarBuildingMaterial, { windowWidth: 1.75, floorHeight: 3.3, windowRatioX: 0.62, windowRatioY: 0.7, litProbability: 0.55, warmth: 0.88, seed: 97.1, cornerPier: 0.25 }],
   schoolbrick: [createPreWarBuildingMaterial, { windowWidth: 2.0, floorHeight: 3.1, windowRatioX: 0.66, windowRatioY: 0.58, litProbability: 0.55, warmth: 0.86, seed: 41.3, cornerPier: 0.4 }],
-  georgian: [createPreWarBuildingMaterial, { windowWidth: 2.2, floorHeight: 3.4, windowRatioX: 0.46, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.86, seed: 47.9, cornerPier: 0.5 }]
+  georgian: [createPreWarBuildingMaterial, { windowWidth: 2.2, floorHeight: 3.4, windowRatioX: 0.46, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.86, seed: 47.9, cornerPier: 0.5 }],
+  // Shanghai's lane houses and the banks of the Bund, the broad windows of Chicago's first skyscrapers, Istanbul's wooden houses and
+  // the flats of Beyoğlu, Rio's blocks of balconies and its hillside houses
+  lilong: [createPreWarBuildingMaterial, { windowWidth: 1.9, floorHeight: 3.2, windowRatioX: 0.5, windowRatioY: 0.58, litProbability: 0.52, warmth: 0.88, seed: 33.7, cornerPier: 0.35 }],
+  bund: [createPreWarBuildingMaterial, { windowWidth: 2.7, floorHeight: 4.3, windowRatioX: 0.44, windowRatioY: 0.68, litProbability: 0.52, warmth: 0.9, seed: 77.3, cornerPier: 0.8 }],
+  chicagoschool: [createPreWarBuildingMaterial, { windowWidth: 3.5, floorHeight: 3.9, windowRatioX: 0.8, windowRatioY: 0.64, litProbability: 0.54, warmth: 0.76, seed: 21.1, cornerPier: 0.6 }],
+  ottoman: [createPreWarBuildingMaterial, { windowWidth: 1.6, floorHeight: 3.0, windowRatioX: 0.5, windowRatioY: 0.64, litProbability: 0.5, warmth: 0.92, seed: 87.7, cornerPier: 0.3 }],
+  beyoglu: [createPreWarBuildingMaterial, { windowWidth: 1.95, floorHeight: 3.2, windowRatioX: 0.48, windowRatioY: 0.68, litProbability: 0.56, warmth: 0.9, seed: 63.1, cornerPier: 0.35, balconies: [2] }],
+  carioca: [createPreWarBuildingMaterial, { windowWidth: 3.0, floorHeight: 3.0, windowRatioX: 0.8, windowRatioY: 0.56, litProbability: 0.6, warmth: 0.8, seed: 53.9, cornerPier: 0.4, balconies: [2, 4, 6, 8, 10] }],
+  favela: [createPreWarBuildingMaterial, { windowWidth: 2.7, floorHeight: 2.8, windowRatioX: 0.38, windowRatioY: 0.42, litProbability: 0.7, warmth: 0.72, seed: 11.9, cornerPier: 0.4 }],
+  // City walls: loopholes
+  rampart: [createPreWarBuildingMaterial, { windowWidth: 9, floorHeight: 7, windowRatioX: 0.035, windowRatioY: 0.2, litProbability: 0, warmth: 0.8, seed: 5.3 }]
 };
 // The facade that a neighbourhood's buildings have up to some height, whatever they are used for
-const LOCAL = { tenements: ['tenement', 62], haussmann: ['haussmann', 36], oldtown: ['oldtown', 30], terraces: ['georgian', 24], victorian: ['victorian', 17], neon: ['zakkyo', 48], filigree: ['filigree', 13], sandstone: ['sandstone', 20], canal: ['canalhouse', 21], amsterdamschool: ['schoolbrick', 22] };
+const LOCAL = { tenements: ['tenement', 62], haussmann: ['haussmann', 36], oldtown: ['oldtown', 30], terraces: ['georgian', 24], victorian: ['victorian', 17], neon: ['zakkyo', 48], filigree: ['filigree', 13], sandstone: ['sandstone', 20], canal: ['canalhouse', 21], amsterdamschool: ['schoolbrick', 22],
+  lilong: ['lilong', 14], bund: ['bund', 58], chicagoschool: ['chicagoschool', 78], ottoman: ['ottoman', 13], beyoglu: ['beyoglu', 28], carioca: ['carioca', 80], favela: ['favela', 17] };
+const PITCHED = { lilong: ['gabled', 14], ottoman: ['hipped', 14], beyoglu: ['hipped', 24] }; // the roofs of these where nobody has mapped them
+const BRICKWORK = new Set(['block', 'georgian', 'canalhouse', 'schoolbrick', 'lilong', 'chicagoschool']);
 const MANSARD = { haussmann: 3.4, oldtown: 2.9 }; // how high the roofs of these rise (m)
 const HOMES = new Set(['house', 'terrace', 'detached', 'semidetached_house', 'bungalow', 'residential', 'shed', 'garage', 'garages']);
 const FLATS = new Set(['apartments', 'dormitory', 'hotel']);
@@ -75,6 +89,7 @@ function decodeBuildings({ types, colours, roofs, data }) {
 function facadeOf(b, style, r) {
   const height = b.top;
   const glass = () => ['glassBlue', 'glassSilver', 'glassDark', 'glassGreen'][Math.floor(r * 4)];
+  if (b.type === 'city_wall') return 'rampart';
   const local = LOCAL[style];
   if (local && height < local[1] && height > 6.5 && b.finish !== 4 && !CIVIC.has(b.type) && !SHEDS.has(b.type) && b.type !== 'roof') return local[0];
   if (b.finish === 4) return glass();
@@ -100,12 +115,12 @@ function wallColour(hex) {
 }
 
 function paintOf(b, facade, style, palettes, r) {
-  const brick = b.finish === 2 || (!b.finish && !b.colour && (facade === 'block' || facade === 'georgian' || (b.year && b.year < 1935 && !MANSARD[facade] && facade !== 'victorian') || facade === 'canalhouse' || facade === 'schoolbrick') && r < palettes.brickShare);
-  const finish = b.finish === 1 ? STONE : brick ? BRICK : (facade === 'block' || facade === 'haussmann' || facade === 'sandstone') && b.finish !== 3 ? STONE : RENDER;
+  const brick = b.finish === 2 || (!b.finish && !b.colour && (BRICKWORK.has(facade) || (b.year && b.year < 1935 && !MANSARD[facade] && facade !== 'victorian')) && r < palettes.brickShare);
+  const finish = b.finish === 1 ? STONE : brick ? BRICK : (facade === 'block' || facade === 'haussmann' || facade === 'sandstone' || facade === 'bund' || facade === 'rampart') && b.finish !== 3 ? STONE : RENDER;
   let colour;
   if (b.colour) colour = wallColour(b.colour);
   else {
-    const palette = brick ? palettes.brick : palettes[facade] ?? palettes.office;
+    const palette = brick ? palettes.brick : palettes[facade] ?? (facade === 'rampart' ? palettes.block : null) ?? palettes.office;
     colour = linear(palette[Math.floor(((r * 7.31) % 1) * palette.length)]);
     colour.multiplyScalar(0.92 + ((r * 13.7) % 1) * 0.16);
   }
@@ -114,7 +129,8 @@ function paintOf(b, facade, style, palettes, r) {
 
 // Whether a building without a mapped roof has a pitched one
 function pitched(b, facade, style, palettes, r) {
-  if (b.base > 0.5 || b.polygons[0].holes.length || b.top > 17 || SHEDS.has(b.type) || b.type === 'roof') return null;
+  if (b.base > 0.5 || b.polygons[0].holes.length || b.top > (PITCHED[facade]?.[1] ?? 17) || SHEDS.has(b.type) || b.type === 'roof' || facade === 'rampart') return null;
+  if (PITCHED[facade]) return b.top < PITCHED[facade][1] && Math.min(b.maxX - b.minX, b.maxZ - b.minZ) < 22 && r < palettes.pitchedShare ? PITCHED[facade][0] : null;
   if (facade !== 'house') return null;
   if (style === 'shophouses') return 'gabled';
   if (HOMES.has(b.type) || style === 'houses') return r < palettes.pitchedShare ? (r < palettes.pitchedShare * 0.7 ? 'gabled' : 'hipped') : null;
@@ -164,7 +180,7 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
 
     // Pitched roofs stand on walls that end lower, within the mapped height
     const box = boxOf(outer);
-    const filled = box.fill > 0.8;
+    const filled = box.fill > (b.roof === 'dome' ? 0.7 : 0.8); // (octagons carry domes)
     const roofKind = b.roof && b.roof !== 'flat' ? b.roof : pitched(b, kind, style, palettes, pick);
     let height = b.top;
     const mansard = MANSARD[facade] && !base && b.roof !== 'flat' && b.top > 9;
@@ -175,7 +191,7 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
       const roof = { kind: roofKind, box, base, top: b.top, colour: b.roofColour, street: facade === 'shophouse' ? config.streetDirection(b.cx, b.cz) : null, tone };
       const rise = roofRise(roof);
       height = Math.max(base + 2.4, b.top - rise);
-      if (kind === 'house') { // whole storeys under the eaves
+      if (kind === 'house' || PITCHED[kind]) { // whole storeys under the eaves
         const storey = FACADES[facade][1].floorHeight;
         height = Math.max(facade === 'shophouse' ? 2 : 1, Math.round((b.top - rise * 0.5) / storey)) * storey + 0.25;
       }
@@ -186,13 +202,13 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
 
     const paint = paintOf(b, facade, style, palettes, tone);
     const storefronts = !base && height >= 4.4 && (b.shop || b.type === 'retail' || b.type === 'commercial'
-      || facade === 'shophouse' || (facade === 'tenement' && tone < 0.88) || (style === 'neon' && height < 60 && tone < 0.92) || (MANSARD[facade] && tone < 0.6) || (facade === 'georgian' && tone < 0.45) || (facade === 'canalhouse' && tone < 0.3) || (style === 'glass-towers' && masonry && tone < 0.6) || (style === 'brick' && tone < 0.7));
+      || facade === 'shophouse' || (facade === 'tenement' && tone < 0.88) || (style === 'neon' && height < 60 && tone < 0.92) || (MANSARD[facade] && tone < 0.6) || (facade === 'georgian' && tone < 0.45) || (facade === 'canalhouse' && tone < 0.3) || (facade === 'bund' && tone < 0.4) || (facade === 'chicagoschool' && tone < 0.85) || (facade === 'beyoglu' && tone < 0.7) || (facade === 'ottoman' && tone < 0.45) || (facade === 'carioca' && tone < 0.35) || (facade === 'lilong' && tone < 0.35) || (style === 'glass-towers' && masonry && tone < 0.6) || (style === 'brick' && tone < 0.7));
     const { lift, low } = footings.get(b);
     const record = { ...b, height, base, tone, seed, storefronts, paint, lift, low: base ? Infinity : low };
     records[facade].push(record);
     if (roofs.length && roofs[roofs.length - 1].box === box) Object.assign(roofs[roofs.length - 1], { paint, lift });
     if (mansard) mansards.push({ ring: outer, holes: b.polygons[0].holes, eaves: height + lift, rise: MANSARD[facade], tone, seed, paint });
-    if (palettes.neon && storefronts) signWalls.push(record);
+    if (palettes.neon && storefronts && (palettes.neon.styles?.includes(style) ?? true)) signWalls.push(record);
 
     const top = height + 0.22;
     if (b.type !== 'roof') colliders.push({ minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, minY: base, maxY: top, polygon: b.polygons[0] });

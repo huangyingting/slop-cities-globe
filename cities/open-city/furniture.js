@@ -222,3 +222,43 @@ export const dutchBikes = () => mergeGeometries([-0.9, -0.45, 0, 0.45, 0.9].flat
     ...(i % 2 ? [box(0.36, 0.22, 0.28, x, 0.92, z + 0.56, i === 1 ? 0x2f6fae : 0xc9a13a)] : [])
   ];
 }));
+
+// ---- Shanghai, Chicago, Istanbul & Rio ----
+
+/** Shared bicycles left in a row */
+export const sharedBikes = () => mergeGeometries([[-0.9, 0x2f86d8], [-0.3, 0xf2c21a], [0.3, 0x2f86d8], [0.9, 0x36b06a]].flatMap(([x, hex]) => [
+  ...[-0.52, 0.52].map((z) => painted(new THREE.TorusGeometry(0.31, 0.025, 5, 16).rotateY(Math.PI / 2).translate(x, 0.33, z), 0x22262a)),
+  painted(new THREE.CylinderGeometry(0.03, 0.03, 0.95, 6).rotateX(Math.PI / 2).translate(x, 0.52, 0), hex), box(0.05, 0.55, 0.05, x, 0.68, -0.24, hex), box(0.05, 0.62, 0.05, x, 0.72, 0.46, hex),
+  box(0.15, 0.06, 0.26, x, 0.98, -0.24, 0x22262a), box(0.5, 0.04, 0.05, x, 1.04, 0.44, 0x33383c), box(0.3, 0.2, 0.24, x, 0.86, 0.68, 0x9aa1a5)
+]));
+
+/** A red cart of sesame rings */
+export const simitCart = () => mergeGeometries([
+  box(1.5, 0.75, 0.8, 0, 0.75, 0, 0xb8231f), box(1.56, 0.06, 0.86, 0, 1.15, 0, 0xd9a83a), box(1.4, 0.5, 0.04, 0, 1.44, 0.36, 0xb9cdd2), box(1.4, 0.04, 0.7, 0, 1.42, 0, 0xe9e6dc),
+  ...Array.from({ length: 10 }, (_, i) => painted(new THREE.TorusGeometry(0.09, 0.03, 5, 10).rotateX(Math.PI / 2).translate(-0.56 + (i % 5) * 0.28, 1.21 + Math.floor(i / 5) * 0.24, 0.02), 0xa8672c)),
+  ...[-0.7, 0.7].flatMap((x) => [-0.36, 0.36].map((z) => box(0.04, 1.1, 0.04, x, 1.7, z, 0xd9a83a))),
+  ...Array.from({ length: 6 }, (_, i) => box(0.3, 0.06, 1.1, -0.75 + i * 0.3, 2.26, 0, i % 2 ? 0xf1ede2 : 0xb8231f)),
+  ...[-0.5, 0.5].map((x) => painted(new THREE.TorusGeometry(0.3, 0.035, 5, 14).translate(x, 0.33, 0.43), 0x2a2d30))
+]);
+
+/** A hot dog stand under a striped umbrella */
+export const hotDogCart = () => mergeGeometries([
+  box(1.6, 0.8, 0.8, 0, 0.72, 0, 0xc9ced1), box(1.7, 0.05, 0.9, 0, 1.14, 0, 0xe5e8ea), box(1.5, 0.3, 0.04, 0, 0.75, 0.42, 0xf2c21a), box(0.5, 0.3, 0.5, 0.45, 1.3, 0, 0x9aa1a5),
+  tube(0.03, 0.03, 1.5, -0.3, 1.85, 0, 0xd9d6cc, 8), ...Array.from({ length: 8 }, (_, i) => painted(new THREE.ConeGeometry(1.2, 0.5, 2, 1, true, (i * Math.PI) / 4, Math.PI / 4).translate(-0.3, 2.7, 0), i % 2 ? 0xf1ede2 : 0x2456a8)),
+  ...[-0.55, 0.55].map((x) => painted(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 14).rotateX(Math.PI / 2).translate(x, 0.2, 0.42), 0x1a1c1e))
+]);
+
+/** Rio's telephone under its egg of orange plastic */
+export const orelhao = () => mergeGeometries([
+  tube(0.05, 0.07, 1.5, 0, 0.75, -0.25, 0x8b9094, 8),
+  painted(new THREE.SphereGeometry(0.62, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.62).rotateX(-0.55).scale(0.9, 1.05, 0.95).translate(0, 1.72, 0), 0xe8731f),
+  painted(new THREE.SphereGeometry(0.58, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6).scale(-1, 1, 1).rotateX(-0.55).scale(0.9, 1.05, 0.95).translate(0, 1.71, 0), 0x2a5fa8),
+  box(0.26, 0.42, 0.16, 0, 1.5, -0.2, 0x2456a8)
+]);
+
+/** A kiosk with coconuts and folding chairs */
+export const coconutKiosk = () => mergeGeometries([
+  box(1.9, 1.05, 1.1, 0, 0.55, -0.1, 0x2f8f5a), box(2.1, 0.06, 1.35, 0, 1.1, 0, 0xf1ede2), ...[-0.95, 0.95].flatMap((x) => [-0.6, 0.45].map((z) => box(0.06, 1.3, 0.06, x, 1.75, z, 0xf1ede2))),
+  ...Array.from({ length: 7 }, (_, i) => box(0.36, 0.06, 1.9, -1.08 + i * 0.36, 2.45, 0, i % 2 ? 0xf1ede2 : 0xe2b21c)),
+  ...Array.from({ length: 8 }, (_, i) => painted(new THREE.SphereGeometry(0.13, 8, 6).translate(-0.7 + (i % 4) * 0.3, 1.24 + Math.floor(i / 4) * 0.2, 0.2), 0x4f8f35))
+].map((g) => (g.index ? g.toNonIndexed() : g)));

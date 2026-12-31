@@ -4,7 +4,8 @@ import { cityUniforms } from '../../engine/city/tsl-materials.js';
 import { mulberry32 } from '../../engine/shared/random.js';
 
 // Lightboxes and neon reaching out over the street from the walls above the shops, tall ones and wide ones, over one
-// another: Hong Kong's, or a city's own (`palettes.neon`: { tall, wide, high (how far up the walls, m), reach (how far out, m), font })
+// another: Hong Kong's, or a city's own (`palettes.neon`: { tall, wide, high (how far up the walls, m), reach (how far out, m), font, styles (the
+// neighbourhoods they hang in) })
 
 const TALL = [
   ['大押', '#d8261f', '#ffe14a'], ['茶餐廳', '#0d6b3f', '#ffffff'], ['海鮮酒家', '#8e1015', '#ffd84f'], ['藥房', '#f4f4ee', '#d8261f'],

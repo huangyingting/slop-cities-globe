@@ -19,7 +19,7 @@ export function elemRings(e, toWorld) {
   const close = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.5;
   while (parts.length) {
     let ring = parts.shift();
-    for (let guard = 0; guard < 500 && !close(ring[0], ring[ring.length - 1]); guard++) {
+    for (let guard = parts.length; guard >= 0 && !close(ring[0], ring[ring.length - 1]); guard++) {
       const i = parts.findIndex((p) => close(p[0], ring[ring.length - 1]) || close(p[p.length - 1], ring[ring.length - 1]));
       if (i < 0) break;
       const p = parts.splice(i, 1)[0];

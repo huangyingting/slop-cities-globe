@@ -77,7 +77,7 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
     staticGroups: ['CityGrid', 'CityBlocks', 'StreetDetails', 'Landmarks', 'Boroughs', 'RoadMarkings', 'Tracks', 'Railways'],
     build: {
       cityGrid: (scene) => {
-        const ground = buildGround(scene, config);
+        const ground = buildGround(scene, config, looks.outline);
         return { ...ground, highwayLanes: [...ground.highwayLanes, ...(lanes?.(config) ?? [])], footprints: [...ground.footprints, ...trackFootprints(config)] };
       },
       surroundings: (scene) => buildSurroundings(scene, config, looks.outline),

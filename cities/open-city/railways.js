@@ -66,6 +66,29 @@ function chain(links, lines) {
   return out;
 }
 
+/** The steel columns that carry a track over a street, on the side away from the track beside it, and what goes across */
+function bents(link, line, links, colliders) {
+  const out = [], beside = links.filter((l) => l !== link && l.level > 0);
+  for (let next = 8, i = 0; i + 1 < line.length; i++) {
+    const p = line[i];
+    if (p.s < next || p.y < 4) continue;
+    next = p.s + 15;
+    let side = 1, nearest = 9;
+    for (const l of beside) for (const q of l.pts) {
+      const dx = q.x - p.x, dz = q.z - p.z, across = dx * p.nx + dz * p.nz, along = Math.abs(dx * p.nz - dz * p.nx);
+      if (along < 40 && Math.abs(across) < nearest && Math.abs(across) > 2) { nearest = Math.abs(across); side = -Math.sign(across); }
+    }
+    const angle = Math.atan2(-p.nz, p.nx), put = (g, o, y) => out.push(g.rotateY(angle).translate(p.x + p.nx * o, y + groundAt(p.x, p.z), p.z + p.nz * o).toNonIndexed());
+    const x = side * 2.5, h = p.y - 1;
+    put(new THREE.BoxGeometry(0.42, h, 0.42), x, h / 2);
+    put(new THREE.BoxGeometry(0.7, 0.35, 0.7), x, 0.17);
+    put(new THREE.BoxGeometry(5.4, 0.7, 0.5), side * 0.1, p.y - 1.2);
+    const cx = p.x + p.nx * x, cz = p.z + p.nz * x;
+    colliders.push({ minX: cx - 0.25, maxX: cx + 0.25, minZ: cz - 0.25, maxZ: cz + 0.25, minY: 0, maxY: h });
+  }
+  return out;
+}
+
 /** Boxes along the tracks that people don't walk through, but for where a street crosses them on the level */
 export function trackFootprints({ GEO, links: streets, blockAt }) {
   const out = [];
@@ -100,9 +123,10 @@ export function trackFootprints({ GEO, links: streets, blockAt }) {
 
 /**
  * `trains`: { model() -> geometry of a carriage along z, `material`, length (m, with its coupling), cars, speed (m/s),
- * count, gap (s in a station's stead between two) }. Returns { colliders, update(elapsed) }
+ * count, gap (s in a station's stead between two), gauge (m), steelwork (a colour): viaducts of steel on columns in the street }. Returns { colliders, update(elapsed) }
  */
-export function buildRailways(scene, { GEO }, trains, gauge = 1.067) {
+export function buildRailways(scene, { GEO }, trains) {
+  const { gauge = 1.067, steelwork = null } = trains;
   const group = new THREE.Group();
   group.name = 'Railways';
   const links = decode(GEO.rails);
@@ -123,6 +147,7 @@ export function buildRailways(scene, { GEO }, trains, gauge = 1.067) {
     if (!moved) break;
   }
 
+  const columns = [];
   const ballast = [], steel = [], concrete = [], colliders = [], lines = new Map();
   for (const l of links) {
     const line = deckLine(l, (s) => {
@@ -150,12 +175,14 @@ export function buildRailways(scene, { GEO }, trains, gauge = 1.067) {
         colliders.push({ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, minY: 0, maxY: Math.min(a.y, b.y) + BED, obb: { cx, cz, hx: length / 2, hz: half, cs: ux, sn: -uz } });
       }
     }
+    if (steelwork !== null && raisedSet.has(l)) columns.push(...bents(l, line, links, colliders));
     ballast.push(bed.geometry());
     steel.push(rails.geometry());
     concrete.push(walls.geometry());
   }
   addChunks(group, ballast, new THREE.MeshStandardNodeMaterial({ color: 0x6d655c, roughness: 0.96 }));
-  addChunks(group, concrete, new THREE.MeshStandardNodeMaterial({ color: 0x96938b, roughness: 0.88 }), { castShadow: true });
+  addChunks(group, concrete, new THREE.MeshStandardNodeMaterial(steelwork === null ? { color: 0x96938b, roughness: 0.88 } : { color: steelwork, roughness: 0.6, metalness: 0.2 }), { castShadow: true });
+  if (columns.length) addChunks(group, columns, new THREE.MeshStandardNodeMaterial({ color: steelwork, roughness: 0.6, metalness: 0.2 }), { castShadow: true });
   addChunks(group, steel, new THREE.MeshStandardNodeMaterial({ color: 0x9a9da0, roughness: 0.3, metalness: 0.8 }), { cull: 650 });
 
   // ---- Trains ----

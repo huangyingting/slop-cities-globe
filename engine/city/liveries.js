@@ -5,8 +5,8 @@ const NEW_YORK_VEHICLES = {
   labels: { car: 'Yellow cab', cyclist: 'Bicycle' },
   // body: one of taxi-bodies.js; roofBox: the colour of a lit box across the roof, instead of New York's advertising
   // topper, `box` its size (m), `ink` its letters and signAt where it stands (0 the front of the roof, 1 its rear);
-  // roof, doors: painted so; badge: the letters of a dark plate on the doors, or null for none
-  taxi: { body: 'crownVic', roofBox: null, box: null, ink: '#15171a', signAt: 0.45, roof: null, doors: null, paints: [0xffbe14], player: 0xffbe14, badge: 0xffbe14, numbers: ['5J22', '7Y48'], tours: 'SEE NEW YORK FROM THE TOP' },
+  // roof, doors, stripe (along the sides): painted so; badge: the letters of a dark plate on the doors, or null for none
+  taxi: { body: 'crownVic', roofBox: null, box: null, ink: '#15171a', signAt: 0.45, roof: null, doors: null, stripe: null, paints: [0xffbe14], player: 0xffbe14, badge: 0xffbe14, numbers: ['5J22', '7Y48'], tours: 'SEE NEW YORK FROM THE TOP' },
   boroTaxis: true,
   pickups: true,
   // stripe & pin: the lines along the sides, or `checks` instead; lights: the light bar's halves, each [lens, light]

@@ -3,8 +3,8 @@
 Spin the globe, pick a city, and walk, drive, cycle or fly through it. Live at
 [huangyingting.github.io/slop-cities-globe](https://huangyingting.github.io/slop-cities-globe/).
 
-New York, Hong Kong, Tokyo, London, Paris, Amsterdam, Barcelona, Singapore, Sydney, San Francisco and Seattle all run in
-one engine and need a browser with WebGPU (current Chrome, Edge or Safari). It started from the cities of [zz85/slop-cities](https://github.com/zz85/slop-cities),
+New York, Chicago, San Francisco, Seattle, Rio de Janeiro, London, Paris, Amsterdam, Barcelona, Istanbul, Hong Kong,
+Shanghai, Tokyo, Singapore and Sydney all run in one engine and need a browser with WebGPU (current Chrome, Edge or Safari). It started from the cities of [zz85/slop-cities](https://github.com/zz85/slop-cities),
 which has many more.
 
 Built with Next.js (static export), React Three Fiber and three.js r188.
@@ -36,7 +36,7 @@ rest is maintained here.
 
 ## Cities from OpenStreetMap
 
-Hong Kong, Tokyo, London, Paris, Amsterdam, Singapore, Sydney, San Francisco and Seattle are built by `cities/open-city/` from OpenStreetMap: real footprints,
+All cities but New York and Barcelona are built by `cities/open-city/` from OpenStreetMap: real footprints,
 heights, wall colours, roofs and ages where they are mapped (and plausible ones for the neighbourhood where not), shops, traffic signals, piers and
 trees. A city adds what is its own:
 
@@ -59,10 +59,13 @@ node --max-old-space-size=8192 tools/city/build.mjs <city>   # writes cities/<ci
 Each has its configuration in `tools/city/cities/<city>.mjs`: the area, neighbourhoods and their building styles, places
 to visit and the outlines that modelled landmarks replace.
 
-Hong Kong, Tokyo, Sydney, San Francisco and Seattle have their hills: `elevation` in the configuration names an elevation model, which
+Hong Kong, Tokyo, Sydney, Istanbul, Rio de Janeiro, San Francisco and Seattle have their hills: `elevation` in the configuration names an elevation model, which
 `tools/city/terrain.mjs` turns into two grids of heights. Traffic, people, physics and cameras work as if the city were
 flat, heights being those over the ground; `engine/shared/terrain.js` lifts what is drawn onto the hills. A slope doesn't
-slow a car down, and all water lies at sea level.
+slow a car down, and all water lies at sea level. `peaks` puts back the summits that a coarse model rounds off.
+
+`heights: true` estimates the buildings nobody has measured from a satellite survey of building heights (`heights.mjs`),
+`beaches: true` lays sand, and `minarets: true` draws thin towers as minarets.
 
 ## Develop
 
@@ -96,7 +99,11 @@ ODbL. Singapore's trees: Trees.sg © National Parks Board, via
 [cheeaun/sgtreesdata](https://github.com/cheeaun/sgtreesdata). Elevation: US Geological Survey 3DEP, via Mapzen's
 [terrain tiles](https://registry.opendata.aws/terrain-tiles/), for San Francisco and Seattle; the Lands Department of the
 Government of the Hong Kong SAR, via [data.gov.hk](https://data.gov.hk/), for Hong Kong; the Geospatial Information
-Authority of Japan for Tokyo; Geoscience Australia for Sydney.
+Authority of Japan for Tokyo; Geoscience Australia for Sydney;
+NASA's SRTM and the European Union's Copernicus EU-DEM, via Mapzen, for Istanbul and Rio de Janeiro.
+
+Building heights in Shanghai, Chicago, Istanbul and Rio de Janeiro where OpenStreetMap has none: World Settlement
+Footprint 3D © DLR, CC BY 4.0.
 
 Tokyo's buildings and their heights: [Project PLATEAU](https://www.mlit.go.jp/plateau/), Ministry of Land,
 Infrastructure, Transport and Tourism of Japan, CC BY 4.0 (`tools/city/plateau.mjs`).

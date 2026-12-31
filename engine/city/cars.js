@@ -2648,6 +2648,9 @@ function createLoftedCarMaterial(spec, fixedColorHex = null) {
             bCol.assign(mix(bCol, color(doors).mul(ao), panels.mul(isSide)));
           }
 
+          const { stripe: taxiStripe } = CITY.vehicles.taxi;
+          if (taxiStripe !== null && spec.sign) bCol.assign(mix(bCol, color(taxiStripe).mul(ao), band(p.y.sub(0.66), 0.1, fwY).mul(along).mul(isSide)));
+
           const { badge: taxiBadge } = CITY.vehicles.taxi;
           const hasTaxiBadge = max(float(spec.sign && taxiBadge !== null ? 1.0 : 0.0), isBoro).mul(isSide);
           const badge = rrect(vec2(p.z.sub(doorMid), p.y.sub(0.66)), vec2(0.21, 0.052), 0.012, fwZY).mul(hasTaxiBadge);

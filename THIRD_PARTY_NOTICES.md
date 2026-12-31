@@ -118,6 +118,14 @@ Geospatial Information Authority of Japan: https://maps.gsi.go.jp/development/ic
 Sydney's hills are derived from the Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid,
 (c) Commonwealth of Australia (Geoscience Australia), licensed CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 
+Those of Istanbul and Rio de Janeiro are derived from Mapzen's terrain tiles, https://registry.opendata.aws/terrain-tiles/:
+NASA's Shuttle Radar Topography Mission (public domain) and EU-DEM, produced using Copernicus data and information funded
+by the European Union. Changes: smoothed; some summits of Rio raised to their surveyed heights.
+
+Heights of buildings in Shanghai, Chicago, Istanbul and Rio de Janeiro that OpenStreetMap has none for are estimated from
+World Settlement Footprint 3D, (c) German Aerospace Center (DLR), licensed CC BY 4.0:
+https://creativecommons.org/licenses/by/4.0/ and https://download.geoservice.dlr.de/WSF3D/files/
+
 ---- https://github.com/LightYearZh/slop-wuhan ----
 
 MIT License

@@ -203,6 +203,24 @@ function blur(grid, w, h, passes) {
   return from;
 }
 
+// A radar survey sees roofs and treetops. The lowest ground around, `radius` cells far, raised to the highest of that again: what
+// stands on the plain is gone, slopes stay
+function openGround(grid, w, h, radius) {
+  const pass = (from, pick) => {
+    const to = new Float32Array(from.length);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      let v = from[j * w + i];
+      for (let dj = -radius; dj <= radius; dj++) for (let di = -radius; di <= radius; di++) {
+        const x = i + di, y = j + dj;
+        if (di * di + dj * dj <= radius * radius + 1 && x >= 0 && y >= 0 && x < w && y < h) v = pick(v, from[y * w + x]);
+      }
+      to[j * w + i] = v;
+    }
+    return to;
+  };
+  return pass(pass(grid, Math.min), Math.max);
+}
+
 /** Opens a city's elevation: { near(lon, lat), far(lon, lat) } metres above its datum */
 export function openElevation(city, dir) {
   if (city.elevation.source === 'hk-dtm') {
@@ -220,7 +238,7 @@ export function openElevation(city, dir) {
  *   { cell, x0, z0, w, h, unit, d: deltas along the rows, a row's first from the first of the row before }
  */
 export function terrainGrids(city, { elevation, frame, bounds, toWater }) {
-  const { sea = 3, percentile = 0.5, reach = 10, smooth = 1, shore = 12, bank = 0.3 } = city.elevation;
+  const { sea = 3, percentile = 0.5, reach = 10, smooth = 1, shore = 12, bank = 0.3, plain = null, peaks = [] } = city.elevation;
   const grid = (cell, unit, box, height) => {
     const x0 = Math.floor(box.x0 / cell) * cell, z0 = Math.floor(box.z0 / cell) * cell;
     const w = Math.ceil((box.x1 - x0) / cell) + 1, h = Math.ceil((box.z1 - z0) / cell) + 1;
@@ -236,6 +254,8 @@ export function terrainGrids(city, { elevation, frame, bounds, toWater }) {
     });
     return { ...rest, w, unit, d };
   };
+  // Cliffs that a radar survey rounds off: [latitude, longitude, height, reach (m), how round (2: a dome, 1: a cone)]
+  const summits = peaks.map(([lat, lon, height, reachOut, sharp]) => { const [x, z] = frame.toWorld(lon, lat); return { x, z, height, reach: reachOut, sharp }; });
   const near = grid(city.elevation.cell ?? 24, 0.1, bounds, (x0, z0, w, h, cell) => {
     const raw = new Float32Array(w * h), samples = [];
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -246,9 +266,16 @@ export function terrainGrids(city, { elevation, frame, bounds, toWater }) {
       samples.sort((a, b) => a - b);
       raw[j * w + i] = samples[Math.round((samples.length - 1) * percentile)] - sea;
     }
+    if (plain) { // [radius (cells), height (m) up to which the ground is one, with buildings on it]
+      const low = openGround(raw, w, h, plain[0]);
+      for (let k = 0; k < raw.length; k++) {
+        const t = Math.max(0, Math.min(1, (low[k] - plain[1] * 0.5) / (plain[1] * 0.5)));
+        raw[k] = low[k] * (1 - t) + raw[k] * t;
+      }
+    }
     return blur(raw, w, h, smooth).map((v, k) => {
       const x = x0 + (k % w) * cell, z = z0 + Math.floor(k / w) * cell;
-      return Math.max(0, Math.min(v, (toWater(x, z) - shore - cell) * bank));
+      return Math.max(0, Math.min(v, (toWater(x, z) - shore - cell) * bank), ...summits.map((s) => s.height * Math.max(0, 1 - (Math.hypot(x - s.x, z - s.z) / s.reach) ** s.sharp)));
     });
   });
   const country = { x0: bounds.x0 - FAR_REACH, z0: bounds.z0 - FAR_REACH, x1: bounds.x1 + FAR_REACH, z1: bounds.z1 + FAR_REACH };

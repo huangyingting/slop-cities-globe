@@ -28,12 +28,22 @@ export const CITIES: City[] = [
     text: 'Both sides of Victoria Harbour: red taxis, double-deckers and neon over the crowded streets of Mong Kok.'
   },
   {
+    id: 'shanghai', name: 'Shanghai', country: 'China', lat: 31.239, lon: 121.4857, osm: true,
+    text: 'The Bund and the towers of Lujiazui across the Huangpu, tea by the Yu Garden, and lane houses under plane trees.',
+    data: { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }
+  },
+  {
     id: 'london', name: 'London', country: 'United Kingdom', lat: 51.508, lon: -0.11, osm: true,
     text: 'Westminster to Tower Bridge along the Thames, by black cab, past red buses and redder telephone boxes.'
   },
   {
     id: 'paris', name: 'Paris', country: 'France', lat: 48.863, lon: 2.32, osm: true,
     text: 'From the Eiffel Tower to Notre-Dame under zinc roofs, past green kiosks, fountains and café terraces.'
+  },
+  {
+    id: 'istanbul', name: 'Istanbul', country: 'Türkiye', lat: 41.017, lon: 28.975, osm: true,
+    text: 'Domes and minarets over the Golden Horn, white ferries between two continents, and the red tram of İstiklal.',
+    data: { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }
   },
   {
     id: 'amsterdam', name: 'Amsterdam', country: 'Netherlands', lat: 52.3731, lon: 4.8926, osm: true,
@@ -53,6 +63,16 @@ export const CITIES: City[] = [
     id: 'singapore', name: 'Singapore', country: 'Singapore', lat: 1.2834, lon: 103.8607, osm: true,
     text: 'Marina Bay, painted shophouses and rain trees, every one of them where it really stands.',
     credit: { name: 'zz85', url: 'https://github.com/zz85/slop-singapore' }
+  },
+  {
+    id: 'chicago', name: 'Chicago', country: 'United States', lat: 41.882, lon: -87.6278, osm: true,
+    text: 'The elevated trains rattling round the Loop, black towers, the river between its bridges, and a lake like a sea.',
+    data: { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }
+  },
+  {
+    id: 'rio', name: 'Rio de Janeiro', country: 'Brazil', lat: -22.965, lon: -43.18, osm: true,
+    text: 'Copacabana’s waves in stone and water, the cable car up the Sugarloaf, and Christ over all of it.',
+    data: { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }
   },
   {
     id: 'seattle', name: 'Seattle', country: 'United States', lat: 47.6062, lon: -122.3321, osm: true,
