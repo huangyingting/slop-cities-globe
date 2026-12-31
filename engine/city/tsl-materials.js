@@ -80,6 +80,7 @@ import {
 import { mulberry32 } from '../shared/random.js';
 import { terrainHeight } from '../shared/terrain.js';
 import { uRain, uWind } from '../shared/air.js';
+import { surfaces, TILE } from './surface-textures.js';
 
 // Procedural city materials: facades and interiors, vegetation, roads, water and lighting effects.
 
@@ -1248,6 +1249,8 @@ function createCurtainWallMaterial(opts = {}) {
  * - Protruding Window Air-Conditioner Units (`acUnits`) with Louver Relief & Condensate Grime
  * - Grimy Soda-Lime Window Glazing (pooled sill dirt + vertical rain streaks)
  */
+const BAKED_RELIEF = 1.5; // the light of a street is softer than that of a studio
+
 function createPreWarBuildingMaterial(opts = {}) {
   const {
     stoneColor = 0xd8ceb8,
@@ -1378,11 +1381,13 @@ function createPreWarBuildingMaterial(opts = {}) {
       mortar: mix(color(0x4e4944), color(0xa39b8d), step(0.3, fract(look.z.mul(9.1))))
     };
   })();
+  const baked = surfaces();
   const isBrick = painted ? step(0.5, paint.w).mul(float(1.0).sub(isRender)) : max(step(look.x, uBrickShare).mul(float(1.0).sub(step(gridV, 1.0).mul(step(0.4, look.z)))), back);
   // x..z: colour, then x: roughness, y: relief (m)
   const masonry = Fn(() => {
     const colour = vec3(0.0).toVar();
     const finish = vec3(0.8, 0.0, 0.0).toVar();
+    const slopes = vec3(0.0).toVar(); // of a baked surface
     const u = float(uCoord).toVar(), v = float(vCoord).toVar();
     const foot = vec2(fwidth(u), fwidth(v)).max(0.0001).toVar();
     const gx = vec2(u.dFdx(), v.dFdx()).toVar(), gy = vec2(u.dFdy(), v.dFdy()).toVar();
@@ -1405,9 +1410,15 @@ function createPreWarBuildingMaterial(opts = {}) {
         const each = float(1.0).sub(smoothstep(0.5, 1.0, max(foot.x.div(0.203), foot.y.div(0.0677)))).toVar();
         const cell = vec4(0.5).toVar();
         If(each.greaterThan(0.0), () => { cell.assign(tableCell(vec2(floor(col), course))); });
-        const mortar = joints(col, row, brickL, 0.0677, 0.01, foot).mul(0.95);
+        let mortar, face = float(1.0), mortarFace = float(1.0), sample = null;
+        if (baked) {
+          const [wide, high] = TILE.brick, scale = vec2(1 / wide, -1 / high);
+          sample = baked.brick(vec2(u, v).mul(scale), gx.mul(scale), gy.mul(scale));
+          mortar = sample.mask;
+          face = mortarFace = sample.detail.mul(sample.shade.mul(0.7).add(0.3));
+        } else mortar = joints(col, row, brickL, 0.0677, 0.01, foot).mul(0.95);
         // Shade & warmth from brick to brick, an overburnt one here and there
-        const shade = cell.x.sub(0.5).mul(0.34).sub(step(0.93, cell.y).mul(0.3)).mul(each).add(grain.x.sub(0.5).mul(0.22)).add(weather).add(1.0);
+        const shade = cell.x.sub(0.5).mul(0.34).sub(step(0.93, cell.y).mul(0.3)).mul(each).add(baked ? 0.0 : grain.x.sub(0.5).mul(0.22)).add(weather).add(1.0);
         const warmth = cell.z.sub(0.5).mul(0.14).mul(each);
         const brick = tones.brick.toVar();
         if (!painted) If(back.greaterThan(0.5), () => {
@@ -1417,15 +1428,20 @@ function createPreWarBuildingMaterial(opts = {}) {
             step(0.58, tone)
           ));
         });
-        brick.mulAssign(vec3(warmth.add(1.0), 1.0, warmth.oneMinus()).mul(shade));
+        brick.mulAssign(vec3(warmth.add(1.0), 1.0, warmth.oneMinus()).mul(shade).mul(face));
         const parged = float(0.0).toVar();
         If(blank.greaterThan(0.5), () => {
           const patch = smoothstep(0.6, 0.76, broad.y);
           parged.assign(max(step(0.74, fract(tone.mul(3.7))), patch.mul(0.85)));
         });
-        colour.assign(mix(mix(brick, tones.mortar.mul(weather.add(1.0)), mortar), color(0x8f8b84).mul(weather.add(1.0)), parged));
-        const relief = joints(col, row, brickL, 0.0677, 0.01, foot.mul(2.0)).mul(-0.005).add(cell.w.mul(0.0012)).add(grain.y.mul(0.001));
-        finish.assign(vec3(0.86, relief.mul(fine).mul(parged.oneMinus()), 0.0));
+        colour.assign(mix(mix(brick, tones.mortar.mul(weather.add(1.0)).mul(mortarFace), mortar), color(0x8f8b84).mul(weather.add(1.0)), parged));
+        if (baked) {
+          finish.assign(vec3(sample.rough, 0.0, 0.0));
+          slopes.assign(vec3(sample.normal.mul(parged.oneMinus()), 0.0));
+        } else {
+          const relief = joints(col, row, brickL, 0.0677, 0.01, foot.mul(2.0)).mul(-0.005).add(cell.w.mul(0.0012)).add(grain.y.mul(0.001));
+          finish.assign(vec3(0.86, relief.mul(fine).mul(parged.oneMinus()), 0.0));
+        }
       }).Else(() => {
         const blockH = uFloorHeight.div(6.0);
         const row = v.div(blockH).toVar();
@@ -1437,14 +1453,22 @@ function createPreWarBuildingMaterial(opts = {}) {
         const rustic = step(gridV, 1.0).mul(front);
         const wide = mix(float(0.012), float(0.075), rustic);
         const joint = joints(col, row, 1.24, blockH, wide, foot).mul(isRender.oneMinus());
-        const shade = cell.x.sub(0.5).mul(0.11).mul(each).mul(isRender.oneMinus()).add(grain.x.sub(0.5).mul(0.1)).add(weather.mul(0.8)).add(1.0);
+        let face = float(1.0), sample = null;
+        if (baked) {
+          // Every block is cut from another place in the rock; render is smoother and has no blocks
+          const scale = vec2(1 / TILE.stone, -1 / TILE.stone);
+          sample = baked.stone(vec2(u, v).mul(scale).add(mix(tableCell(vec2(floor(col), course.add(113.0))).zw, look.xy, isRender)), gx.mul(scale), gy.mul(scale));
+          face = mix(sample.detail.mul(sample.shade.mul(0.8).add(0.2)), vec3(1.0), isRender.mul(0.55));
+        }
+        const shade = cell.x.sub(0.5).mul(0.11).mul(each).mul(isRender.oneMinus()).add(baked ? 0.0 : grain.x.sub(0.5).mul(0.1)).add(weather.mul(0.8)).add(1.0);
         const warmth = cell.y.sub(0.5).mul(0.05).mul(each).mul(isRender.oneMinus());
-        colour.assign(tones.stone.mul(shade).mul(vec3(warmth.add(1.0), 1.0, warmth.oneMinus())).mul(joint.mul(0.5).oneMinus()));
-        const relief = joints(col, row, 1.24, blockH, wide, foot.mul(2.0)).mul(mix(float(-0.004), float(-0.02), rustic)).mul(isRender.oneMinus()).add(grain.y.mul(0.0012).mul(fine));
-        finish.assign(vec3(0.76, relief, 0.0));
+        colour.assign(tones.stone.mul(shade).mul(face).mul(vec3(warmth.add(1.0), 1.0, warmth.oneMinus())).mul(joint.mul(0.5).oneMinus()));
+        const relief = joints(col, row, 1.24, blockH, wide, foot.mul(2.0)).mul(mix(float(-0.004), float(-0.02), rustic)).mul(isRender.oneMinus()).add(baked ? 0.0 : grain.y.mul(0.0012).mul(fine));
+        finish.assign(vec3(baked ? sample.rough : 0.76, relief, 0.0));
+        if (baked) slopes.assign(vec3(sample.normal.mul(joint.oneMinus()).mul(isRender.mul(-0.5).add(1.0)), 0.0));
       });
     });
-    return mat3(colour, finish, vec3(0.0));
+    return mat3(colour, finish, slopes);
   })().toVar();
   const roof = roofColor(isRoof, look);
 
@@ -1619,7 +1643,11 @@ function createPreWarBuildingMaterial(opts = {}) {
     const wallHeight = masonry.element(1).y.mul(float(1.0).sub(coping)).add(shutters ? shutterMask(ramp).mul(0.035).add(0.03) : 0.03).add(sillLedge).add(corniceLedge).add(coping.mul(0.024));
     const totalHeight = mix(wallHeight, acLouverHeight.mul(acBox), isWindow);
 
-    const surface = bumpNormal(mix(totalHeight, entrance.relief, entrance.mask).mul(detailFade));
+    let surface = bumpNormal(mix(totalHeight, entrance.relief, entrance.mask).mul(detailFade));
+    if (baked) {
+      const slope = masonry.element(2).xy.mul(isWindow.oneMinus()).mul(entrance.mask.oneMinus()).mul(isRoof.oneMinus()).mul(coping.oneMinus()).mul(BAKED_RELIEF);
+      surface = normalize(surface.add(cameraViewMatrix.mul(vec4(facadeTangent().mul(slope.x).add(vec3(0.0, slope.y, 0.0)), 0.0)).xyz));
+    }
     return normalize(mix(surface, recess.normal, step(0.5, reveal)));
   })();
 
@@ -2337,6 +2365,9 @@ function createTreeGrateMaterial() {
 }
 
 // Post-rain puddle field (organic standing rainwater pools) shared by every road surface channel
+/** `normal` leaning by the `slopes` along x & z of a baked surface */
+const tilted = (normal, slopes) => normalize(normal.add(cameraViewMatrix.mul(vec4(slopes.x, 0.0, slopes.y, 0.0)).xyz.mul(BAKED_RELIEF)));
+
 /** `normal` with the rings that raindrops make in the `pool` on it, where a pixel (`px` m) is small enough to show them */
 const rainRings = (normal, pool, px) => {
   const amount = pool.mul(uRain).mul(smoothstep(0.03, 0.008, px)).toVar();
@@ -2569,7 +2600,20 @@ function createRoadSurfaceMaterial() {
   // street grid, jittered in its cell, two in five showing, each its own size, elongation, heading & shade (8-14 mm
   // across); they settle to their average where they shrink to a pixel
   const chipCell = 0.024;
-  const chips = Fn(() => {
+  // Of the baked asphalt two layers, turned & shifted against each other, take turns: { detail & roughness, slopes & shade }
+  const baked = surfaces();
+  const paving = baked ? Fn(() => {
+    const p = positionWorld.xz.div(TILE.asphalt).toVar(), dx = vec2(p.dFdx()).toVar(), dy = vec2(p.dFdy()).toVar();
+    const c = Math.cos(0.65) * 0.87, d = Math.sin(0.65) * 0.87;
+    const turn = (q) => vec2(q.x.mul(c).sub(q.y.mul(d)), q.x.mul(d).add(q.y.mul(c)));
+    const back = (n) => vec2(n.x.mul(c).sub(n.y.mul(d)), n.x.mul(d).add(n.y.mul(c))).div(0.87);
+    const one = baked.asphalt(p, dx, dy), other = baked.asphalt(turn(p).add(0.37), turn(dx), turn(dy));
+    const share = smoothstep(0.42, 0.58, tableNoise(positionWorld.xz.mul(0.37).add(29.0)).x).toVar();
+    // (up in the picture is against z)
+    const slopes = mix(one.normal, back(other.normal), share);
+    return mat3(mix(one.detail, other.detail, share), vec3(slopes.x, slopes.y.negate(), 0.0), vec3(mix(one.rough, other.rough, share), mix(one.shade, other.shade, share), 0.0));
+  })().toVar() : null;
+  const chips = baked ? float(0.0) : Fn(() => {
     const px = float(pixelSize).toVar();
     return fadedDetail(px.lessThan(0.012), 0.036, () => {
       const wxz = positionWorld.xz;
@@ -2687,9 +2731,10 @@ function createRoadSurfaceMaterial() {
     const baseAsphalt = mix(
       cAsphaltDark,
       cAsphaltLight,
-      microAggregate.sub(0.5).mul(0.3).add(fineGrain.sub(0.5).mul(0.16)).add(patchNoise.sub(0.5).mul(0.08))
+      (baked ? float(0.0) : microAggregate.sub(0.5).mul(0.3).add(fineGrain.sub(0.5).mul(0.16))).add(patchNoise.sub(0.5).mul(0.08))
         .add(mottle.mul(0.08)).add(0.45)
     )
+      .mul(baked ? paving.element(0).mul(paving.element(2).y.mul(0.6).add(0.4)) : 1.0)
       .mul(float(1.0).sub(oilyStain.mul(0.18)));
 
     // Utility-cut patches with their tar-sealed edges, stone chips, tar snakes, oil drips, cracks & potholes
@@ -2718,7 +2763,7 @@ function createRoadSurfaceMaterial() {
       unresolved = unresolved.add(asphaltReliefUnresolved(i, foot).mul(2.0 * slope * slope));
     }
     const micro = float(0.58).add(worn.mul(0.06)).add(tableNoise(positionWorld.xz.mul(0.7).add(5.0)).w.sub(0.5).mul(0.1));
-    const asphalt = sqrt(sqrt(pow(micro, 4.0).add(unresolved)));
+    const asphalt = baked ? paving.element(2).x : sqrt(sqrt(pow(micro, 4.0).add(unresolved)));
     // Tar sealant is a smooth film of bitumen, oil satin, fresh patches a little tighter, potholes & cracks rougher.
     // Bare iron is polished by the traffic, the grime around it rough.
     const dry = mix(asphalt, float(0.45), max(patchSeal, tarSnake))
@@ -2768,7 +2813,7 @@ function createRoadSurfaceMaterial() {
       tableNoiseFine(vec2(wx.mul(3.6), wz.mul(3.6)).add(61.0)).z.sub(0.5).mul(0.004).mul(smoothstep(0.3, 0.1, px)));
     const foot = vec2(footprint).toVar();
     let relief = float(0.0);
-    for (let i = 0; i < ASPHALT_RELIEF.length; i++) {
+    if (!baked) for (let i = 0; i < ASPHALT_RELIEF.length; i++) {
       const resolved = asphaltReliefResolved(i, foot).toVar();
       relief = relief.add(fadedDetail(resolved.greaterThan(0.0), 0.0, () => asphaltReliefOctave(i, positionWorld.xz, gx, gy).mul(resolved)));
     }
@@ -2783,7 +2828,9 @@ function createRoadSurfaceMaterial() {
 
     const height = swell.add(ripples).add(relief.mul(float(1.0).sub(film.mul(0.5)))).add(chipRelief).add(snakeBead)
       .sub(crackGroove).add(patchStep).add(sealBead).sub(bowl);
-    return rainRings(bumpNormal(mix(height, manholeRelief, isManhole).mul(float(1.0).sub(puddle))), puddle, px);
+    let surface = bumpNormal(mix(height, manholeRelief, isManhole).mul(float(1.0).sub(puddle)));
+    if (baked) surface = tilted(surface, paving.element(1).xy.mul(puddle.oneMinus()).mul(isManhole.oneMinus()).mul(film.mul(-0.4).add(1.0)).mul(tarSnake.mul(-0.7).add(1.0)));
+    return rainRings(surface, puddle, px);
   })();
 
   mat.emissiveNode = Fn(() => {
@@ -2968,6 +3015,14 @@ function createSidewalkMaterial() {
   const hasCrack = step(0.875, flagA.w).mul(float(1.0).sub(replaced));
   const crack = lineAA(crackDist, 0.0012).mul(hasCrack).mul(smoothstep(0.004, 0.02, edgeDist));
 
+  // Every flag has another part of the baked concrete, one way up or the other
+  const baked = surfaces();
+  const finish = baked ? Fn(() => {
+    const p = positionWorld.xz.div(TILE.concrete).toVar(), way = step(0.5, fract(flagHash.mul(7.0))).mul(2.0).sub(1.0).toVar();
+    const { detail, normal, rough, shade } = baked.concrete(p.mul(way).add(flagB.zw), vec2(p.dFdx()).mul(way), vec2(p.dFdy()).mul(way));
+    return mat3(detail, vec3(normal.x.mul(way), normal.y.negate().mul(way), 0.0), vec3(rough, shade, 0.0));
+  })().toVar() : null;
+
   mat.colorNode = Fn(() => {
     const px = float(pixelSize).toVar();
     const camDist = length(positionWorld.sub(cameraPosition)).toVar();
@@ -2990,7 +3045,7 @@ function createSidewalkMaterial() {
       .mul(flagTone)
       .mul(float(1.0).sub(stain))
       .mul(mottle.add(1.0))
-      .mul(sand.mul(0.3).add(stones.mul(0.16)).add(1.0))
+      .mul(baked ? finish.element(0).mul(finish.element(2).y.mul(0.7).add(0.3)) : sand.mul(0.3).add(stones.mul(0.16)).add(1.0))
       .mul(tooledBand.mul(0.06).add(1.0))
       .mul(float(1.0).sub(jointGrime.mul(0.18)));
 
@@ -3004,7 +3059,7 @@ function createSidewalkMaterial() {
   })();
 
   mat.roughnessNode = Fn(() => {
-    const dry = float(0.9).sub(flagHash.mul(0.06)).sub(tooledBand.mul(0.1)).sub(gum.mul(0.25));
+    const dry = (baked ? finish.element(2).x : float(0.9)).sub(flagHash.mul(0.06)).sub(tooledBand.mul(0.1)).sub(gum.mul(0.25));
     const wetRough = mix(dry, float(0.55), max(swWet.z, swWet.x.mul(0.7)));
     return mix(wetRough, float(0.2), swPuddle);
   })();
@@ -3029,9 +3084,11 @@ function createSidewalkMaterial() {
     const grain = fadedDetail(camDist.lessThan(140.0), 0.0, () => tableNoiseFine(positionWorld.xz.mul(4.5)).x.sub(0.5).mul(0.003));
     const pores = fadedDetail(px.lessThan(0.012), 0.0, () =>
       tableNoiseFine(positionWorld.xz.mul(38.0)).y.sub(0.5).mul(0.0012).mul(smoothstep(0.012, 0.004, px)));
-    const height = grain.add(pores).add(tilt).sub(groove).sub(crack.mul(0.0015)).add(gum.mul(0.0008))
+    const height = (baked ? float(0.0) : grain.add(pores)).add(tilt).sub(groove).sub(crack.mul(0.0015)).add(gum.mul(0.0008))
       .mul(detail).mul(float(1.0).sub(swPuddle));
-    return rainRings(bumpNormal(height), swPuddle, px);
+    let surface = bumpNormal(height);
+    if (baked) surface = tilted(surface, finish.element(1).xy.mul(swPuddle.oneMinus()).mul(smoothstep(0.7, 0.95, normalWorldGeometry.y)));
+    return rainRings(surface, swPuddle, px);
   })();
 
   return mat;

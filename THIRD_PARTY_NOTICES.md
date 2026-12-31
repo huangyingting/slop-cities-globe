@@ -96,6 +96,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+---- Basis Universal ----
+
+public/basis/ is the transcoder of https://github.com/BinomialLLC/basis_universal, (c) Binomial LLC, as distributed with
+three.js, licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
 ---- Data ----
 
 Buildings, streets, parks, signals and trees of all cities but New York (cities/*/js/*geodata.js) are derived from

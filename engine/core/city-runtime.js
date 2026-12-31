@@ -12,6 +12,7 @@ import { applyGraphics, loadGraphicsSettings, setShadowTile } from './graphics-s
 import { WEATHER, WEATHER_KEYS, blendWeather, liveConditions } from './weather.js';
 import { Leaves, Lightning, Rain, Snow } from '../render/precipitation.js';
 import { setAir } from '../shared/air.js';
+import { loadSurfaces } from '../city/surface-textures.js';
 import { LIMITS, PHONE } from './device.js';
 import { releaseUploadedArrays } from '../render/release-arrays.js';
 import { setSeason } from '../shared/season.js';
@@ -79,6 +80,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
   if (await stage(4, 'Lighting the sky')) return null;
   const lightingSystem = new LightingSystem(scene, renderer, { presets: city.lighting, cityUniforms: city.cityUniforms });
 
+  await loadSurfaces(renderer).catch((error) => console.warn('No surface textures:', error.message));
   if (await stage(10, 'Laying out streets')) return null;
   const cityGrid = build.cityGrid(scene);
   if (await stage(18, 'Raising the surroundings')) return null;
