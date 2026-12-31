@@ -60,9 +60,9 @@ function shanghaiTower(g, p) {
   // The parapet rises along the spiral to its full height
   prism(g, p.twist, rows, { roof: p.steel });
   const last = plan(1), low = [], high = [];
-  last.forEach(([x, z], i) => { const h = 601 + 31 * ((i + 2) % N) / N; low.push([x, 600, z]); high.push([x, h, z]); });
+  last.forEach(([x, z], i) => { const h = 601 + 31 * ((i + 2) % N) / (N - 1); low.push([x, 600, z]); high.push([x, h, z]); });
   const position = [];
-  for (let i = 0; i < N; i++) { const j = (i + 1) % N; if (j === N - 2) continue; for (const q of [low[i], low[j], high[j], low[i], high[j], high[i]]) position.push(...q); }
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N; for (const q of [low[i], low[j], high[j], low[i], high[j], high[i]]) position.push(...q); }
   const crown = new THREE.BufferGeometry();
   crown.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
   crown.computeVertexNormals();
@@ -245,10 +245,10 @@ function heroes(g, p) {
 
 const EAST = Math.PI / 2;
 const SITES = [
-  [pearl, 31.24194, 121.49517, 0.3, [[0, 0, 34, 34, 9], [0, 0, 14, 14, 286]]],
-  [shanghaiTower, 31.23562, 121.50127, 0.5, [[0, 0, 46, 38, 24], [0, 0, 33, 33, 600]]],
-  [financialCenter, 31.23658, 121.50304, 0.62, [[0, 0, 37, 31, 14], [0, 0, 27, 27, 492]]],
-  [jinMao, 31.23725, 121.50142, 0.62, [[0, 0, 30, 30, 390]]],
+  [pearl, 31.24194, 121.49517, 0.3, [[0, 0, 34, 34, 9], [0, 0, 14.5, 14.5, 286], [0, 0, 25, 25, 118, 68], [0, 0, 23, 23, 295, 249], [0, 0, 8, 8, 350, 292], [0, 0, 2.4, 2.4, 468, 348]]],
+  [shanghaiTower, 31.23562, 121.50127, 0.5, [[0, 0, 48, 39, 24], [0, 0, 42, 42, 300], [0, 0, 36, 36, 500, 300], [0, 0, 30, 30, 632, 500]]],
+  [financialCenter, 31.23658, 121.50304, 0.87, [[0, 0, 38, 31, 14], [0, 0, 41, 41, 250], [0, 0, 41, 30, 424, 250], [-28, 0, 13, 10, 472, 424], [28, 0, 13, 10, 472, 424], [0, 0, 41, 6, 492, 472]]],
+  [jinMao, 31.23725, 121.50142, 0.62, [[0, 0, 30, 30, 350], [0, 0, 19, 19, 390, 350], [0, 0, 4, 4, 421, 390]]],
   [customHouse, 31.23862, 121.48544, EAST - 0.12, [[0, 0, 13.5, 19, 41], [0, 8, 7, 7, 82]]],
   [bank, 31.23796, 121.48534, EAST - 0.12, [[0, 0, 39, 33, 34]]],
   [gardenBridge, 31.24531, 121.48574, alongStreet, []],

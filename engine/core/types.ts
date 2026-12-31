@@ -42,7 +42,7 @@ export type CityWorld = {
   controllerManager: {
     activeMode: string;
     setMode: (mode: string) => void;
-    getActiveEntity: () => Object3D & { speed: number; heading: number };
+    getActiveEntity: () => Object3D & { speed: number; heading: number; label?: string };
     resetInput: () => void;
   };
   cameraSystem: {
@@ -99,6 +99,7 @@ export type HudState = {
   place: string;
   speed: number; // km/h
   altitude: number; // m
+  aircraft?: string;
   sound: boolean;
   mapOpen: boolean;
   card: PlayCard | null;

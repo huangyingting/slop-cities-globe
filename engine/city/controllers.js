@@ -27,6 +27,7 @@ import {
   createBicycleMaterial
 } from './bicycle.js';
 import {
+  helicopterFor,
   buildHelicopterBodyGeometry,
   buildHelicopterMainRotorGeometry,
   buildHelicopterTailRotorGeometry,
@@ -768,7 +769,7 @@ class ThirdPersonControllerManager {
   }
 
   // =========================================================================
-  // 4. HELICOPTER (3D LOFTED MANHATTAN SIGHTSEEING TWIN-TURBINE CHOPPER)
+  // 4. HELICOPTER
   // =========================================================================
   createHelicopterEntity() {
     const root = new THREE.Group();
@@ -777,10 +778,11 @@ class ThirdPersonControllerManager {
     const tiltPivot = new THREE.Group();
     root.add(tiltPivot);
 
-    const heliLoftMat = createLoftedHelicopterMaterial();
+    const fleet = helicopterFor(CITY.id);
+    const heliLoftMat = createLoftedHelicopterMaterial(fleet);
 
     // 1. 3D Lofted Monocoque Fuselage + Tailboom + Twin-Turbine Cowling + Swept Fin + Stabilizers + Tubular Skids
-    const heliBodyGeo = buildHelicopterBodyGeometry();
+    const heliBodyGeo = buildHelicopterBodyGeometry(fleet);
     const heliBodyMesh = new THREE.Mesh(heliBodyGeo, heliLoftMat);
     heliBodyMesh.castShadow = true;
     heliBodyMesh.receiveShadow = true;
@@ -794,7 +796,8 @@ class ThirdPersonControllerManager {
     mainRotorMesh.castShadow = true;
     mainRotorPivot.add(mainRotorMesh);
 
-    const mainRotorDisc = createRotorDisc(MAIN_ROTOR);
+    const mainRotorDisc = createRotorDisc(fleet.role === 'Tour'
+      ? { ...MAIN_ROTOR, blades: 3, tip: 4.55, tipPaint: 4.12 } : MAIN_ROTOR);
     mainRotorPivot.add(mainRotorDisc.mesh);
     tiltPivot.add(mainRotorPivot);
 
@@ -831,7 +834,7 @@ class ThirdPersonControllerManager {
 
     return {
       type: 'helicopter',
-      label: 'Sightseeing Helicopter',
+      label: `${fleet.role} · ${fleet.code}`,
       mesh: root,
       tiltPivot,
       mainRotorPivot,

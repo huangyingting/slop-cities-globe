@@ -24,6 +24,7 @@ import {
   vec4,
   select,
   uniform,
+  texture,
   vec3,
   sign,
   positionLocal,
@@ -36,7 +37,27 @@ import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
 import { part } from './vehicles.js';
 import { viewRayDerivatives, objectViewRay, throughGlass, COAT } from './cars.js';
 
-// The player's Manhattan sightseeing helicopter: a lofted fuselage with tube skids, rotors and its TSL material.
+// Fictional local fleets, not registrations or replicas of individual aircraft.
+const fleet = (code, role, upper, lower, stripe, trim) => ({ code, role, upper, lower, stripe, trim });
+const FLEETS = {
+  'new-york': fleet('NYC-01', 'Tour', 0xf4f7fb, 0x132c58, 0xffbe28, 0xd8222b),
+  barcelona: fleet('BCN-08', 'Tour', 0xffc62e, 0x96242b, 0xf8e3a4, 0xc93321),
+  'hong-kong': fleet('HKG-07', 'Rescue', 0x344a46, 0x1a2b2e, 0xffc91f, 0xe7e9db),
+  london: fleet('LON-02', 'Medical', 0xe22c32, 0x76212b, 0xffe427, 0xf9f9e1),
+  paris: fleet('PAR-75', 'Rescue', 0xffcf21, 0xba2027, 0xffffff, 0x244071),
+  'san-francisco': fleet('SFO-49', 'Rescue', 0xf34c1b, 0x282f3c, 0xffffff, 0x1c477d),
+  tokyo: fleet('TYO-23', 'Rescue', 0xeb3526, 0xf2f0ea, 0x244382, 0xffffff),
+  sydney: fleet('SYD-16', 'Rescue', 0xffce24, 0xd51e24, 0xfbfafa, 0x902123),
+  amsterdam: fleet('AMS-03', 'Medical', 0xffdf21, 0x182f59, 0xff641c, 0xffffff),
+  singapore: fleet('SIN-65', 'Rescue', 0xf4f5f1, 0xc32633, 0x213f5a, 0xe2ac36),
+  chicago: fleet('CHI-06', 'Tour', 0xf8fbff, 0x1d537e, 0x70c9ed, 0xd32337),
+  istanbul: fleet('IST-34', 'Tour', 0xf6f4ed, 0x007b82, 0xd32f32, 0xeab547),
+  rio: fleet('RIO-21', 'Tour', 0xfed440, 0x116544, 0xf5faf7, 0x225fa0),
+  shanghai: fleet('SHA-18', 'Medical', 0xf2f5fa, 0x183567, 0xde2b31, 0x65b6db),
+  seattle: fleet('SEA-12', 'Tour', 0xe3ebed, 0x153e49, 0x4ab68c, 0xe7ae46)
+};
+
+export const helicopterFor = (id) => FLEETS[id] ?? FLEETS['new-york'];
 
 const _down = new THREE.Vector3(0, -1, 0);
 
@@ -132,8 +153,9 @@ function refineStations(profile) {
   return out;
 }
 
-function buildHelicopterBodyGeometry() {
+function buildHelicopterBodyGeometry({ role }) {
   const parts = [];
+  const light = role === 'Tour';
 
   // 1. Continuous 3D Lofted Monocoque Fuselage-to-Tailboom (15 stations from z = +2.82 nose to z = -5.85 tail)
   // [z, halfW, botY, topY, bellyFlat, shoulderRatio]
@@ -153,6 +175,11 @@ function buildHelicopterBodyGeometry() {
     [-5.85, 0.12, 1.43, 1.65, 0.35, 0.55]  // Tailboom tip cap
   ];
 
+  if (light) {
+    for (const station of fuselageProfile) {
+      if (station[0] < -0.15 && station[0] > -4) station[1] *= 0.83;
+    }
+  }
   const fuselageSections = refineStations(fuselageProfile).map((s) => heliFuselageSection(...s));
   parts.push(part(new LoftGeometry(fuselageSections, { capStart: true, capEnd: true }), HELI_PARTS.FUSELAGE));
 
@@ -165,11 +192,11 @@ function buildHelicopterBodyGeometry() {
     [-1.85, 0.38, 1.76, 2.10, 0.78, 0.50],
     [-2.28, 0.20, 1.68, 1.82, 0.70, 0.50]
   ];
+  if (light) for (const station of cowlingProfile) station[1] *= 0.65;
   const cowlingSections = refineStations(cowlingProfile).map((s) => heliFuselageSection(...s));
   parts.push(part(new LoftGeometry(cowlingSections, { capStart: true, capEnd: true }), HELI_PARTS.COWLING));
 
-  // Twin Canted Turbine Exhaust Nozzles tucked cleanly into rear of engine cowling
-  for (const side of [-1, 1]) {
+  for (const side of light ? [0] : [-1, 1]) {
     const exhaust = new THREE.CylinderGeometry(0.10, 0.125, 0.34, 14)
       .rotateX(Math.PI * 0.46)
       .rotateY(side * 0.10)
@@ -243,9 +270,13 @@ function buildHelicopterBodyGeometry() {
     );
     parts.push(part(new LoftGeometry(skidSections, { capStart: true, capEnd: true }), HELI_PARTS.SKID));
 
-    // Passenger boarding step plate
-    const stepBar = new THREE.BoxGeometry(0.14, 0.03, 0.88).translate(side * 1.02, 0.28, 0.42);
-    parts.push(part(stepBar, HELI_PARTS.SKID));
+    if (role !== 'Medical') {
+      const stepBar = new THREE.BoxGeometry(0.16, 0.03, 0.88).translate(side * 1.1, 0.28, 0.42);
+      parts.push(part(stepBar, HELI_PARTS.SKID));
+      for (const z of [0.04, 0.8]) {
+        parts.push(part(new THREE.BoxGeometry(0.04, 0.21, 0.04).translate(sx, 0.175, z), HELI_PARTS.SKID));
+      }
+    }
   }
 
   // Front & Rear Arched Skid Cross-Tubes hugging the fuselage belly
@@ -268,6 +299,19 @@ function buildHelicopterBodyGeometry() {
     .translate(0, 0.88, 2.88);
   parts.push(part(pitot, HELI_PARTS.SKID));
 
+  if (role === 'Rescue') {
+    // Outboard winch and chin-mounted searchlight.
+    parts.push(part(new THREE.BoxGeometry(0.86, 0.09, 0.14).translate(1, 1.86, -0.29), HELI_PARTS.SKID));
+    parts.push(part(new THREE.CylinderGeometry(0.14, 0.14, 0.43, 12).rotateX(Math.PI / 2).translate(1.37, 1.86, -0.29), HELI_PARTS.FIN));
+    parts.push(part(new THREE.CylinderGeometry(0.045, 0.08, 0.22, 8).translate(1.37, 1.64, -0.29), HELI_PARTS.EXHAUST));
+    parts.push(part(new THREE.SphereGeometry(0.22, 16, 10).translate(0, 0.52, 2.1), HELI_PARTS.SKID));
+    parts.push(part(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 16).rotateX(2).translate(0, 0.45, 2.25), HELI_PARTS.ROTOR));
+  } else if (role === 'Medical') {
+    // Long equipment pods alongside the skids.
+    for (const side of [-1, 1]) {
+      parts.push(part(new THREE.CapsuleGeometry(0.18, 1.7, 4, 10).rotateX(Math.PI / 2).translate(side * 1.09, 0.36, -0.17), HELI_PARTS.FIN));
+    }
+  }
   return mergeGeometries(parts);
 }
 
@@ -366,8 +410,6 @@ function createRotorDisc(spec) {
   return { mesh, sweep };
 }
 
-let _heliLoftedMat = null;
-
 /**
  * The cabin seen through the glass, ray traced in object space from the fragment `o` along `d`: a dark floor, daylight
  * through the glass on the far side, the instrument panel, two rows of seats, the pilot & a passenger with headsets
@@ -426,17 +468,24 @@ function helicopterCabin(o, d) {
 }
 
 /**
- * Creates the TSL procedural material for the 3D Lofted Sightseeing Helicopter:
+ * Creates the TSL procedural material for the helicopter:
  * - Renders wrap-around panoramic windscreen, chin bubble windows, sightseeing cabin side windows,
  *   and overhead skylight glass using anti-aliased `roundedRect` SDFs with rubber seals & frame pillars.
- * - Renders a sleek flush executive NYC Sightseeing livery (Pearl Aviation White upper cabin,
- *   Deep Midnight Navy belly/tailboom, and a sweeping Metallic Gold & Crimson accent stripe).
+ * - Paint and fleet code are local to the active city.
  * - Renders slatted turbine air intakes on the engine cowling and high-visibility yellow tips on rotor blades.
  */
-function createLoftedHelicopterMaterial() {
-  if (_heliLoftedMat) return _heliLoftedMat;
-
+function createLoftedHelicopterMaterial(fleet) {
   const mat = new THREE.MeshStandardNodeMaterial();
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 48;
+  const ctx = canvas.getContext('2d');
+  ctx.font = 'bold 42px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'white';
+  ctx.fillText(fleet.code, 128, 39);
+  const code = new THREE.CanvasTexture(canvas);
+  mat.addEventListener('dispose', () => code.dispose());
 
   const partId = attribute('partId', 'float');
   const isCowling = step(abs(partId.sub(HELI_PARTS.COWLING)), 0.25);
@@ -488,8 +537,7 @@ function createLoftedHelicopterMaterial() {
       .mul(isFuselage)
       .toVar();
 
-    // 2. Flush Executive NYC Sightseeing Livery (Aviation White + Midnight Navy + Sweeping Gold Ribbon)
-    const navyCurveY = float(1.00).add(p.z.mul(-0.085));
+    const navyCurveY = float(1.00).add(p.z.mul(fleet.role === 'Tour' ? -0.085 : -0.04));
     const edgeW = max(fwidth(p.y), 0.008);
     const isLowerNavy = smoothstep(navyCurveY.add(edgeW), navyCurveY.sub(edgeW), p.y);
     const goldStripeDist = abs(p.y.sub(navyCurveY.add(0.065)));
@@ -507,10 +555,10 @@ function createLoftedHelicopterMaterial() {
       .mul(smoothstep(0.55, 0.62, p.y))
       .mul(smoothstep(1.75, 1.65, p.y));
 
-    const whitePaint = color(0xf4f7fb).mul(0.7); // as far below its nominal white as the cars' (see whiteComp in cars.js)
-    const navyPaint = color(0x132c58);
-    const goldPaint = color(0xffbe28);
-    const redPaint = color(0xd8222b);
+    const whitePaint = color(fleet.upper).mul(0.8);
+    const navyPaint = color(fleet.lower);
+    const goldPaint = color(fleet.stripe);
+    const redPaint = color(fleet.trim);
 
     const baseLivery = mix(
       mix(mix(whitePaint, navyPaint, isLowerNavy), goldPaint, isGoldStripe),
@@ -525,7 +573,11 @@ function createLoftedHelicopterMaterial() {
       cabin.assign(helicopterCabin(p, objectViewRay(derivatives)));
     });
     const glassCol = cabin.mul(vec3(0.5, 0.58, 0.62));
-    const fuselageCol = mix(mix(baseLivery, color(0x14181e), rawSealMask), glassCol, rawWindowMask);
+    const st = vec2(p.z.add(2.86).mul(sign(p.x)).div(-1.92), p.y.sub(1.48).div(0.34)).add(0.5);
+    const ink = texture(code, st).a;
+    const plate = roundedRect(st.sub(0.5), vec2(0.46, 0.48), 0.05).mul(smoothstep(0.35, 0.7, abs(n.x)));
+    const marked = mix(baseLivery, mix(color(0xffffff), color(0x101728), ink), plate);
+    const fuselageCol = mix(mix(marked, color(0x14181e), rawSealMask), glassCol, rawWindowMask);
 
     // 3. Engine Cowling: Aviation White with Dark Slatted Turbine Intake Grille
     const intakeGrille = roundedRect(vec2(p.z.sub(-0.45), p.y.sub(2.18)), vec2(0.52, 0.13), 0.04)
@@ -546,7 +598,7 @@ function createLoftedHelicopterMaterial() {
     const isBladeTip = smoothstep(4.35, 4.42, radialDist).add(
       smoothstep(0.65, 0.68, abs(p.y)).mul(step(radialDist, 0.35))
     );
-    const rotorCol = mix(color(0x1e232a), goldPaint, clamp(isBladeTip, 0.0, 1.0));
+    const rotorCol = mix(color(0x1e232a), color(0xffbe28), clamp(isBladeTip, 0.0, 1.0));
 
     const skidCol = color(0x22272e);
     const exhaustBore = step(0.65, n.z.negate());
@@ -578,7 +630,6 @@ function createLoftedHelicopterMaterial() {
   mat.roughnessNode = mix(mix(mix(float(0.1), float(0.04), rawWindowMask), float(0.55), matte), float(0.4), isExhaust);
   mat.metalnessNode = mix(float(COAT).mul(float(1.0).sub(matte)), float(0.85), isExhaust);
 
-  _heliLoftedMat = mat;
   return mat;
 }
 

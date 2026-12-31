@@ -22,10 +22,15 @@ import { drapeGroup } from '../../engine/shared/terrain.js';
  * `trains`: those on its railways (railways.js); `crowds`: where people gather, [[latitude, longitude, reach (m), how many times as many], ...];
  * `lanes(config)`: lanes of traffic on modelled bridges, [{ pts (y over the ground), speed }].
  */
-export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, looks, boats = [], tracks, trains, crowds, lanes, buildLandmarks }) {
+export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, looks, boats = [], tracks, trains, crowds, lanes, buildLandmarks, flight }) {
   const config = createOpenCityConfig(geodata, { vehicles, shops, cameras, tracks, crowds });
   const { CITY, places } = config;
   const [first] = places;
+  const spawn = { x: first.arrival.x, z: first.arrival.z, heading: first.arrival.heading, curb: CITY.driveSide === 'left' ? -1 : 1 };
+  if (flight) {
+    const { x, z } = config.project(...flight.from), target = config.project(...flight.toward);
+    spawn.helicopter = { x, z, y: flight.altitude, heading: Math.atan2(target.x - x, target.z - z) };
+  }
   let landmarks;
 
   class CityMap extends CityMapSystem {
@@ -69,7 +74,7 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
     cameras: config.CAMERA_PRESETS,
     teleports: places.map((p) => ({ id: p.id, name: p.name, x: p.arrival.x, z: p.arrival.z, heading: p.arrival.heading })),
     getLocationLabel: config.getLocationLabel,
-    spawn: { x: first.arrival.x, z: first.arrival.z, heading: first.arrival.heading, curb: CITY.driveSide === 'left' ? -1 : 1 },
+    spawn,
     context: { signalPhase: config.signalPhase, walkSignal: config.walkSignal, isTypingInField: config.isTypingInField },
     lighting,
     cityUniforms,

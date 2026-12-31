@@ -71,7 +71,7 @@ function opera(g, p) {
   const podium = new THREE.Shape([[-46, -92], [46, -92], [58, -20], [52, 60], [30, 92], [-30, 92], [-52, 60], [-58, -20]].map(([x, z]) => new THREE.Vector2(x, z)));
   mesh(g, new THREE.ExtrudeGeometry(podium, { depth: TOP, bevelEnabled: false }).rotateX(-Math.PI / 2).scale(1, 1, -1), doubleSided(p.podium));
   for (let k = 0; k < 14; k++) box(g, p.podium, 0, 0, -92 - 13 + k * 0.95, 84, 0.8 * (k + 1), 0.95); // the great steps
-  for (const [x, turn, scale] of [[-21, 0.07, 1], [22, -0.09, 0.84]]) {
+  for (const [x, turn, scale] of [[21, -0.07, 1], [-22, 0.09, 0.84]]) {
     const hall = new THREE.Group();
     hall.position.set(x, TOP, 0);
     hall.rotation.y = turn;
@@ -92,9 +92,10 @@ function opera(g, p) {
 }
 
 // The Harbour Bridge: an arch of 503 m between pairs of granite pylons; z runs along it
-const DECK = 54, SPAN = 251.5, HALF = 24;
+const DECK = 54, SPAN = 251.5, HALF = 24, LONG = SPAN + 320;
+const archTop = (t) => 68 + 66 * (1 - Math.abs(t) ** 2.2);
 function harbourBridge(g, p) {
-  const N = 28, low = (t) => 12 + 106 * (1 - t * t), high = (t) => 68 + 66 * (1 - Math.abs(t) ** 2.2);
+  const N = 28, low = (t) => 12 + 106 * (1 - t * t), high = archTop;
   for (const x of [-15, 15]) {
     for (let k = 0; k < N; k++) {
       const t0 = (k / N) * 2 - 1, t1 = ((k + 1) / N) * 2 - 1, z0 = t0 * SPAN, z1 = t1 * SPAN;
@@ -114,7 +115,6 @@ function harbourBridge(g, p) {
     if (k < N) { const u = ((k + 1) / N) * 2 - 1; beam(g, p.steel, [-15, high(t), z], [15, high(u), u * SPAN], 0.35); beam(g, p.steel, [15, high(t), z], [-15, high(u), u * SPAN], 0.35); }
     if (low(t) > DECK + 8 || low(t) < DECK - 3) beam(g, p.steel, [-15, low(t), z], [15, low(t), z], 0.45);
   }
-  const LONG = SPAN + 320;
   box(g, p.asphalt, 0, DECK - 0.6, 0, HALF * 2, 0.6, LONG * 2);
   box(g, p.steel, 0, DECK - 3, 0, HALF * 2 - 3, 2.4, LONG * 2);
   for (const x of [-HALF, -15.8, 15.8, HALF]) box(g, p.steel, x, DECK, 0, 0.3, 1.4, LONG * 2);
@@ -151,9 +151,16 @@ function sydneyTower(g, p) {
 
 const BRIDGE = { lat: -33.85228, lon: 151.21070, turn: Math.PI - 0.481 };
 const SITES = [
-  [opera, -33.85680, 151.21530, Math.PI - 0.12, [[0, 0, 52, 90, 11.7], [-21, -4, 16, 40, 45], [22, -4, 14, 36, 40]]],
-  [harbourBridge, BRIDGE.lat, BRIDGE.lon, BRIDGE.turn, []],
-  [sydneyTower, -33.87045, 151.20893, 0, [[0, 0, 5, 5, 250]]]
+  [opera, -33.85680, 151.21530, Math.PI - 0.12, [[0, 0, 52, 90, 11.7], [21, 7, 23, 59, 45, 11.5], [21, 6, 14, 24, 66, 45], [-22, 6, 20, 50, 40, 11.5], [-22, 5, 12, 21, 57, 40], [-37, -66, 10, 18, 30, 11.5]]],
+  [harbourBridge, BRIDGE.lat, BRIDGE.lon, BRIDGE.turn, [
+    [0, 0, HALF, LONG, DECK + 1.4, DECK - 3], [0, 0, 0.3, 0.3, 148, 134],
+    ...Array.from({ length: 14 }, (_, i) => {
+      const t = (i - 6.5) / 7;
+      return [0, t * SPAN, 16, SPAN / 14, archTop(Math.abs(t) - 1 / 14) + 1, DECK];
+    }),
+    ...[-1, 1].flatMap((s) => [-29, 29].map((x) => [x, s * (SPAN + 31), 7.5, 10.5, DECK + 34.5, 0.1]))
+  ]],
+  [sydneyTower, -33.87045, 151.20893, 0, [[0, 0, 5, 5, 250], [0, 0, 14.5, 14.5, 280, 250], [0, 0, 1.6, 1.6, 309, 280]]]
 ];
 export const buildLandmarks = (scene, config) => placeLandmarks(scene, config, SITES, createPalette());
 

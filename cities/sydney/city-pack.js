@@ -59,5 +59,6 @@ const crowds = [
 ];
 
 export const CITY_PACK = createOpenCity({
+  flight: { from: [-33.8542, 151.2186], toward: [-33.8568, 151.2153], altitude: 106 },
   geodata: GEO, vehicles, shops, cameras, boats, crowds, lanes: bridgeLanes, lighting: TIME_PRESETS, looks: { palettes, street, outline }, buildLandmarks
 });

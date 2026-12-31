@@ -29,11 +29,11 @@ function prism(g, material, corners, tops) {
 
 // Bank of China: four triangular shafts, each ending at another height, in a frame of white diagonals
 function bankOfChina(g, p) {
-  const R = 26, tops = [118, 170, 222, 296], M = 52; // m, a module of the frame
+  const R = 26.65, tops = [110, 210, 310, 160], M = 50;
   const corners = [[-R, -R], [R, -R], [R, R], [-R, R]];
   box(g, p.granite, 0, 0, 0, 56, 11, 56);
   corners.forEach((a, i) => {
-    const b = corners[(i + 1) % 4], h = tops[i], lean = 24;
+    const b = corners[(i + 1) % 4], h = tops[i] - 17, lean = 17;
     prism(g, p.blueGlass, [a, b, [0, 0]], [h, h, h + lean]);
     for (let y = 11; y < h; y += M) {
       const y1 = Math.min(y + M, h);
@@ -43,12 +43,16 @@ function bankOfChina(g, p) {
       beam(g, p.edge, [a[0], y, a[1]], [c[0], y1, c[1]], 0.55);
       beam(g, p.edge, [b[0], y, b[1]], [d[0], y1, d[1]], 0.55);
     }
-    beam(g, p.edge, [a[0], 11, a[1]], [a[0], Math.max(h, tops[(i + 3) % 4]), a[1]], 0.65);
+    beam(g, p.edge, [a[0], 11, a[1]], [a[0], Math.max(h, tops[(i + 3) % 4] - lean), a[1]], 0.65);
     beam(g, p.edge, [a[0], h, a[1]], [b[0], h, b[1]], 0.5);
     beam(g, p.edge, [a[0], h, a[1]], [0, h + lean, 0], 0.5);
     beam(g, p.edge, [b[0], h, b[1]], [0, h + lean, 0], 0.5);
+    for (let j = 1; j < 8; j++) {
+      const x = a[0] + (b[0] - a[0]) * j / 8, z = a[1] + (b[1] - a[1]) * j / 8;
+      beam(g, p.steel, [x, h, z], [0, h + lean, 0], 0.16);
+    }
   });
-  for (const x of [-3, 3]) cylinder(g, p.edge, x, 314, x, 0.5, 0.8, 52, 8);
+  for (const x of [-3, 3]) cylinder(g, p.edge, x, 305, 4, 0.5, 0.8, 62.4, 8);
 }
 
 // Two International Finance Centre: a slim tower stepping in towards a crown of blades
@@ -64,7 +68,7 @@ function ifc(g, p) {
   for (let i = 0; i < 40; i++) {
     const side = Math.floor(i / 10), t = ((i % 10) + 0.5) / 10 * 2 - 1, r = 20.6;
     const [x, z] = [[t * 15, -r], [r, t * 15], [-t * 15, r], [-r, -t * 15]][side];
-    const height = 24 - 9 * t * t;
+    const height = 29.9 - 12 * t * t;
     const blade = box(g, p.edge, x, 386, z, 0.5, height, 2.6);
     blade.rotation.y = side % 2 ? Math.PI / 2 : 0;
   }
@@ -74,7 +78,7 @@ function ifc(g, p) {
 
 // International Commerce Centre, 484 m: glass shingles splayed out at the foot, notched corners, open at the top
 function icc(g, p) {
-  const R = 33;
+  const R = 30.5;
   for (const [x, z, w, d] of [[0, 0, R * 2 - 12, R * 2], [0, 0, R * 2, R * 2 - 12]]) box(g, p.paleGlass, x, 0, z, w, 470, d);
   box(g, p.steel, 0, 470, 0, 46, 5, 46);
   for (const [x, z, turn] of [[0, R, 0], [R, 0, Math.PI / 2], [0, -R, Math.PI], [-R, 0, -Math.PI / 2]]) {
@@ -132,9 +136,9 @@ function clockTower(g, p) {
 }
 
 const SITES = [
-  [bankOfChina, 22.2793, 114.1615, 0.5, [[0, 0, 27, 27, 315]]],
-  [ifc, 22.2850, 114.1590, 0.42, [[0, 0, 28, 28, 412]]],
-  [icc, 22.3034, 114.1602, 0.12, [[0, 0, 34, 34, 484]]],
-  [clockTower, 22.2936, 114.1695, 0.3, [[0, 0, 4.2, 4.2, 44]]]
+  [bankOfChina, 22.279268, 114.161569, -0.277, [[0, 0, 27, 27, 160], [13, 0, 14, 27, 210, 160], [0, 13, 27, 14, 310, 160], [0, 4, 4, 1, 367.4, 305]]],
+  [ifc, 22.285296, 114.159276, -0.516, [[0, 0, 28, 28, 150], [0, 0, 25.6, 25.6, 330, 150], [0, 0, 22, 22, 416, 330]]],
+  [icc, 22.303379, 114.160226, -0.738, [[0, 0, 31, 31, 484]]],
+  [clockTower, 22.293593, 114.169538, -0.714, [[0, 0, 4.2, 4.2, 44]]]
 ];
 export const buildLandmarks = (scene, config) => placeLandmarks(scene, config, SITES, createPalette());

@@ -63,6 +63,7 @@ function CityScene({ cityId, place, events }: { cityId: string; place: Place; ev
       place: city.getLocationLabel(player.position.x, player.position.z),
       speed: Math.round(Math.abs(player.speed || 0) * 3.6),
       altitude: Math.max(0, Math.round(player.position.y)),
+      aircraft: world.controllerManager.activeMode === 'helicopter' ? player.label : undefined,
       sound: world.audioSystem.supported && world.audioSystem.enabled,
       mapOpen: world.mapSystem.isFullMapOpen,
       card: world.play.card(),

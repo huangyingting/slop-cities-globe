@@ -39,7 +39,7 @@ export default {
     { id: 'mongkok', name: 'Mong Kok', sub: 'Argyle Street', at: [22.3190, 114.1705] },
     { id: 'boc', name: 'Bank of China Tower', sub: 'Central', at: [22.2793, 114.1615], view: [22.2800, 114.1650] },
     { id: 'hsbc', name: 'Statue Square', sub: 'Central', at: [22.2808, 114.1598] },
-    { id: 'ifc', name: 'International Finance Centre', sub: 'Central', at: [22.2850, 114.1590], view: [22.2836, 114.1560] },
+    { id: 'ifc', name: 'International Finance Centre', sub: 'Central', at: [22.285296, 114.159276], view: [22.2836, 114.1560] },
     { id: 'sheungwan', name: 'Western Market', sub: 'Sheung Wan', at: [22.2872, 114.1503] },
     { id: 'wanchai', name: 'Hennessy Road', sub: 'Wan Chai', at: [22.2777, 114.1735] },
     { id: 'causeway', name: 'Causeway Bay', sub: 'Yee Wo Street', at: [22.2800, 114.1850] }
@@ -48,7 +48,7 @@ export default {
   // Landmarks modelled by hand (cities/hong-kong/js/landmarks.js): what the map has within r metres is left out
   landmarks: [
     { id: 'boc', at: [22.2793, 114.1615], r: 34 },
-    { id: 'ifc', at: [22.2850, 114.1590], r: 36 },
+    { id: 'ifc', at: [22.285296, 114.159276], r: 31, hide: [25589595] },
     { id: 'icc', at: [22.3034, 114.1602], r: 48 },
     { id: 'clocktower', at: [22.2936, 114.1695], r: 9 }
   ],

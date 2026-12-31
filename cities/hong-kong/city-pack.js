@@ -58,5 +58,6 @@ const boats = [
 ];
 
 export const CITY_PACK = createOpenCity({
+  flight: { from: [22.2913, 114.1658], toward: [22.285296, 114.159276], altitude: 240 },
   geodata: GEO, vehicles, shops, cameras, boats, lighting: TIME_PRESETS, looks: { palettes, street, outline }, buildLandmarks
 });

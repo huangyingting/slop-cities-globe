@@ -329,7 +329,11 @@ class CameraSystem {
         preset.place(elapsed, desiredPos, desiredLook);
     }
 
-    if (!this.initialized || this.activePresetId === 'pov') {
+    // A harbour flight can start kilometres from the street vehicles.
+    const distantSwitch = preset.category === 'follow' && this.followEntity !== entity
+      && this.currentPos.distanceToSquared(desiredPos) > 100 ** 2;
+    if (distantSwitch) this.clearance = 1;
+    if (!this.initialized || this.activePresetId === 'pov' || distantSwitch) {
       this.currentPos.copy(desiredPos);
       this.currentLookAt.copy(desiredLook);
       this.initialized = true;

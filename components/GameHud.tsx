@@ -180,7 +180,7 @@ export default function GameHud({ cityName, hud, controls, onExit }: Props) {
           </Tooltip>
           <div className="hud-place">
             <strong>{name}</strong>
-            <span>{streets ? `${streets}, ${cityName}` : cityName}</span>
+            <span>{hud.aircraft ?? (streets ? `${streets}, ${cityName}` : cityName)}</span>
           </div>
         </div>
         <div className="hud-tools">

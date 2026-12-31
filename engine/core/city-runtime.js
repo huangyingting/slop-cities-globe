@@ -52,6 +52,11 @@ function restorePlayer(key, controllerManager, spawn) {
   for (const mode of Object.keys(controllerManager.entities)) {
     const [ahead, across] = beside[mode] ?? [0, 0], side = across * (spawn.curb ?? 1);
     controllerManager.setMode(mode);
+    if (mode === 'helicopter' && spawn.helicopter) {
+      const { x, z, heading, y } = spawn.helicopter;
+      controllerManager.teleportActiveTo(x, z, heading, y);
+      continue;
+    }
     controllerManager.teleportActiveTo(spawn.x + sin * ahead - cos * side, spawn.z + cos * ahead + sin * side, heading);
   }
   controllerManager.setMode('car');
