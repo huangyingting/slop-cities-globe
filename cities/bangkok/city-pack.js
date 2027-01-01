@@ -4,7 +4,7 @@ import { GEO } from './js/geodata.js';
 import { buildLandmarks } from './js/landmarks.js';
 
 const trains = {
-  length: 21, cars: 4, speed: 14, count: 6, gap: 16, material: trainMaterial,
+  length: 21, cars: 4, speed: 14, count: 6, gap: 16, gauge: 1.435, material: trainMaterial,
   model() {
     const blue = 0x173b76, red = 0xe5403b, glass = 0x1e2e39;
     const parts = [
@@ -43,7 +43,8 @@ export const CITY_PACK = cityCentre({
   views: [
     { id: 'maha', name: 'Mahanakhon', fov: 50, from: [13.726427, 100.526417, 300], to: [13.723355, 100.528224, 161] },
     { id: 'baiyoke', name: 'Pratunam', fov: 52, from: [13.751, 100.542, 176], to: [13.754552, 100.540399, 155] },
-    { id: 'asok', name: 'Asok Skytrain', fov: 54, from: [13.7369, 100.561, 46], to: [13.7371, 100.5594, 10] }
+    { id: 'asok', name: 'Asok Skytrain', fov: 54, from: [13.73633, 100.56136, 19], to: [13.737037, 100.560379, 9] },
+    { id: 'erawan', name: 'Erawan Shrine', fov: 50, from: [13.7444, 100.54036, 4.5], to: [13.74429, 100.54039, 3.9], sway: 0.6 }
   ],
   drone: { radius: 470, height: 288 }, flight: [13.726, 100.532, 246]
 });

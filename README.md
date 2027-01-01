@@ -75,7 +75,7 @@ A height for the very building is better. It is read from files next to the city
   asks [Overture Maps](https://overturemaps.org/) (Chicago, Seattle, San Francisco), `footprints.mjs` the Dutch 3DBAG (Amsterdam)
 - `footprints.json`, matched by place (`footprints.mjs`): official surveys for Hong Kong, Paris and
   Rio de Janeiro (`surveyed: true`), an estimate
-  from space for Shanghai (`shapes.mjs` takes it out of the 3D-GloBFP shapefiles)
+  from space for Guangzhou, Shanghai, Wuhan and Xining (`shapes.mjs` takes it out of the 3D-GloBFP shapefiles)
 - `guessed.json`: `guess.py` learns from the buildings around that are mapped (Sydney)
 
 Check them against the heights that are mapped before using them; the tools say how far off they are. The same estimates from
@@ -116,7 +116,7 @@ ODbL. Singapore's trees: Trees.sg © National Parks Board, via
 [cheeaun/sgtreesdata](https://github.com/cheeaun/sgtreesdata). Elevation: US Geological Survey 3DEP, via Mapzen's
 [terrain tiles](https://registry.opendata.aws/terrain-tiles/), for San Francisco and Seattle; the Lands Department of the
 Government of the Hong Kong SAR, via [data.gov.hk](https://data.gov.hk/), for Hong Kong; the Geospatial Information
-Authority of Japan for Tokyo; Geoscience Australia for Sydney; Mapzen terrain tiles for Auckland, Toronto, Nairobi, Macau, Seoul and Xining;
+Authority of Japan for Tokyo; Geoscience Australia for Sydney; Mapzen terrain tiles for Auckland, Toronto, Nairobi, Macau, Seoul, Wuhan and Xining;
 NASA's SRTM and the European Union's Copernicus EU-DEM, via Mapzen, for Istanbul and Rio de Janeiro.
 
 Building heights where OpenStreetMap has none. Hong Kong: Lands Department, the Government of the Hong Kong SAR, via
@@ -125,7 +125,7 @@ Environment Agency copyright and/or database right 2022, LIDAR Composite, Open G
 [3DBAG](https://3dbag.nl/) by tudelft3d and 3DGI, CC BY 4.0. Rio de Janeiro: Edificações (2013), Prefeitura do Rio de Janeiro,
 CC BY 4.0. Shanghai, Shenzhen, Taipei, Auckland, Dubai, Nairobi, Toronto, Buenos Aires, Chicago,
 Istanbul, Rio de Janeiro and (as one of the hints for the guesses) Sydney: World Settlement
-Footprint 3D © DLR, CC BY 4.0. In Shanghai also [3D-GloBFP](https://doi.org/10.5281/zenodo.12674244), Che et al. 2024,
+Footprint 3D © DLR, CC BY 4.0. In Guangzhou, Shanghai, Wuhan and Xining: [3D-GloBFP](https://doi.org/10.5281/zenodo.12674244), Che et al. 2024,
 CC BY 4.0; in Chicago, Seattle and San Francisco the US Geological Survey's lidar and Microsoft's building footprints, via Overture Maps,
 ODbL.
 

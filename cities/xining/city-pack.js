@@ -20,7 +20,7 @@ export const CITY_PACK = cityCentre({
     clusters: [[36.622, 101.804, 990, 89, 0.51], [36.649, 101.692, 950, 72, 0.48]]
   },
   views: [
-    { id: 'theatre', name: 'Qinghai Grand Theatre', fov: 47, from: [36.6446, 101.7152, 79], to: [36.645881, 101.717026, 16] },
+    { id: 'theatre', name: 'Qinghai Grand Theatre', fov: 47, from: [36.64528, 101.71512, 63], to: [36.645881, 101.717026, 14] },
     { id: 'museum', name: 'Provincial Museum', fov: 50, from: [36.6293, 101.7554, 62], to: [36.630325, 101.75399, 14] },
     { id: 'haihu', name: 'Haihu Square', fov: 50, from: [36.643, 101.716, 208], to: [36.646979, 101.711723, 28] }
   ],

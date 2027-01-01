@@ -3,7 +3,10 @@ export default {
   origin: { lat: 37.506, lon: 127.05, label: 'Teheran-ro' },
   detail: [37.49, 127.021, 37.528, 127.111],
   margin: 0.002, sidewalk: 4, strip: 4, driveSide: 'right',
-  elevation: { source: 'terrarium', zoom: 15, sea: 8, smooth: 3, credit: 'Mapzen terrain tiles' },
+  elevation: {
+    source: 'terrarium', zoom: 15, sea: 8, smooth: 3, credit: 'Mapzen terrain tiles',
+    flats: [[37.515857, 127.07279, 24, 164, 90]]
+  },
   trees: { shape: 'plane', shapes: { Pinus: 'conifer', Acer: 'plane' } },
   districts: [
     { name: 'Gangnam', at: [37.499, 127.028], r: 750, style: 'neon' },

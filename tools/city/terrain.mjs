@@ -256,6 +256,11 @@ export function terrainGrids(city, { elevation, frame, bounds, toWater }) {
   };
   // Cliffs that a radar survey rounds off: [latitude, longitude, height, reach (m), how round (2: a dome, 1: a cone)]
   const summits = peaks.map(([lat, lon, height, reachOut, sharp]) => { const [x, z] = frame.toWorld(lon, lat); return { x, z, height, reach: reachOut, sharp }; });
+  // Level surveyed roofs back to the surrounding ground, blending across the perimeter.
+  const flats = (city.elevation.flats ?? []).map(([lat, lon, height, radius, fade]) => {
+    const [x, z] = frame.toWorld(lon, lat);
+    return { x, z, height, radius, fade };
+  });
   const near = grid(city.elevation.cell ?? 24, 0.1, bounds, (x0, z0, w, h, cell) => {
     const raw = new Float32Array(w * h), samples = [];
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -275,6 +280,10 @@ export function terrainGrids(city, { elevation, frame, bounds, toWater }) {
     }
     return blur(raw, w, h, smooth).map((v, k) => {
       const x = x0 + (k % w) * cell, z = z0 + Math.floor(k / w) * cell;
+      for (const f of flats) {
+        const distance = Math.hypot(x - f.x, z - f.z) - f.radius;
+        if (distance < f.fade) v = f.height + (v - f.height) * Math.max(0, distance / f.fade);
+      }
       return Math.max(0, Math.min(v, (toWater(x, z) - shore - cell) * bank), ...summits.map((s) => s.height * Math.max(0, 1 - (Math.hypot(x - s.x, z - s.z) / s.reach) ** s.sharp)));
     });
   });

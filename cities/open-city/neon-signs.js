@@ -39,6 +39,16 @@ function createAtlas({ tall = TALL, wide = WIDE, font = FONT }) {
   tall.forEach(([text, back, ink], i) => {
     const x = (i % COLUMNS) * CELL, y = Math.floor(i / COLUMNS) * H;
     panel(x, y, CELL, H, back, ink);
+    // Thai combining marks must stay attached to their consonants; keep the whole word together.
+    if (/[\u0e00-\u0e7f]/.test(text)) {
+      ctx.save();
+      ctx.translate(x + CELL / 2, y + H / 2);
+      ctx.rotate(Math.PI / 2);
+      ctx.font = `900 105px ${font}`;
+      ctx.fillText(text, 0, 0, H - 56);
+      ctx.restore();
+      return;
+    }
     const letters = [...text], room = (H - 60) / letters.length, size = Math.min(170, room * 0.94);
     ctx.font = `900 ${size}px ${font}`;
     letters.forEach((c, k) => ctx.fillText(c, x + CELL / 2, y + 34 + room * (k + 0.5), CELL - 50));
@@ -49,7 +59,7 @@ function createAtlas({ tall = TALL, wide = WIDE, font = FONT }) {
     ctx.rotate(Math.PI / 2);
     panel(-H / 2, -CELL / 2, H, CELL, back, ink);
     ctx.font = `900 92px ${font}`;
-    ctx.fillText(text, 0, -26, H - 60);
+    ctx.fillText(text, 0, latin ? -26 : 0, H - 60);
     ctx.font = '800 44px sans-serif';
     ctx.fillText(latin, 0, 64, H - 70);
     ctx.restore();

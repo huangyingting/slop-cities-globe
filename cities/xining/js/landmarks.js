@@ -1,17 +1,37 @@
 import * as THREE from 'three/webgpu';
-import { box, cylinder, mesh, tube } from '../../open-city/modelling.js';
+import { beam, box, cylinder, mesh, tube } from '../../open-city/modelling.js';
 import { placeLandmarks, surface } from '../../open-city/landmarks.js';
 import { prism, round, towerSkin } from '../../open-city/towers.js';
 
 function theatre(g, p) {
-  const shell = (r) => round(64, r).map(([x, z]) => [x, z * 1.73]);
-  prism(g, p.glass, [[0, shell(37)], [23, shell(43)]], { smooth: true, roof: p.steel });
-  for (let i = 0; i < 7; i++) {
-    const rim = shell(44 - i * 0.95);
-    tube(g, p.steel, [...rim, rim[0]].map(([x, z]) => [x, 16 + 2 * i + 6 * Math.sin(z / 24) - Math.abs(z) * 0.09, z]), 1.25, 80);
+  // CADG's two inward-sloping halls flank an east-west glazed foyer.
+  const lobby = round(48, 1).map(([x, z]) => [x * 36, z * 34]);
+  prism(g, p.glass, [[0, lobby], [18, lobby]], { roof: p.steel, smooth: true });
+  for (const [cx, cz, w, d, h] of [[-3, -43, 48, 42, 30], [7, 43, 39, 39, 25]]) {
+    const at = (a, t, offset = 0) => [cx + (w * (1 - t * 0.14) + offset) * Math.cos(a), h * t, cz + (d * (1 - t * 0.14) + offset) * Math.sin(a)];
+    const plan = (t) => round(64, 1).map((_, i) => {
+      const [x, , z] = at(i * Math.PI / 32, t);
+      return [x, z];
+    });
+    prism(g, p.glass, [[0, plan(0)], [h, plan(1)]], { roof: p.steel, smooth: true });
+    for (let i = 0; i < 96; i++) {
+      const a = i * Math.PI / 48;
+      beam(g, p.steel, at(a, 0), at(a, 1), i % 8 < 5 ? 0.87 : 0.23);
+    }
+    for (let i = 0; i < 5; i++) {
+      const points = Array.from({ length: 65 }, (_, k) => at(k * Math.PI / 32, (i + k / 64) / 5, 0.85));
+      tube(g, p.steel, points, 1.12, 64);
+    }
+    cylinder(g, p.blue, cx, h, cz, 13, 14, 0.8, 40).scale.x = 1.5;
+    for (let i = -4; i <= 4; i++) box(g, p.steel, cx + i * 4, h + 0.8, cz, 0.26, 0.3, 26 - i * i * 0.6);
   }
-  box(g, p.steel, 0, 23, -19, 36, 9, 43);
-  for (let i = 0; i < 8; i++) box(g, p.stone, 0, i * 0.24, 68 - i, 45, 0.24, 21 - i);
+  for (let i = 0; i < 18; i++) box(g, p.stone, -43 + i * 0.5, i * 0.21, 0, 23 - i, 0.22, 36 - i * 0.35);
+  box(g, p.blue, -34, 3.78, 0, 5, 4.4, 24);
+  box(g, p.steel, -37, 8.18, 0, 12, 0.45, 29);
+  for (let z = -12; z <= 12; z += 3) {
+    box(g, p.steel, -36.55, 3.78, z, 0.22, 4.4, 0.18);
+    if (z % 6 === 0) cylinder(g, p.steel, -41, 3, z, 0.16, 0.16, 5.18);
+  }
 }
 
 function museum(g, p) {
@@ -37,7 +57,7 @@ function science(g, p) {
 
 export function buildLandmarks(scene, config) {
   return placeLandmarks(scene, config, [
-    [theatre, 36.645881, 101.717026, 0, [[0, 0, 36, 65, 32]]],
+    [theatre, 36.645881, 101.717026, 0, [[-3, -43, 42, 37, 31], [7, 43, 34, 34, 26], [0, 0, 36, 12, 18], [-45, 0, 9, 18, 3.8]]],
     [museum, 36.630325, 101.75399, 0.89, [[0, 0, 61, 25, 28]]],
     [science, 36.646979, 101.711723, 0.44, [[0, 0, 74, 29, 21], [25, 0, 19, 19, 39, 21]]]
   ], {

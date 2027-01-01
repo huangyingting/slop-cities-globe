@@ -3,6 +3,7 @@ export default {
   origin: { lat: 36.635, lon: 101.74, label: 'Wusi West Road' },
   detail: [36.611, 101.704, 36.657, 101.791],
   margin: 0.002, sidewalk: 4, strip: 4, driveSide: 'right',
+  fillGaps: true,
   elevation: { source: 'terrarium', zoom: 15, sea: 2240, smooth: 3, credit: 'Mapzen terrain tiles' },
   trees: { shape: 'plane', shapes: { Pinus: 'conifer', Picea: 'conifer' } },
   districts: [
@@ -19,8 +20,8 @@ export default {
     { id: 'qilin', name: 'Qilin Bay', at: [36.6215, 101.769] }
   ],
   landmarks: [
-    { id: 'theatre', hide: [946227177] },
-    { id: 'museum', hide: [55574906] },
-    { id: 'science', hide: [1175886235] }
+    { id: 'theatre', hide: [946227177], at: [36.645881, 101.717026], r: 89 },
+    { id: 'museum', hide: [55574906], at: [36.630325, 101.75399], r: 66 },
+    { id: 'science', hide: [1175886235], at: [36.646979, 101.711723], r: 80 }
   ]
 };

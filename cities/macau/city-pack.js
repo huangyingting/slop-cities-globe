@@ -35,7 +35,8 @@ export const CITY_PACK = cityCentre({
   },
   boats: [{ model: harbourFerry, speed: 7, count: 2, path: thereAndBack([[22.19, 113.572], [22.181, 113.575], [22.171, 113.58]], 46) }],
   views: [
-    { id: 'lisboa', name: 'Grand Lisboa', fov: 48, from: [22.193102, 113.541105, 174], to: [22.190997, 113.543371, 99] },
+    { id: 'lisboa', name: 'Grand Lisboa', fov: 51, from: [22.193102, 113.541105, 174], to: [22.190997, 113.543371, 122] },
+    { id: 'parisian', name: 'Cotai Strip', fov: 50, from: [22.1454, 113.56372, 92], to: [22.143582, 113.562831, 74] },
     { id: 'tower', name: 'Macau Tower', fov: 49, from: [22.1763, 113.534, 172], to: [22.179809, 113.536797, 146] },
     { id: 'paul', name: 'Ruins of St. Paul’s', fov: 47, from: [22.19708, 113.54083, 13], to: [22.197457, 113.54086, 12] }
   ],

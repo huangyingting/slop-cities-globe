@@ -19,6 +19,7 @@ export type City = {
 
 const wsf = { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' };
 const terrain = { name: 'Mapzen terrain tiles', url: 'https://registry.opendata.aws/terrain-tiles/' };
+const gloBfp = { name: '3D-GloBFP, Che et al. (CC BY 4.0)', url: 'https://doi.org/10.5281/zenodo.12674244' };
 
 export const CITIES: City[] = [
   {
@@ -34,7 +35,7 @@ export const CITIES: City[] = [
   {
     id: 'shanghai', name: 'Shanghai', country: 'China', lat: 31.239, lon: 121.4857, osm: true,
     text: 'The Bund and the towers of Lujiazui across the Huangpu, tea by the Yu Garden, and lane houses under plane trees.',
-    data: [{ name: '3D-GloBFP, Che et al. (CC BY 4.0)', url: 'https://doi.org/10.5281/zenodo.12674244' }, { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
+    data: [gloBfp, wsf]
   },
   {
     id: 'london', name: 'London', country: 'United Kingdom', lat: 51.508, lon: -0.11, osm: true,
@@ -138,17 +139,20 @@ export const CITIES: City[] = [
   {
     id: 'guangzhou', name: 'Guangzhou', country: 'China', lat: 23.12, lon: 113.3192, osm: true,
     text: 'Look across the Pearl River from the twisting lattice of Canton Tower to the twin skylines of Zhujiang New Town.',
-    credit: { name: 'dearfaint', url: 'https://github.com/dearfaint/slop-guangzhou' }
+    credit: { name: 'dearfaint', url: 'https://github.com/dearfaint/slop-guangzhou' },
+    data: [gloBfp]
   },
   {
     id: 'wuhan', name: 'Wuhan', country: 'China', lat: 30.566, lon: 114.292, osm: true,
     text: 'Discover the old customs house in Hankou, the Yangtze River Bridge and the layered roofs of Yellow Crane Tower.',
-    credit: { name: 'LightYearZh', url: 'https://github.com/LightYearZh/slop-wuhan' }
+    credit: { name: 'LightYearZh', url: 'https://github.com/LightYearZh/slop-wuhan' },
+    data: [terrain, gloBfp]
   },
   {
     id: 'xining', name: 'Xining', country: 'China', lat: 36.64562, lon: 101.71678, osm: true,
     text: 'Explore the high valley of Xining, from Qinghai Grand Theatre in Haihu to Xinning Square and Qilin Bay.',
-    credit: { name: 'Liuzr-523', url: 'https://github.com/Liuzr-523/slop-xining' }, data: [terrain]
+    credit: { name: 'Liuzr-523', url: 'https://github.com/Liuzr-523/slop-xining' },
+    data: [terrain, gloBfp]
   },
   {
     id: 'seoul', name: 'Seoul', country: 'South Korea', lat: 37.51, lon: 127.061, osm: true,

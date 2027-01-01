@@ -25,6 +25,8 @@ export const CITY_PACK = cityCentre({
   views: [
     { id: 'canton', name: 'Canton Tower', fov: 52, from: [23.1029, 113.316, 297], to: [23.109018, 113.319145, 256] },
     { id: 'axis', name: 'Huacheng Square', fov: 54, from: [23.113, 113.3192, 211], to: [23.1202, 113.3192, 180] },
+    { id: 'opera', name: 'Opera House', fov: 50, from: [23.1163, 113.3187, 98], to: [23.117781, 113.317111, 21] },
+    { id: 'museum', name: 'Guangdong Museum', fov: 50, from: [23.11656, 113.32032, 66], to: [23.117415, 113.321423, 21] },
     { id: 'pearl', name: 'Pearl River', fov: 47, from: [23.1101, 113.311, 32], to: [23.1113, 113.321, 135] }
   ],
   drone: { radius: 840, height: 406 }, flight: [23.112, 113.327, 341]

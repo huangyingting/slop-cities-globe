@@ -18,11 +18,13 @@ export default {
     { id: 'tower', name: 'Macau Tower', at: [22.179809, 113.536797] },
     { id: 'senado', name: 'Senado Square', at: [22.193, 113.54] },
     { id: 'taipa', name: 'Taipa Village', at: [22.153, 113.557] },
-    { id: 'cotai', name: 'Cotai Strip', at: [22.146, 113.563] }
+    { id: 'cotai', name: 'Cotai Strip', at: [22.146, 113.563] },
+    { id: 'parisian', name: 'Parisian Eiffel Tower', at: [22.143582, 113.562831], view: [22.1447, 113.5634] }
   ],
   landmarks: [
     { id: 'lisboa', hide: [192182404, 192182405] },
     { id: 'paul', hide: [192183185] },
-    { id: 'tower', at: [22.179809, 113.536797], r: 24 }
+    { id: 'tower', at: [22.179809, 113.536797], r: 24 },
+    { id: 'parisian', at: [22.143582, 113.562831], r: 36 }
   ]
 };

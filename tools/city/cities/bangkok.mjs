@@ -14,12 +14,13 @@ export default {
   places: [
     { id: 'maha', name: 'King Power Mahanakhon', at: [13.723355, 100.528224], view: [13.724, 100.531] },
     { id: 'baiyoke', name: 'Baiyoke Tower II', at: [13.754552, 100.540399] },
-    { id: 'asok', name: 'Asok Junction', at: [13.737, 100.56] },
+    { id: 'asok', name: 'Asok BTS Station', at: [13.737037, 100.560379] },
     { id: 'siam', name: 'Siam Square', at: [13.745, 100.534] },
     { id: 'lumpini', name: 'Lumphini Park', at: [13.73, 100.54] },
     { id: 'erawan', name: 'Erawan Shrine', at: [13.74429, 100.54039] }
   ],
   landmarks: [
+    { id: 'asok', hide: [157656702] },
     { id: 'baiyoke', at: [13.754552, 100.540399], r: 27 },
     { id: 'erawan', at: [13.74429, 100.54039], r: 5 }
   ]
