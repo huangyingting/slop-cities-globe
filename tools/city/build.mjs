@@ -196,8 +196,10 @@ export async function buildCity(cityOrId, { out, data } = {}) {
   log(`${pieces.length} street pieces between junctions; ${roads.length} at-grade carriageway segments bound blocks`);
 
   // --- Blocks (1 m) ------------------------------------------------------------------------------------------------------
+  // Tree placement checks mapped footprints directly. Only generated buildings need the lot subdivision.
+  const mappedBuildings = fs.existsSync(path.join(dir, 'osm_buildings.json'));
   const { blocks: all, raster: R, labels: lab } = extractBlocks({
-    x0: X0, z0: Z0, x1: X1, z1: Z1, res: 1, sidewalk: city.sidewalk, roads, lawns: true, log,
+    x0: X0, z0: Z0, x1: X1, z1: Z1, res: 1, sidewalk: city.sidewalk, roads, lawns: true, lots: !mappedBuildings, log,
     fillLand: (r) => {
       for (let j = 0; j < r.h; j++) {
         const jj = Math.floor((r.z0 + j + 0.5 - land.z0) / land.res);
@@ -211,7 +213,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
   });
   const blocks = all.filter((b) => pointInRing(...centroid(b.poly), fetched));
   for (const b of blocks) if (!b.rect) b.poly = smoothStairs(b.poly);
-  log(`${blocks.length} blocks (${blocks.filter((b) => b.rect).length} rectangular, ${blocks.filter((b) => b.frames).length} with frontage frames, ${blocks.filter((b) => !b.rects.length).length} without lots)`);
+  log(`${blocks.length} blocks inside the fetched area (${blocks.filter((b) => b.rect).length} rectangular)`);
 
   // --- Parks -------------------------------------------------------------------------------------------------------------
   const parks = [];
@@ -298,7 +300,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
   let buildings = null;
   const minarets = [];
   const groundFootprints = []; // rings standing on the ground (trees can't grow there)
-  if (fs.existsSync(path.join(dir, 'osm_buildings.json'))) {
+  if (mappedBuildings) {
     const LEVEL = 3.2;
     const levelsOf = (t) => num(t['building:levels']);
     const districtStyle = (x, z) => {

@@ -131,6 +131,36 @@ export const CITIES: City[] = [
     credit: { name: 'mesantelli', url: 'https://msantelli.github.io/slop-buenosaires/' }, data: [wsf]
   },
   {
+    id: 'macau', name: 'Macau', country: 'China', lat: 22.1895, lon: 113.5458, osm: true,
+    text: 'From the stone façade of St. Paul’s to the golden Grand Lisboa, then across the water to Taipa and Cotai.',
+    data: [terrain]
+  },
+  {
+    id: 'guangzhou', name: 'Guangzhou', country: 'China', lat: 23.12, lon: 113.3192, osm: true,
+    text: 'Look across the Pearl River from the twisting lattice of Canton Tower to the twin skylines of Zhujiang New Town.',
+    credit: { name: 'dearfaint', url: 'https://github.com/dearfaint/slop-guangzhou' }
+  },
+  {
+    id: 'wuhan', name: 'Wuhan', country: 'China', lat: 30.566, lon: 114.292, osm: true,
+    text: 'Discover the old customs house in Hankou, the Yangtze River Bridge and the layered roofs of Yellow Crane Tower.',
+    credit: { name: 'LightYearZh', url: 'https://github.com/LightYearZh/slop-wuhan' }
+  },
+  {
+    id: 'xining', name: 'Xining', country: 'China', lat: 36.64562, lon: 101.71678, osm: true,
+    text: 'Explore the high valley of Xining, from Qinghai Grand Theatre in Haihu to Xinning Square and Qilin Bay.',
+    credit: { name: 'Liuzr-523', url: 'https://github.com/Liuzr-523/slop-xining' }, data: [terrain]
+  },
+  {
+    id: 'seoul', name: 'Seoul', country: 'South Korea', lat: 37.51, lon: 127.061, osm: true,
+    text: 'Follow Teheran-ro through Gangnam and fly over the Olympic Stadium to Lotte World Tower in Jamsil.',
+    credit: { name: 'edumgt', url: 'https://github.com/edumgt/Slop-Seoul' }, data: [terrain]
+  },
+  {
+    id: 'bangkok', name: 'Bangkok', country: 'Thailand', lat: 13.74, lon: 100.548, osm: true,
+    text: 'Take a colourful taxi along Sukhumvit Road beneath the Skytrain, from the towers of Siam to Asok.',
+    credit: { name: 'olivalcf', url: 'https://github.com/olivalcf/slop-bangkok' }
+  },
+  {
     id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6595, lon: 139.7005, osm: true, blossom: 0.4,
     text: 'Shibuya’s crossing to the towers of Shinjuku, under neon and power lines, with green trains running through.',
     data: [{ name: 'Project PLATEAU, MLIT Japan (CC BY 4.0)', url: 'https://www.mlit.go.jp/plateau/' }]

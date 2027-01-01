@@ -103,13 +103,17 @@ const Z = new THREE.Vector3(0, 0, 1);
 
 type PinsProps = { cities: City[]; selectedId: string; onSelect: (id: string) => void; onHover: (hover: Hover) => void };
 
+// Spread Pearl River Delta markers without changing the cities' camera or weather coordinates.
+const pinOffsets: Record<string, [number, number]> = {
+  guangzhou: [0.9, -1.1], shenzhen: [1.35, 0.95], macau: [-0.95, -1.3], 'hong-kong': [-1.15, 0.95]
+};
+
 function Pins({ cities, selectedId, onSelect, onHover }: PinsProps) {
   const camera = useThree((state) => state.camera);
   const ring = useRef<THREE.Mesh>(null);
   const pins = useMemo(() => cities.map((city) => {
-    // Separate neighbouring pins by one marker diameter without moving the camera target.
-    const offset = city.id === 'shenzhen' ? 1.1 : city.id === 'hong-kong' ? -1.1 : 0;
-    const position = toVector(city.lat + offset, city.lon, 1.004);
+    const [lat, lon] = pinOffsets[city.id] ?? [0, 0];
+    const position = toVector(city.lat + lat, city.lon + lon, 1.004);
     return { city, position, facing: new THREE.Quaternion().setFromUnitVectors(Z, position.clone().normalize()) };
   }), [cities]);
   const isVisible = (p: THREE.Vector3) => p.dot(camera.position) > 1; // not beyond the horizon

@@ -100,7 +100,7 @@ function nearestEdgeSearch(edges, x0, z0, w, h) {
 // `roads` are capsules { x0, z0, x1, z1, r } (r: half the curb-to-curb width) cut out of it, `sidewalk` the property line's
 // distance in from the curb. Returns the blocks, the raster and its labels (block.label) for later per-block lookups.
 // With `lawns`, every block also gets the outlines of the land inside its property line (block.lawns: rings).
-export function extractBlocks({ x0: X0, z0: Z0, x1: X1, z1: Z1, res: RES = 1, sidewalk: SIDEWALK, fillLand, roads, lawns = false, log = () => {} }) {
+export function extractBlocks({ x0: X0, z0: Z0, x1: X1, z1: Z1, res: RES = 1, sidewalk: SIDEWALK, fillLand, roads, lawns = false, lots = true, log = () => {} }) {
   const R = new Raster(X0, Z0, X1, Z1, RES);
   fillLand(R);
   const W = R.w, H = R.h, D = R.d;
@@ -331,8 +331,8 @@ export function extractBlocks({ x0: X0, z0: Z0, x1: X1, z1: Z1, res: RES = 1, si
     if (ringArea(poly) > 0) poly.reverse();
     const bw = (c.i1 - c.i0 + 1) * RES, bd = (c.j1 - c.j0 + 1) * RES;
     const rectness = area / (bw * bd);
-    const { rects, propArea, covered } = area >= 300 ? lotRects(c) : { rects: [], propArea: 0, covered: 0 };
-    const frames = rectness <= 0.985 && area >= 300 ? blockFrames(c, poly) : null;
+    const { rects, propArea, covered } = lots && area >= 300 ? lotRects(c) : { rects: [], propArea: 0, covered: 0 };
+    const frames = lots && rectness <= 0.985 && area >= 300 ? blockFrames(c, poly) : null;
     blocks.push({
       id: blocks.length,
       label: c.id,
@@ -360,8 +360,8 @@ export function extractBlocks({ x0: X0, z0: Z0, x1: X1, z1: Z1, res: RES = 1, si
       b.lawns.push(ring);
     }
   }
-  log(`${blocks.length} blocks (${blocks.filter((b) => b.rect).length} rectangular, ${blocks.filter((b) => !b.rects.length).length} without lots); ${small} specks dropped`);
-  log(`${blocks.filter((b) => b.frames).length} irregular blocks with frontage frames (${blocks.reduce((t, b) => t + (b.frames ? b.frames.length : 0), 0)} frames)`);
+  log(`${blocks.length} blocks; ${small} specks dropped`);
+  if (lots) log(`${blocks.filter((b) => b.frames).length} irregular blocks with frontage frames (${blocks.reduce((t, b) => t + (b.frames ? b.frames.length : 0), 0)} frames)`);
   return { blocks, raster: R, labels: lab };
 }
 

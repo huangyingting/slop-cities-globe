@@ -28,6 +28,8 @@ const TARIFFS = {
   shanghai: ['¥', 14, 2.7, 1], chicago: ['$', 3.25, 1.4, 0.25], istanbul: ['₺', 55, 37, 1], rio: ['R$', 6.2, 3.1, 0.1],
   shenzhen: ['¥', 10, 2.6, 1], taipei: ['NT$', 85, 25, 5], auckland: ['NZ$', 4, 3.2, 0.1],
   dubai: ['AED ', 5, 2.2, 0.5], nairobi: ['KSh ', 150, 55, 10], toronto: ['C$', 4.25, 1.75, 0.25], 'buenos-aires': ['AR$', 1800, 900, 100],
+  macau: ['MOP ', 21, 8, 1], guangzhou: ['¥', 12, 2.6, 1], wuhan: ['¥', 10, 2.4, 1],
+  xining: ['¥', 8, 1.6, 1], seoul: ['₩', 4800, 760, 100], bangkok: ['฿', 35, 6.5, 1],
   seattle: ['$', 5, 1.9, 0.1], 'san-francisco': ['$', 4.2, 2, 0.05], tokyo: ['¥', 500, 390, 10]
 };
 const tariffOf = (id) => {
