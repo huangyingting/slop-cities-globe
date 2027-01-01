@@ -17,11 +17,11 @@ export function fleet({ title, emblem, paint, stripe, plates, bg = '#f7f7ef', in
   };
 }
 
-export function streets(background, species, share) {
+export function streets(background, species, share, localFurniture = []) {
   return {
     lamps: { color: 0x434c51, mastFrom: 13 }, housing: 0x222629,
     sign: { background, ink: '#ffffff' }, parking: { from: 8.6, share: 0.38 },
-    streetTrees: { species, share: { generic: share, housing: share, houses: share, midrise: share, offices: share, 'glass-towers': share * 0.8, neon: 0.3 } },
+    streetTrees: { species, share: { generic: share, housing: share, houses: share, midrise: share, offices: share, brick: share * 0.8, 'glass-towers': share * 0.8, neon: 0.3 } },
     parkTrees: { density: 0.48, species: [...species, 'evergreen', 'conifer'] },
     furniture: [
       { geometry: bin(0x405658), share: 0.08, half: 0.3, height: 1 },
@@ -29,7 +29,8 @@ export function streets(background, species, share) {
       { geometry: bikeRack, share: 0.04, half: 0.9, height: 0.9 },
       { geometry: planter({ tub: 0x878986, leaf: 0x487445, flower: 0xd64b81 }), share: 0.05, half: 0.55, height: 1 },
       { geometry: bollards(0x535658, 0xe5e6de), share: 0.03, half: 0.85, height: 0.95 },
-      { geometry: busShelter({ frame: 0x556069, roof: 0x305478 }), share: 0.02, half: 1.9, height: 2.6 }
+      { geometry: busShelter({ frame: 0x556069, roof: 0x305478 }), share: 0.02, half: 1.9, height: 2.6 },
+      ...localFurniture
     ]
   };
 }

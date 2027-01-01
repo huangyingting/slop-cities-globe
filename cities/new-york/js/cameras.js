@@ -15,12 +15,12 @@ export const CAMERA_PRESETS = [
     }
   },
   {
-    id: 'fifthAve', name: '5th Ave & Empire State', category: 'scenic', fov: 48,
+    id: 'fifthAve', name: '5th Ave & Empire State', category: 'scenic', fov: 51,
     place(elapsed, position, lookAt) {
-      // 5th Avenue & 42nd St looking South down the 5th Ave canyon toward the Empire State Building
+      // Above Fifth Avenue, clear of the towers between Bryant Park and 34th Street.
       const sway = Math.sin(elapsed * 0.25) * 1.8;
-      position.set(0.0 + sway, 6.5, -20.0);
-      lookAt.set(-60.0, 150.0, 686.0);
+      position.set(sway, 246, 146);
+      lookAt.set(-60, 242, 686);
     }
   },
   {

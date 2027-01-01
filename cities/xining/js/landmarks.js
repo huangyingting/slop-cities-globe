@@ -41,7 +41,15 @@ function museum(g, p) {
     box(g, p.red, s * 42, 20, 0, 40, 2, 51);
   }
   box(g, p.blue, 0, 0, -4, 48, 25, 42);
-  for (let i = -4; i <= 4; i++) cylinder(g, p.stone, i * 5, 0, 22, 1, 1, 24);
+  for (let i = 0; i < 10; i++) box(g, p.stone, 0, 0.1 + i * 0.16, 26 - i * 0.55, 46, 0.17, 2);
+  box(g, p.stone, 0, 0, 19, 46, 1.7, 5);
+  for (let i = -4; i <= 4; i++) {
+    cylinder(g, p.stone, i * 5, 0, 22, 1, 1, 24);
+    for (const y of [1.7, 23]) cylinder(g, p.stone, i * 5, y, 22, 1.4, 1.4, 0.8);
+    box(g, p.steel, i * 5, 1.7, 17.1, 0.16, 22.3, 0.3);
+  }
+  for (const y of [6, 12, 18]) box(g, p.steel, 0, y, 17.1, 46, 0.22, 0.3);
+  box(g, p.red, 0, 6.2, 19, 21, 0.6, 4);
   box(g, p.stone, 0, 24, 0, 53, 3, 53);
   box(g, p.red, 0, 27, 0, 55, 1.5, 55);
 }

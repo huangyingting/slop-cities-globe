@@ -2,6 +2,7 @@ import { FOLLOW_CAMERAS } from '../../engine/city/cameras.js';
 import { createOpenCity } from '../open-city/pack.js';
 import { dayOf } from '../open-city/lighting.js';
 import { fleet, streets, finishes, suburbs } from '../open-city/pacific.js';
+import { cafeTables, coffeeCart } from '../open-city/furniture.js';
 import { harbourFerry, sloop, thereAndBack } from '../open-city/boats.js';
 import { scenic, orbit } from '../open-city/scenic.js';
 import { GEO } from './js/geodata.js';
@@ -20,7 +21,10 @@ const lighting = dayOf(
 );
 const looks = {
   palettes: { ...finishes, brickShare: 0.36, airConditioners: 0.04, pitchedShare: 0.9 },
-  street: streets('#20528a', ['evergreen', 'plane', 'raintree', 'conifer', 'evergreen'], 0.55),
+  street: streets('#20528a', ['evergreen', 'plane', 'raintree', 'conifer', 'evergreen'], 0.55, [
+    { geometry: cafeTables, share: 0.025, half: 1.4, height: 0.9, styles: { midrise: 0.065, houses: 0 } },
+    { geometry: coffeeCart, share: 0.016, half: 0.9, height: 2.8, styles: { houses: 0 } }
+  ]),
   outline: {
     ...suburbs, density: 0.55, green: 0.58, house: { height: [4, 10], width: [10, 18], depth: [9, 15] },
     coasts: [
@@ -40,7 +44,7 @@ const cameras = (project) => [
   ...FOLLOW_CAMERAS,
   scenic(project, { id: 'sky', name: 'Sky Tower', fov: 53, from: [-36.8524, 174.759, 251], to: [-36.84846, 174.76218, 159] }),
   scenic(project, { id: 'quay', name: 'Waitematā Harbour', fov: 46, from: [-36.836, 174.768, 90], to: [-36.847, 174.765, 92] }),
-  scenic(project, { id: 'bridge', name: 'Harbour Bridge', fov: 49, from: [-36.831, 174.752, 89], to: [-36.82918, 174.74661, 24] }),
+  scenic(project, { id: 'bridge', name: 'Harbour Bridge', fov: 49, from: [-36.8277, 174.7425, 64], to: [-36.82918, 174.74661, 24] }),
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 50, around: [-36.84846, 174.76218], radius: 810, height: 330, look: 105 })
 ];
 

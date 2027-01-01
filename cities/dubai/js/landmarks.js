@@ -34,7 +34,7 @@ function museum(g, p) {
   const pos = shell.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), y = pos.getY(i), r = Math.hypot(x, y);
-    pos.setXYZ(x * 1.62 + (33 - r) * 0.36, y + (33 - r) * 0.25, pos.getZ(i) * 2);
+    pos.setXYZ(i, x * 1.62 + (33 - r) * 0.36, y + (33 - r) * 0.25, pos.getZ(i) * 2);
   }
   shell.computeVertexNormals();
   mesh(g, shell, p.silver, 0, 44, 0);
@@ -51,6 +51,10 @@ function museum(g, p) {
 function frame(g, p) {
   box(g, p.gold, 0, 0, 0, 84, 10, 15);
   box(g, p.gold, 0, 140, 0, 84, 10, 15);
+  for (const z of [-7.55, 7.55]) {
+    box(g, p.dark, 0, 142, z, 72, 5, 0.2);
+    for (let x = -36; x <= 36; x += 3) box(g, p.gold, x, 142, z, 0.25, 5, 0.4);
+  }
   for (const s of [-1, 1]) {
     box(g, p.gold, s * 36.5, 10, 0, 11, 130, 15);
     for (const z of [-7.55, 7.55]) {

@@ -45,7 +45,7 @@ const cameras = (project) => [
   ...FOLLOW_CAMERAS,
   scenic(project, { id: 'eiffel', name: 'Eiffel Tower', fov: 56, from: [48.8620, 2.2885, 26], to: [48.8584, 2.2945, 130], sway: 10 }),
   scenic(project, { id: 'seine', name: 'The Seine', fov: 50, from: [48.8640, 2.3165, 9], to: [48.8620, 2.2960, 70], sway: 6 }),
-  scenic(project, { id: 'notredame', name: 'Notre-Dame', fov: 50, from: [48.8522, 2.3462, 16], to: [48.8530, 2.3497, 36], sway: 6 }),
+  scenic(project, { id: 'notredame', name: 'Notre-Dame', fov: 48, from: [48.85355, 2.34764, 26], to: [48.85296, 2.34990, 36], sway: 3 }),
   scenic(project, { id: 'champs', name: 'Champs-Élysées', fov: 44, from: [48.8662, 2.3190, 34], to: [48.8736, 2.2954, 26], sway: 4 }),
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 50, around: [48.8625, 2.3130], radius: 1300, height: 380, look: 40 })
 ];

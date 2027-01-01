@@ -52,6 +52,12 @@ function sail(g, p, { x = 0, z, y, h, w, back, lean, way = 1 }) {
     for (let j = 0; j < N; j++) {
       const [q, t] = [grid[N][j], grid[N][j + 1]];
       const inset = (v) => V(v.x * 0.96, v.y * 0.96, v.z - 2.2);
+      const world = (v) => [x + way * s * v.x, y + v.y, z + way * v.z];
+      beam(g, p.rib, world(q), world(t), 0.26);
+      if (j && j % 2 === 0) {
+        const edge = inset(q);
+        beam(g, p.steel, world(edge), world(V(0, edge.y, edge.z + 1.6)), 0.11);
+      }
       put(glass, inset(q), s); put(glass, inset(t), s); put(glass, V(0, inset(t).y, inset(t).z + 1.6), s);
       put(glass, inset(q), s); put(glass, V(0, inset(t).y, inset(t).z + 1.6), s); put(glass, V(0, inset(q).y, inset(q).z + 1.6 * (j ? 1 : 0)), s);
     }

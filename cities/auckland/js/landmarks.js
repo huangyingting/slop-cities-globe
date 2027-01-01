@@ -13,6 +13,12 @@ function skyTower(g, p) {
     [202, 22, 6, 6, p.stone], [224, 12, 8, 6, p.glass], [236, 6, 11, 4, p.light],
     [242, 48, 3, 2, p.steel], [290, 20, 1.6, 1, p.stone], [310, 18, 0.7, 0.35, p.light]
   ]) cylinder(g, mat, 0, y, 0, top, base, h, 40);
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16, c = Math.cos(a), s = Math.sin(a);
+    beam(g, p.steel, [15 * c, 187, 15 * s], [17 * c, 194, 17 * s], 0.13);
+    beam(g, p.steel, [16 * c, 196, 16 * s], [8 * c, 202, 8 * s], 0.15);
+    if (i % 2 === 0) beam(g, p.stone, [7 * c, 159, 7 * s], [12 * c, 182, 12 * s], 0.35);
+  }
 }
 
 function ferryBuilding(g, p) {
@@ -23,6 +29,11 @@ function ferryBuilding(g, p) {
       box(g, p.glass, i * 4, y, s * 13, 2.25, y === 1 ? 4.7 : 2.7, 0.5);
     box(g, p.sand, 0, 0, 9 * s, 10, 27, 10);
     cylinder(g, p.light, 0, 21, 14.1 * s, 2, 2, 0.4).rotation.x = Math.PI / 2;
+    for (const [x, y] of [[-0.98, 21.86], [1.33, 22]]) beam(g, p.steel, [0, 21.2, 14.4 * s], [x, y, 14.4 * s], 0.1);
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      box(g, p.steel, 1.72 * Math.sin(a), 21.04 + 1.72 * Math.cos(a), 14.35 * s, 0.14, 0.3, 0.12).rotation.z = -a;
+    }
     cylinder(g, p.tile, 0, 27, 9 * s, 1, 8, 8, 4).rotation.y = Math.PI / 4;
   }
 }
@@ -47,7 +58,8 @@ function truss(g, p) {
       beam(g, p.steel, [x, 0, z], [x, h, z], 0.52);
       if (z === 288) continue;
       beam(g, p.steel, [x, h, z], [x, height(z + 18), z + 18], 0.85);
-      beam(g, p.steel, [x, h, z], [x, 0, z + 18], 0.45);
+      beam(g, p.steel, [x, h, z], [-x, height(z + 18), z + 18], 0.32);
+      beam(g, p.steel, [x, z < 0 ? h : 0, z], [x, z < 0 ? 0 : height(z + 18), z + 18], 0.45);
     }
   }
 }

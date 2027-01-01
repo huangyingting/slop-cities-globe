@@ -2,6 +2,7 @@ import { FOLLOW_CAMERAS } from '../../engine/city/cameras.js';
 import { createOpenCity } from '../open-city/pack.js';
 import { dayOf } from '../open-city/lighting.js';
 import { fleet, streets, finishes, suburbs } from '../open-city/pacific.js';
+import { cafeTables, kiosk } from '../open-city/furniture.js';
 import { scenic, orbit } from '../open-city/scenic.js';
 import { GEO } from './js/geodata.js';
 import { buildLandmarks } from './js/landmarks.js';
@@ -21,7 +22,10 @@ const lighting = dayOf(
 );
 const looks = {
   palettes: { ...finishes, brickShare: 0.53, airConditioners: 0.29, pitchedShare: 0.25, flat: [0xe3d6c1, 0xc8b99e, 0xe3c4ae, 0xdcd8cf] },
-  street: streets('#184b74', ['plane', 'locust', 'plane', 'evergreen', 'raintree'], 0.72),
+  street: streets('#184b74', ['plane', 'locust', 'plane', 'evergreen', 'raintree'], 0.72, [
+    { geometry: cafeTables, share: 0.045, half: 1.4, height: 0.9, styles: { brick: 0.09, midrise: 0.075 } },
+    { geometry: kiosk, share: 0.016, half: 1.3, height: 3 }
+  ]),
   outline: {
     ...suburbs, density: 0.86, green: 0.28,
     coasts: [[[-34.8, -58.65], [-34.41, -58.65], [-34.48, -58.47], [-34.572, -58.375], [-34.608, -58.345], [-34.67, -58.32], [-34.8, -58.18]]],

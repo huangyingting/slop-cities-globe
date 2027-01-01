@@ -113,7 +113,10 @@ function bean(g, p) {
     const along = 1 - x * x;
     // Hollowed from below, its ends curling down to the ground
     y = y * 0.62 + 0.3 * along - 0.02;
-    if (v.getY(i) < 0) y += 0.55 * Math.max(0, 1 - (x * 1.75) ** 2) * (1 - 0.55 * z * z) * -v.getY(i);
+    if (v.getY(i) < 0) {
+      const arch = Math.max(0, 1 - (x * 1.75) ** 2);
+      y += (0.55 * arch * (1 - 0.55 * z * z) - 0.36 * (1 - arch)) * -v.getY(i);
+    }
     v.setXYZ(i, x * 10, 3.9 + y * 6.3, z * 6.4);
   }
   s.computeVertexNormals();

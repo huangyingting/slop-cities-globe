@@ -2,6 +2,7 @@ import { FOLLOW_CAMERAS } from '../../engine/city/cameras.js';
 import { createOpenCity } from '../open-city/pack.js';
 import { dayOf } from '../open-city/lighting.js';
 import { fleet, streets, finishes, suburbs } from '../open-city/pacific.js';
+import { curbRailing, cafeTables } from '../open-city/furniture.js';
 import { scenic, orbit } from '../open-city/scenic.js';
 import { GEO } from './js/geodata.js';
 import { buildLandmarks } from './js/landmarks.js';
@@ -20,7 +21,10 @@ const lighting = dayOf(
 );
 const looks = {
   palettes: { ...finishes, brickShare: 0.03, airConditioners: 0.19, pitchedShare: 0.02, flat: [0xe4c99e, 0xeee2cd, 0xd7bf9e, 0xe5d3b7] },
-  street: streets('#14663d', ['palm', 'palm', 'evergreen', 'palm'], 0.55),
+  street: streets('#14663d', ['palm', 'palm', 'evergreen', 'palm'], 0.55, [
+    { geometry: curbRailing, share: 0.12, half: 0.2, height: 1.05 },
+    { geometry: cafeTables, share: 0.02, half: 1.4, height: 0.9, styles: { 'glass-towers': 0.05 } }
+  ]),
   outline: {
     ...suburbs, green: 0.04, density: 0.49, tints: [[0.88, 0.81, 0.7], [0.91, 0.86, 0.77], [0.76, 0.73, 0.7]],
     coasts: [[[25.06, 55.08], [25.19, 55.22], [25.24, 55.26], [25.28, 55.28], [25.35, 55.34], [25.33, 55.51], [25.04, 55.47]]],
@@ -30,7 +34,7 @@ const looks = {
 const cameras = (project) => [
   ...FOLLOW_CAMERAS,
   scenic(project, { id: 'downtown', name: 'Downtown Dubai', fov: 54, from: [25.19, 55.2803, 404], to: [25.19722, 55.274155, 360] }),
-  scenic(project, { id: 'museum', name: 'Museum of the Future', fov: 48, from: [25.2182, 55.2805, 55], to: [25.219106, 55.2818, 37] }),
+  scenic(project, { id: 'museum', name: 'Museum of the Future', fov: 48, from: [25.21995, 55.28052, 53], to: [25.219106, 55.2818, 37] }),
   scenic(project, { id: 'frame', name: 'Dubai Frame', fov: 51, from: [25.2336, 55.2996, 88], to: [25.235456, 55.300367, 72] }),
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 55, around: [25.19722, 55.274155], radius: 1020, height: 520, look: 320 })
 ];

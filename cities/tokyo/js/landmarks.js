@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { createCurtainWallMaterial } from '../../../engine/city/tsl-materials.js';
 import { drapeSurface } from '../../../engine/shared/terrain.js';
-import { mesh, box, cylinder, beam, canvasMaterial } from '../../open-city/modelling.js';
+import { mesh, box, cylinder, beam, tube, canvasMaterial } from '../../open-city/modelling.js';
 import { surface, placeLandmarks } from '../../open-city/landmarks.js';
 import { buildScreens } from '../../open-city/screens.js';
 
@@ -52,8 +52,14 @@ function gymnasium(g, p) {
         curve.push([x + sweep * s, 11 + (y - 11) * (1 - s) ** 1.9, side * (1.2 + out * s)]);
       }
       curves.push(curve);
+      if (k % 2 === 0) tube(g, p.steel, curve, 0.18, 14);
     }
     skin(g, roof, curves);
+    tube(g, p.steel, curves.map((c) => c.at(-1)), 0.45, 36);
+    for (const curve of curves) {
+      const [x, y, z] = curve.at(-1);
+      beam(g, p.concrete, [x, y, z], [x * 0.97, 0, z * 0.95], 0.5);
+    }
     skin(g, doubleSided(p.concrete), curves.map((c) => { const [x, y, z] = c[c.length - 1]; return [[x, y, z], [x * 0.97, 0, z * 0.95]]; }));
   }
   for (const s of [-1, 1]) {

@@ -4,6 +4,7 @@ export default {
   detail: [22.508, 113.931, 22.558, 114.073],
   margin: 0.003, sidewalk: 4.4, strip: 5, driveSide: 'right',
   heights: true,
+  fillGaps: true,
   trees: { shape: 'evergreen', shapes: { Arecaceae: 'palm', Ficus: 'raintree' } },
   districts: [
     { name: 'Futian CBD', at: [22.539, 114.056], r: 1500, style: 'glass-towers' },

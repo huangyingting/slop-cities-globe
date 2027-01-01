@@ -43,6 +43,7 @@ export default {
     { id: 'eiffel', at: [48.85837, 2.29448], r: 75 },
     { id: 'arc', at: [48.87379, 2.29503], r: 32 },
     { id: 'notredame', at: [48.85296, 2.34990], r: 58 },
+    { id: 'notredame-west-front', at: [48.85322, 2.34919], r: 28 },
     { id: 'pyramid', at: [48.86101, 2.33582], r: 20 },
     { id: 'obelisk', at: [48.86548, 2.32113], r: 8 },
     { id: 'dome', at: [48.85502, 2.31251], r: 26 }

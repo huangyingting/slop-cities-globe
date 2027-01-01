@@ -2,6 +2,7 @@ import { FOLLOW_CAMERAS } from '../../engine/city/cameras.js';
 import { createOpenCity } from '../open-city/pack.js';
 import { dayOf } from '../open-city/lighting.js';
 import { fleet, streets, finishes, suburbs } from '../open-city/pacific.js';
+import { marketStall, coffeeCart } from '../open-city/furniture.js';
 import { scenic, orbit } from '../open-city/scenic.js';
 import { GEO } from './js/geodata.js';
 import { buildLandmarks } from './js/landmarks.js';
@@ -20,7 +21,10 @@ const lighting = dayOf(
 );
 const looks = {
   palettes: { ...finishes, brickShare: 0.43, pitchedShare: 0.65, airConditioners: 0.12, block: [0xb97553, 0xe3cca6, 0xa48c79, 0xd1c7ac] },
-  street: streets('#176345', ['raintree', 'evergreen', 'plane', 'raintree', 'palm'], 0.74),
+  street: streets('#176345', ['raintree', 'evergreen', 'plane', 'raintree', 'palm'], 0.74, [
+    { geometry: marketStall, share: 0.045, half: 1.1, height: 2.4, styles: { midrise: 0.12, 'glass-towers': 0.01 } },
+    { geometry: coffeeCart, share: 0.015, half: 0.9, height: 2.8, styles: { offices: 0.035 } }
+  ]),
   outline: {
     ...suburbs, green: 0.59, density: 0.5,
     coasts: [[[-1.51, 36.58], [-1.04, 36.58], [-1.04, 37.07], [-1.51, 37.07]]],
@@ -30,7 +34,7 @@ const looks = {
 };
 const cameras = (project) => [
   ...FOLLOW_CAMERAS,
-  scenic(project, { id: 'square', name: 'City Square', fov: 50, from: [-1.29045, 36.82135, 184], to: [-1.288727, 36.82305, 99] }),
+  scenic(project, { id: 'square', name: 'City Square', fov: 45, from: [-1.29005, 36.82195, 128], to: [-1.288727, 36.82305, 53] }),
   scenic(project, { id: 'hill', name: 'Upper Hill', fov: 50, from: [-1.2973, 36.815, 239], to: [-1.300017, 36.813216, 179] }),
   scenic(project, { id: 'park', name: 'Across Uhuru Park', fov: 44, from: [-1.2902, 36.8156, 128], to: [-1.287, 36.821, 91] }),
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 48, around: [-1.288727, 36.82305], radius: 560, height: 310, look: 85 })

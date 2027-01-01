@@ -240,7 +240,11 @@ function towerBridge(g, p) {
     for (const face of [-1, 1]) {
       for (let i = -2; i <= 2; i++) for (const y of [15.6, 25, 34.4]) {
         box(g, p.shade, i * 3.6, y, z + face * 7.55, 1.7, 5.6, 0.16);
-        if (Math.abs(i) < 2) box(g, p.shade, face * 11.85, y, z + i * 3.8, 0.16, 5.6, 1.7);
+        if (Math.abs(i) < 2) {
+          box(g, p.shade, face * 11.85, y, z + i * 3.8, 0.16, 5.6, 1.7);
+          box(g, p.portland, face * 12, y, z + i * 3.8, 0.28, 5.6, 0.16);
+          box(g, p.portland, face * 12, y - 0.3, z + i * 3.8, 0.6, 0.3, 2.2);
+        }
       }
     }
     for (const x of [-11.4, 11.4]) for (const dz of [-7, 7]) {
@@ -264,6 +268,7 @@ function towerBridge(g, p) {
         beam(g, p.white, [x, 0.6, at], [x, y - 3.2 * Math.sin(t * Math.PI), at], 0.13);
       }
       box(g, p.blue, x, 0, z + s * 47, 0.5, 1.5, 78);
+      for (let i = 1; i < 16; i++) beam(g, p.white, [x, 1.5, z + s * (8 + i * 5)], [x, 0.2, z + s * (3 + i * 5)], 0.11);
     }
     box(g, p.stone, -10.4, 0, z + s * 88, 5, 15, 8);
     box(g, p.stone, 10.4, 0, z + s * 88, 5, 15, 8);

@@ -91,6 +91,7 @@ function mosque(g, p, { a, r, rise, sides = 4, court, minarets }) {
   // The court: a wall with little domes all round, a fountain in the middle
   if (court) {
     const z0 = a, z1 = a + court, w = a * 0.98, h = wall * 0.5;
+    box(g, p.pale, 0, -0.2, (z0 + z1) / 2, 2 * w, 0.32, court);
     for (const [x, z, sx, sz] of [[0, z1 - 3, w * 2, 6], [-w + 3, (z0 + z1) / 2, 6, court], [w - 3, (z0 + z1) / 2, 6, court], [0, z0 + 3, w * 2, 6]]) {
       box(g, p.stone, x, h * 0.62, z, sx, h * 0.38, sz);
       const outer = sx > sz ? [x, z + (z > (z0 + z1) / 2 ? sz / 2 - 0.4 : -100)] : [x + Math.sign(x) * (sx / 2 - 0.4), z];
@@ -247,7 +248,10 @@ function beyazit(g, p) {
 const bearing = (degrees) => { const a = (degrees * Math.PI) / 180; return Math.atan2(Math.sin(a), -Math.cos(a)); };
 const SITES = [
   [sofia, 41.00851, 28.98000, bearing(303), [[0, 0, 35, 37, 24], [0, 0, 18, 19, 45], [0, 43, 31, 7, 15]]],
-  [blue, 41.00523, 28.97690, bearing(324), [[0, 0, 26, 26, 30], [0, 73, 26, 3, 9], [-23, 51, 3, 25, 9], [23, 51, 3, 25, 9]]],
+  [blue, 41.00523, 28.97690, bearing(324), [
+    [0, 0, 26, 26, 30], [0, 0, 12, 12, 46, 30], [0, 73, 26, 3, 9], [-23, 51, 3, 25, 9], [23, 51, 3, 25, 9],
+    ...[-1, 1].flatMap((s) => [[28 * s, -27, 2, 2, 66], [28 * s, 27, 2, 2, 66], [27 * s, 77, 2, 2, 56]])
+  ]],
   [suleymaniye, 41.01607, 28.96403, bearing(317), [[0, 0, 29, 29, 38], [0, 72, 29, 3, 10], [-26, 52, 3, 23, 10], [26, 52, 3, 23, 10]]],
   [yeni, 41.01690, 28.97215, bearing(322), [[0, 0, 20.5, 20.5, 26], [0, 55, 20, 3, 8], [-17, 39, 3, 19, 8], [17, 39, 3, 19, 8]]],
   [beyazit, 41.01279, 28.96490, 0, [[0, 0, 5, 5, 70]]],

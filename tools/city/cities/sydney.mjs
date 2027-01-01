@@ -34,7 +34,7 @@ export default {
     { name: 'North Sydney', at: [-33.8405, 151.2080], r: 420, style: 'glass-towers' }
   ],
   places: [
-    { id: 'quay', name: 'Circular Quay', sub: 'City', at: [-33.8613, 151.2108], view: [-33.8622, 151.2095] },
+    { id: 'quay', name: 'Circular Quay', sub: 'City', at: [-33.8613, 151.2108], view: [-33.8641, 151.2101] },
     { id: 'opera', name: 'Sydney Opera House', sub: 'Bennelong Point', at: [-33.85680, 151.21530], view: [-33.8596, 151.2131] },
     { id: 'bridge', name: 'Harbour Bridge', sub: 'The Rocks', at: [-33.8523, 151.2108], view: [-33.8562, 151.2089] },
     { id: 'rocks', name: 'The Rocks', sub: 'George Street', at: [-33.8592, 151.2085] },

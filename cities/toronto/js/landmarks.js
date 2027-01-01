@@ -44,6 +44,11 @@ function cityHall(g, p) {
       for (const [r, mat, d] of [[40, p.concrete, 13], [33, p.glass, 1]]) {
         box(g, mat, s * r * Math.cos(a), 8, r * Math.sin(a), r * 0.11, h - 8, d).rotation.y = s * (Math.PI / 2 - a);
       }
+      const turn = s * (Math.PI / 2 - a);
+      box(g, p.white, s * 46.6 * Math.cos(a), 8, 46.6 * Math.sin(a), 0.48, h - 8, 0.7).rotation.y = turn;
+      for (let y = 11; y < h; y += 3.75) {
+        box(g, p.white, s * 32.4 * Math.cos(a), y, 32.4 * Math.sin(a), 3.3, 0.36, 0.42).rotation.y = turn;
+      }
     }
   }
 }

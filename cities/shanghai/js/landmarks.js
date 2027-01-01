@@ -212,23 +212,43 @@ function eaves(g, p, y, w, d, rise, lift = 1.3) {
 
 // The teahouse in the lake by the Yu Garden, on the zigzag bridge
 function teahouse(g, p) {
-  const lake = mesh(g, new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2).scale(25, 1, 17), p.lake, 6, 0.02, 3);
+  const lake = mesh(g, new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2).scale(25, 1, 17), p.lake, 6, 0.27, 3);
   lake.castShadow = false;
-  cylinder(g, p.granite, 6, -0.2, 3, 1, 1, 0.12, 40).scale.set(26.2, 1, 18.2);
+  cylinder(g, p.granite, 6, -0.2, 3, 1, 1, 0.45, 40).scale.set(26.2, 1, 18.2);
   box(g, p.granite, 0, -2.4, 0, 17, 2.7, 14);
   for (const [y, w, d, h] of [[0.3, 13, 10, 3.6], [4.6, 11, 8, 3.2]]) {
     box(g, p.red, 0, y, 0, w - 1.6, h, d - 1.6);
     for (let k = 0; k <= 4; k++) for (const s of [-1, 1]) box(g, p.red, -w / 2 + 0.4 + (k * (w - 0.8)) / 4, y, (s * d) / 2 - s * 0.3, 0.32, h, 0.32);
     for (const s of [-1, 1]) for (let k = 0; k < 6; k++) box(g, p.lamp, -w / 2 + 1.7 + (k * (w - 3.4)) / 5, y + 1, s * (d / 2 - 0.72), 1.1, h - 1.6, 0.08);
+    for (const s of [-1, 1]) for (let k = -1; k <= 1; k++) {
+      const z = k * 1.85;
+      box(g, p.lamp, s * (w / 2 - 0.72), y + 1, z, 0.08, h - 1.6, 1.35);
+      box(g, p.red, s * (w / 2 - 0.65), y + 1, z, 0.08, h - 1.6, 0.1);
+    }
   }
   eaves(g, p, 3.7, 17, 14, 1.4);
   eaves(g, p, 7.6, 14.5, 11.5, 3.6, 1.7);
-  for (const s of [-1, 1]) { const turret = new THREE.Group(); turret.position.set(s * 7, 0, 3.4); g.add(turret); box(turret, p.red, 0, 0.3, 0, 3.6, 6.4, 3.6); eaves(turret, p, 6.4, 6.4, 6.4, 3.4, 1.5); }
+  for (const s of [-1, 1]) {
+    const turret = new THREE.Group();
+    turret.position.set(s * 7, 0, 3.4);
+    g.add(turret);
+    box(turret, p.red, 0, 0.3, 0, 3.6, 6.4, 3.6);
+    for (const y of [1.3, 4.4]) for (const u of [-0.96, 0, 0.96]) {
+      box(turret, p.lamp, s * 1.82, y, u, 0.1, 1.5, 0.65);
+      box(turret, p.lamp, u, y, 1.82, 0.65, 1.5, 0.1);
+    }
+    eaves(turret, p, 6.4, 6.4, 6.4, 3.4, 1.5);
+  }
   mesh(g, new THREE.SphereGeometry(0.5, 12, 8), p.gold, 0, 11.6, 0);
-  const zig = [[8, 5], [14, 5], [14, 11], [20, 11], [20, 4], [26, 4], [26, 10]];
+  const zig = [[8, 5], [13, 5], [13, 11], [18, 11], [18, 4], [23, 4], [23, 9], [27, 9], [27, 5], [32, 5]];
   for (let i = 0; i + 1 < zig.length; i++) {
     const [a, b] = [zig[i], zig[i + 1]], cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, w = Math.abs(a[0] - b[0]) + 2.6, d = Math.abs(a[1] - b[1]) + 2.6;
-    box(g, p.pale, cx, -0.3, cz, w, 0.5, d);
+    box(g, p.pale, cx, 0.24, cz, w, 0.26, d);
+    for (const s of [-1, 1]) {
+      const x = cx + (w < d ? s * 1.18 : 0), z = cz + (w > d ? s * 1.18 : 0);
+      box(g, p.pale, x, 0.5, z, 0.18, 0.95, 0.18);
+      for (const y of [0.82, 1.28]) box(g, p.pale, x, y, z, Math.max(0.12, w - 5), 0.12, Math.max(0.12, d - 5));
+    }
   }
 }
 

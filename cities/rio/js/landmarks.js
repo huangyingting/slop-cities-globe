@@ -21,9 +21,18 @@ const createPalette = () => ({
 });
 
 // Christ the Redeemer: 30 m of soapstone with its arms 28 m wide, on a pedestal of 8 m; +z is the way it looks
-function christ(g, p) {
-  cylinder(g, p.granite, 0, -9, 0, 17, 21, 9, 28);
+function christ(parent, p) {
+  const g = new THREE.Group();
+  g.position.y = 3.5; // Clear the high side of the sampled summit.
+  parent.add(g);
+  cylinder(g, p.granite, 0, -14, 0, 17, 21, 14, 28);
   cylinder(g, p.concrete, 0, 0, 0, 15.5, 16.5, 0.6, 36);
+  const rim = (i, y) => [15.2 * Math.cos(i * Math.PI / 18), y, 15.2 * Math.sin(i * Math.PI / 18)];
+  for (let i = 0; i < 36; i++) {
+    beam(g, p.steel, rim(i, 0.5), rim(i, 1.7), 0.08);
+    beam(g, p.steel, rim(i, 1.7), rim(i + 1, 1.7), 0.08);
+  }
+  for (const y of [0.6, 6.9]) box(g, p.granite, 0, y, 0, 9.5, 0.4, 9.5);
   box(g, p.granite, 0, 0, 0, 9, 8, 9);
   box(g, p.soapstone, 0, 7.6, 0, 9.6, 0.7, 9.6);
   // The robe: folds falling from the shoulders, as rings of points
@@ -179,7 +188,7 @@ function sunshades(scene, config) {
 
 const bearing = (degrees) => { const a = (degrees * Math.PI) / 180; return Math.atan2(Math.sin(a), -Math.cos(a)); };
 const SITES = [
-  [christ, -22.95192, -43.21049, bearing(93), [[0, 0, 5, 5, 34]]],
+  [christ, -22.95192, -43.21049, bearing(93), [[0, 0, 5, 5, 42], [0, 0, 14, 1.5, 36, 31]]],
   [palace, -22.96705, -43.17925, bearing(150), [[0, 0, 34, 13, 29], [0, 18, 34, 7, 5]]],
   ...STOPS.map(([lat, lon, rise]) => [station(rise), lat, lon, bearing(35), [[0, 0, 13, 10, 7 + rise]]])
 ];

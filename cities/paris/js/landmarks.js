@@ -129,7 +129,19 @@ function notreDame(g, p) {
     for (const dz of [-6.2, 6.2]) for (const dx of [-6.4, 6.4]) box(g, p.limestone, -54 + dx, 0, s * 13.8 + dz, 2, 69, 2);
   }
   box(g, p.limestone, -54, 0, 0, 13.4, 45, 15);
+  box(g, p.shade, -61.1, 36, 0, 0.3, 7.5, 40);
+  for (let i = -10; i <= 10; i++) {
+    cylinder(g, p.relief, -61.5, 36, i * 2, 0.22, 0.28, 7.5, 8);
+    if (i < 10) mesh(g, new THREE.TorusGeometry(1, 0.22, 6, 12, Math.PI).rotateY(-Math.PI / 2), p.relief, -61.5, 42.5, i * 2 + 1);
+  }
   for (const z of [-13.8, 0, 13.8]) {
+    for (const s of [-1, 1]) {
+      for (const r of [3.2, 3.9, 4.6]) {
+        cylinder(g, p.relief, -61.5, 0, z + s * r, 0.24, 0.28, 8, 8);
+        tube(g, p.relief, [[-61.5, 8, z + s * r], [-61.5, 8 + r * 0.85, z + s * r * 0.65], [-61.5, 8 + r * 1.5, z]], 0.25, 10);
+      }
+      if (z) box(g, p.shade, -61.2, 23, z + s * 1.7, 0.3, 8.6, 2.2);
+    }
     box(g, p.shade, -61.1, 0, z, 0.3, 8, 5.6);
     mesh(g, new THREE.CircleGeometry(2.8, 16, 0, Math.PI).rotateY(-Math.PI / 2).scale(1, 1.5, 1), p.shade, -61.28, 8, z);
   }

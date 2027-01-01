@@ -34,6 +34,15 @@ function asok(g, p) {
     box(g, p.gold, s * 4.4, 7, 0, 0.44, 0.05, 144);
     box(g, p.blue, s * 9.2, 7, 0, 0.25, 1, 145);
     box(g, p.red, s * 9.2, 8, 0, 0.29, 0.2, 145);
+    for (let z = -65; z <= 65; z += 5) {
+      box(g, p.blue, s * 4.7, 7, z, 0.16, 1.55, 1.7);
+      box(g, p.white, s * 4.7, 8.55, z, 0.2, 0.14, 1.85);
+    }
+    for (const z of [-45, 0, 45]) {
+      for (const dz of [-2, 2]) cylinder(g, p.white, s * 6.6, 10.8, z + dz, 0.05, 0.05, 2.3, 6);
+      box(g, p.blue, s * 6.6, 9.9, z, 0.2, 1, 5);
+      box(g, p.red, s * 6.6, 9.9, z, 0.24, 0.14, 5);
+    }
     for (let z = -70; z <= 70; z += 10) {
       cylinder(g, p.white, s * 8.4, 7, z, 0.2, 0.28, 5.3, 8);
       beam(g, p.white, [s * 8.4, 10, z], [s * 4.8, 13.3, z], 0.17);

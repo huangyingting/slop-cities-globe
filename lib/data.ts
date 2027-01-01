@@ -97,7 +97,7 @@ export const CITIES: City[] = [
     id: 'shenzhen', name: 'Shenzhen', country: 'China', lat: 22.53664, lon: 114.050355, osm: true,
     text: 'Follow the bay from the bamboo-shaped China Resources Tower to the silver ribs of Ping An in Futian.',
     credit: { name: 'skyh24', url: 'https://github.com/skyh24/slop-shenzhen' },
-    data: [{ name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
+    data: [gloBfp, wsf]
   },
   {
     id: 'taipei', name: 'Taipei', country: 'Taiwan', lat: 25.041, lon: 121.536, osm: true,

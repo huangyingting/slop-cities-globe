@@ -31,6 +31,17 @@ function rosada(g, p) {
   cylinder(g, p.dark, 0, 12, 41.1, 4.5, 4.5, 0.4).rotation.x = Math.PI / 2;
   for (const x of [-9, -6, 6, 9]) cylinder(g, p.trim, x, 0, 41.5, 0.76, 0.86, 21);
   box(g, p.trim, 0, 21, 41, 23, 1.6, 4);
+  for (const s of [-1, 1]) {
+    box(g, p.trim, s * 30, 9, 39, 36, 0.6, 3);
+    box(g, p.trim, s * 30, 11, 40.3, 36, 0.24, 0.3);
+    for (let x = 12; x <= 48; x++) cylinder(g, p.trim, s * x, 9.6, 40.3, 0.11, 0.16, 1.4, 8);
+    for (let x = 15; x <= 45; x += 5) {
+      cylinder(g, p.dark, s * x, 5.4, 38, 1.3, 1.3, 0.5).rotation.x = Math.PI / 2;
+      box(g, p.trim, s * x, 17.7, 38.3, 3.4, 0.4, 0.7);
+    }
+  }
+  for (let x = -8; x <= 8; x += 4) box(g, p.dark, x, 23, 41, 2, 2.8, 0.3);
+  box(g, p.trim, 0, 26.6, 38, 23, 0.6, 7);
   cylinder(g, p.trim, 0, 27, 39, 0.13, 0.16, 13);
   for (let i = 0; i < 3; i++) box(g, i === 1 ? p.white : p.blue, 3, 37 + i, 39, 6, 1, 0.1);
 }

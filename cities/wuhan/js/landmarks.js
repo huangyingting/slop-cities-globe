@@ -38,6 +38,9 @@ function crane(g, p) {
       tube(g, p.gold, edge, 0.17, 12);
       const [x, z] = deck[j], [u, v] = deck[(j + 1) % 8];
       beam(g, p.red, [x, y + 1.45, z], [u, y + 1.45, v], 0.14);
+      const [wx, wz] = walls[j], [wu, wv] = walls[(j + 1) % 8];
+      for (const h of [1.1, 3.7, 4.3]) beam(g, p.red, [wx, y + h, wz], [wu, y + h, wv], 0.12);
+      beam(g, p.gold, [x, y + 4.8, z], [u, y + 4.8, v], 0.1);
       const [a, b] = cap[j];
       tube(g, p.gold, [[a, y + (i === 4 ? 12.6 : 8.7), b], [x, y + 6.1, z], edge[0], [edge[0][0] * 1.07, y + 8.4, edge[0][2] * 1.07]], 0.25, 12);
     }

@@ -2,6 +2,7 @@ import { FOLLOW_CAMERAS } from '../../engine/city/cameras.js';
 import { createOpenCity } from '../open-city/pack.js';
 import { dayOf } from '../open-city/lighting.js';
 import { fleet, streets, finishes, suburbs } from '../open-city/pacific.js';
+import { hotDogCart, cycleDock } from '../open-city/furniture.js';
 import { harbourFerry, sloop, thereAndBack } from '../open-city/boats.js';
 import { scenic, orbit } from '../open-city/scenic.js';
 import { GEO } from './js/geodata.js';
@@ -21,7 +22,10 @@ const lighting = dayOf(
 );
 const looks = {
   palettes: { ...finishes, brickShare: 0.71, airConditioners: 0.07, pitchedShare: 0.73 },
-  street: streets('#164987', ['plane', 'locust', 'plane', 'conifer'], 0.65),
+  street: streets('#164987', ['plane', 'locust', 'plane', 'conifer'], 0.65, [
+    { geometry: hotDogCart, share: 0.012, half: 0.9, height: 2.9, styles: { 'glass-towers': 0.036 } },
+    { geometry: cycleDock(0x39904f), share: 0.045, half: 1, height: 1.1 }
+  ]),
   outline: {
     ...suburbs, green: 0.38, density: 0.76,
     coasts: [
@@ -46,7 +50,7 @@ const cameras = (project) => [
   ...FOLLOW_CAMERAS,
   scenic(project, { id: 'cn', name: 'CN Tower', fov: 51, from: [43.6363, -79.3889, 279], to: [43.642565, -79.38712, 230] }),
   scenic(project, { id: 'lake', name: 'Lake Ontario', fov: 41, from: [43.631, -79.379, 103], to: [43.644, -79.384, 180] }),
-  scenic(project, { id: 'hall', name: 'Nathan Phillips Square', fov: 49, from: [43.6519, -79.3833, 83], to: [43.653492, -79.383962, 54] }),
+  scenic(project, { id: 'hall', name: 'Nathan Phillips Square', fov: 49, from: [43.6519, -79.38458, 68], to: [43.653492, -79.383962, 48] }),
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 51, around: [43.642565, -79.38712], radius: 885, height: 422, look: 170 })
 ];
 

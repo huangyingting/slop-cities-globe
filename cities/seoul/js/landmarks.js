@@ -42,6 +42,8 @@ function trade(g, p) {
   for (let i = 0; i < 6; i++) {
     const x = i * 3, plan = chamfered(59 - i * 6, 47, 6);
     prism(g, p.blue, [[i * 38, plan], [(i + 1) * 38, plan]], { x, roof: p.steel });
+    const lip = chamfered(60 - i * 6, 48, 6), top = (i + 1) * 38;
+    prism(g, p.steel, [[top - 1.2, lip], [top, lip]], { x, roof: p.steel });
     for (const [u, v] of plan) cylinder(g, p.steel, x + u, i * 38, v, 0.46, 0.46, 38, 8);
   }
 }

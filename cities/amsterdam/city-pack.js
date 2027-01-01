@@ -46,7 +46,7 @@ const cameras = (project) => [
   ...FOLLOW_CAMERAS,
   scenic(project, { id: 'wester', name: 'Prinsengracht', fov: 44, from: [52.37690, 4.88495, 5], to: [52.37430, 4.88370, 26], sway: 2 }),
   scenic(project, { id: 'roofs', name: 'Over the canals', fov: 46, from: [52.3664, 4.8800, 62], to: [52.3725, 4.8890, 12], sway: 14 }),
-  scenic(project, { id: 'rijks', name: 'Rijksmuseum', fov: 44, from: [52.36190, 4.88830, 14], to: [52.36000, 4.88530, 16], sway: 5 }),
+  scenic(project, { id: 'rijks', name: 'Rijksmuseum', fov: 46, from: [52.35903, 4.88402, 28], to: [52.35998, 4.88520, 16], sway: 4 }),
   scenic(project, { id: 'magere', name: 'Skinny Bridge', fov: 40, from: [52.36260, 4.90265, 3], to: [52.36375, 4.90245, 5], sway: 5 }),
   scenic(project, { id: 'dam', name: 'Dam Square', fov: 56, from: [52.37290, 4.89390, 12], to: [52.37320, 4.89150, 14], sway: 4 }),
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 50, around: [52.3700, 4.8910], radius: 720, height: 260, look: 20 })

@@ -4,6 +4,12 @@ import { chamfered, prism, round, towerSkin } from '../../open-city/towers.js';
 
 function kicc(g, p) {
   box(g, p.clay, 0, 0, -25, 79, 10, 53);
+  box(g, p.dark, 0, 3, -25, 79.4, 5.5, 53.4);
+  box(g, p.stone, 0, 9.6, -25, 81, 0.5, 55);
+  for (const s of [-1, 1]) {
+    for (let x = -38; x <= 38; x += 4) box(g, p.clay, x, 0, -25 + s * 26.6, 0.65, 9.6, 1);
+    for (let z = -49; z <= -1; z += 4) box(g, p.clay, s * 39.6, 0, z, 1, 9.6, 0.65);
+  }
   cylinder(g, p.dark, 0, 0, 0, 11, 11, 93, 48);
   for (let y = 10; y < 93; y += 3.4) cylinder(g, p.clay, 0, y, 0, 11.8, 11.8, 1.35, 48);
   for (let i = 0; i < 24; i++) {
@@ -13,6 +19,11 @@ function kicc(g, p) {
   cylinder(g, p.clay, 0, 93, 0, 16, 11, 4, 48);
   cylinder(g, p.dark, 0, 97, 0, 16, 16, 5, 48);
   cylinder(g, p.stone, 0, 102, 0, 16.5, 16.5, 3, 48);
+  cylinder(g, p.dark, 0, 105, 0, 13, 13, 0.12, 48);
+  cylinder(g, p.stone, 0, 105.12, 0, 10, 10, 0.04, 48);
+  cylinder(g, p.dark, 0, 105.16, 0, 9.5, 9.5, 0.04, 48);
+  for (const x of [-3, 3]) box(g, p.stone, x, 105.2, 0, 1, 0.05, 9);
+  box(g, p.stone, 0, 105.2, 0, 5, 0.05, 1);
   cylinder(g, p.clay, -42, 0, 21, 17, 15, 12, 40);
   cylinder(g, p.copper, -42, 12, 21, 1.2, 18, 13, 40);
   for (let i = 0; i < 20; i++) {

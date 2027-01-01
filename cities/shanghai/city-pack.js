@@ -44,10 +44,10 @@ const shops = [
 const cameras = (project) => [
   ...FOLLOW_CAMERAS,
   scenic(project, { id: 'lujiazui', name: 'Lujiazui from the Bund', fov: 58, from: [31.2402, 121.4864, 18], to: [31.2382, 121.4990, 190], sway: 10 }),
-  scenic(project, { id: 'bund', name: 'The Bund from the river', fov: 46, from: [31.2402, 121.4915, 26], to: [31.2388, 121.4854, 26], sway: 14 }),
+  scenic(project, { id: 'bund', name: 'The Bund from the river', fov: 46, from: [31.2396, 121.48865, 26], to: [31.2388, 121.4854, 32], sway: 10 }),
   scenic(project, { id: 'bridge', name: 'Garden Bridge', fov: 52, from: [31.24475, 121.48465, 12], to: [31.24535, 121.4858, 9], sway: 5 }),
   scenic(project, { id: 'swfc', name: 'From the Shanghai Tower', fov: 56, from: [31.2360, 121.5000, 480], to: [31.2410, 121.4870, 40] }),
-  scenic(project, { id: 'garden', name: 'Yu Garden teahouse', fov: 46, from: [31.2292, 121.4880, 17], to: [31.22866, 121.48742, 6], sway: 3 }),
+  scenic(project, { id: 'garden', name: 'Yu Garden teahouse', fov: 46, from: [31.22857, 121.48783, 14], to: [31.22863, 121.48749, 4], sway: 2 }),
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 50, around: [31.2385, 121.4945], radius: 1350, height: 470, look: 120 })
 ];
 

@@ -167,9 +167,9 @@ function buildLandmarks(scene) {
       for (const [x, z] of [[-12, -6], [12, -6], [-12, 18], [12, 18]]) spindle(g, x, z, 135, 5.5, M.sandstoneNew, M.white);
       spindle(g, 0, -24, 138, 6.5, M.sandstoneNew, M.white);
       add(g, new THREE.OctahedronGeometry(3.4, 0), mat(0xfff4d0, 0.3, 0.2, { emissive: 0xffe9b0, emissiveIntensity: 0.6 }), 0, 140, -24);
-      spindle(g, 0, 6, 166, 8.5, M.sandstoneNew, M.white);
+      spindle(g, 0, 6, 159.5, 8.5, M.sandstoneNew, M.white);
       const cross = new THREE.Group();
-      cross.position.set(0, 166, 6);
+      cross.position.set(0, 159.5, 6);
       box(cross, 1.6, 13, 1.6, 0, 0, 0, M.white);
       box(cross, 9, 1.6, 1.6, 0, 8, 0, M.white);
       box(cross, 1.6, 1.6, 9, 0, 8, 0, M.white);

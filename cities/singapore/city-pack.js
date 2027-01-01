@@ -43,7 +43,7 @@ const shops = [
 const cameras = (project) => [
   ...FOLLOW_CAMERAS,
   scenic(project, { id: 'marinabay', name: 'Marina Bay', fov: 50, from: [1.28705, 103.8541, 14], to: [1.2836, 103.8606, 95] }),
-  scenic(project, { id: 'gardens', name: 'Gardens by the Bay', fov: 54, from: [1.28095, 103.8652, 26], to: [1.2828, 103.8628, 52] }),
+  scenic(project, { id: 'gardens', name: 'Gardens by the Bay', fov: 51, from: [1.28124, 103.86503, 52], to: [1.28195, 103.86394, 27] }),
   scenic(project, { id: 'skypark', name: 'SkyPark', fov: 56, from: [1.2852, 103.86115, 208], to: [1.2845, 103.8515, 90] }),
   scenic(project, { id: 'flyer', name: 'Singapore Flyer', fov: 52, from: [1.2879, 103.8606, 20], to: [1.2894, 103.8631, 84] }),
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 50, around: [1.2848, 103.8568], radius: 1050, height: 420, look: 90 })

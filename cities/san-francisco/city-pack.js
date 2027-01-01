@@ -40,10 +40,10 @@ const shops = [
 const cameras = (project) => [
   ...FOLLOW_CAMERAS,
   scenic(project, { id: 'skyline', name: 'Downtown from the bay', fov: 46, from: [37.8085, -122.3905, 42], to: [37.7945, -122.4005, 70], sway: 14 }),
-  scenic(project, { id: 'california', name: 'Down California Street', fov: 38, from: [37.79172, -122.4120, 5.5], to: [37.7930, -122.4018, 4], sway: 1 }),
+  scenic(project, { id: 'california', name: 'Down California Street', fov: 38, from: [37.79184, -122.41083, 9], to: [37.7930, -122.4018, 6], sway: 1 }),
   scenic(project, { id: 'ladies', name: 'Painted Ladies', fov: 56, from: [37.77578, -122.43303, 6], to: [37.77650, -122.43278, 6.5], sway: 1 }),
   scenic(project, { id: 'coit', name: 'Coit Tower and the bay', fov: 52, from: [37.7995, -122.4128, 85], to: [37.8055, -122.4025, 40] }),
-  scenic(project, { id: 'goldengate', name: 'Golden Gate', fov: 30, from: [37.8068, -122.4262, 70], to: [37.8185, -122.4785, 90], sway: 10 }),
+  scenic(project, { id: 'goldengate', name: 'Golden Gate', fov: 43, from: [37.8098, -122.4648, 106], to: [37.8185, -122.4785, 98], sway: 10 }),
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 50, around: [37.7955, -122.4060], radius: 1250, height: 420, look: 70 })
 ];
 

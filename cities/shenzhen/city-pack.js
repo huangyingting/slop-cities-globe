@@ -2,6 +2,7 @@ import { FOLLOW_CAMERAS } from '../../engine/city/cameras.js';
 import { createOpenCity } from '../open-city/pack.js';
 import { dayOf } from '../open-city/lighting.js';
 import { fleet, streets, finishes, suburbs } from '../open-city/pacific.js';
+import { sharedBikes, curbRailing } from '../open-city/furniture.js';
 import { scenic, orbit } from '../open-city/scenic.js';
 import { GEO } from './js/geodata.js';
 import { buildLandmarks } from './js/landmarks.js';
@@ -19,7 +20,10 @@ const lighting = dayOf(
 );
 const looks = {
   palettes: { ...finishes, brickShare: 0.1, airConditioners: 0.33, pitchedShare: 0.12 },
-  street: streets('#1561ac', ['evergreen', 'raintree', 'palm', 'evergreen', 'palm'], 0.84),
+  street: streets('#1561ac', ['evergreen', 'raintree', 'palm', 'evergreen', 'palm'], 0.84, [
+    { geometry: sharedBikes, share: 0.08, half: 1.2, height: 1.1, styles: { offices: 0.14 } },
+    { geometry: curbRailing, share: 0.09, half: 0.2, height: 1.05 }
+  ]),
   outline: {
     ...suburbs, green: 0.47, density: 0.78,
     coasts: [
@@ -34,7 +38,7 @@ const cameras = (project) => [
   ...FOLLOW_CAMERAS,
   scenic(project, { id: 'futian', name: 'Futian skyline', fov: 54, from: [22.543, 114.0546, 328], to: [22.53664, 114.050355, 258] }),
   scenic(project, { id: 'houhai', name: 'Spring Bamboo', fov: 55, from: [22.514, 113.945, 175], to: [22.517785, 113.94161, 166] }),
-  scenic(project, { id: 'civic', name: 'Civic Center', fov: 48, from: [22.543, 114.05452, 86], to: [22.5463, 114.05452, 22] }),
+  scenic(project, { id: 'civic', name: 'Civic Center', fov: 49, from: [22.54253, 114.05452, 98], to: [22.5463, 114.05452, 37] }),
   orbit(project, { id: 'drone', name: 'Auto drone', fov: 53, around: [22.53664, 114.050355], radius: 880, height: 460, look: 210 })
 ];
 

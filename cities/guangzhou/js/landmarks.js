@@ -63,12 +63,15 @@ function museum(g, p) {
   box(g, p.paving, 0, -0.2, 0, 114, 0.28, 115);
   box(g, p.glass, 0, 0, 0, 74, 12, 75);
   box(g, p.granite, 0, 12, 0, 106, 31, 107);
-  for (const s of [-1, 1]) for (let i = 0; i < 11; i++) {
-    const u = i * 9 - 45, y = 16 + (i * 7 % 15), h = 3 + i % 4;
-    box(g, p.core, u, y, s * 53.6, 8.9, h, 0.6);
-    box(g, p.red, u, y, s * 54, 8.9, 0.75, 1);
-    box(g, p.core, s * 53.1, y, u, 0.6, h, 8.9);
-    box(g, p.red, s * 53.5, y, u, 1, 0.75, 8.9);
+  const openings = [[-44, 17, 12, 6], [-36, 23, 8, 12], [-25, 30, 14, 5], [-17, 15, 16, 8],
+    [-5, 20, 8, 9], [4, 33, 12, 6], [13, 24, 6, 15], [24, 20, 16, 8], [37, 15, 10, 10], [43, 31, 12, 6]];
+  for (const s of [-1, 1]) for (const [u, y, w, h] of openings) {
+    box(g, p.core, s * u, y, s * 53.6, w, h, 0.6);
+    box(g, p.red, s * u, y, s * 54, w, 0.8, 1);
+    box(g, p.red, s * (u - w / 2 + 0.4), y, s * 54, 0.8, h, 1);
+    box(g, p.core, s * 53.1, y, -s * u, 0.6, h, w);
+    box(g, p.red, s * 53.5, y, -s * u, 1, 0.8, w);
+    box(g, p.red, s * 53.5, y, -s * (u - w / 2 + 0.4), 1, h, 0.8);
   }
   for (const s of [-1, 1]) for (const u of [-33, -11, 11, 33]) {
     box(g, p.granite, u, 0, s * 38, 1.1, 12, 1.1);
