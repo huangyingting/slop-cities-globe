@@ -112,7 +112,7 @@ function chainRoads(graph, linkPoints) {
 
 /** `GEO`: a city's geodata; `vehicles`, `shops`: its liveries and shop names; `cameras`: its camera presets;
  * `tracks`: its street railways (tracks.js) */
-export function createOpenCityConfig(GEO, { vehicles, shops, cameras, tracks, crowds }) {
+export function createOpenCityConfig(GEO, { vehicles, shops, cameras, tracks, crowds, scooters }) {
   const land = GEO.land.map(([outer, ...holes]) => ({ outer: toPoints(outer), holes: holes.map(toPoints) }));
   const extent = toPoints(GEO.extent); // clockwise seen from above, from its north-west corner
   const bounds = { ...boundsOf(land.flatMap((l) => l.outer)), sidewalkHeight: 0.22, waterLevel: -2.2 };
@@ -252,7 +252,7 @@ export function createOpenCityConfig(GEO, { vehicles, shops, cameras, tracks, cr
   return {
     // What engine/city/ reads
     GEO,
-    CITY: { id: GEO.city, open: true, driveSide: GEO.frame.driveSide, whiteCentreLines: GEO.frame.driveSide === 'left', vehicles: cityVehicles(vehicles), shops, tracks: railways, crowds: gatherings },
+    CITY: { id: GEO.city, open: true, driveSide: GEO.frame.driveSide, whiteCentreLines: GEO.frame.driveSide === 'left', vehicles: cityVehicles(vehicles), shops, tracks: railways, crowds: gatherings, scooters },
     ISLAND_BOUNDS: bounds,
     getIslandBoundsAtZ,
     BLOCKS: blocks,

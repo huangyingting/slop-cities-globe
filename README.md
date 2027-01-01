@@ -4,7 +4,7 @@ Spin the globe, pick a city, and walk, drive, cycle or fly through it. Live at
 [huangyingting.github.io/slop-cities-globe](https://huangyingting.github.io/slop-cities-globe/).
 
 New York, Chicago, San Francisco, Seattle, Rio de Janeiro, London, Paris, Amsterdam, Barcelona, Istanbul, Hong Kong,
-Shanghai, Tokyo, Singapore and Sydney all run in one engine and need a browser with WebGPU (current Chrome, Edge or Safari). It started from the cities of [zz85/slop-cities](https://github.com/zz85/slop-cities),
+Shanghai, Shenzhen, Taipei, Tokyo, Singapore, Sydney and Auckland all run in one engine and need a browser with WebGPU (current Chrome, Edge or Safari). It started from the cities of [zz85/slop-cities](https://github.com/zz85/slop-cities),
 which has many more.
 
 Built with Next.js (static export), React Three Fiber and three.js r188.
@@ -115,14 +115,14 @@ ODbL. Singapore's trees: Trees.sg © National Parks Board, via
 [cheeaun/sgtreesdata](https://github.com/cheeaun/sgtreesdata). Elevation: US Geological Survey 3DEP, via Mapzen's
 [terrain tiles](https://registry.opendata.aws/terrain-tiles/), for San Francisco and Seattle; the Lands Department of the
 Government of the Hong Kong SAR, via [data.gov.hk](https://data.gov.hk/), for Hong Kong; the Geospatial Information
-Authority of Japan for Tokyo; Geoscience Australia for Sydney;
+Authority of Japan for Tokyo; Geoscience Australia for Sydney; Mapzen terrain tiles for Auckland;
 NASA's SRTM and the European Union's Copernicus EU-DEM, via Mapzen, for Istanbul and Rio de Janeiro.
 
 Building heights where OpenStreetMap has none. Hong Kong: Lands Department, the Government of the Hong Kong SAR, via
 [CSDI](https://portal.csdi.gov.hk/). Paris: [BD TOPO](https://geoservices.ign.fr/bdtopo) © IGN, Licence Ouverte 2.0. London: ©
 Environment Agency copyright and/or database right 2022, LIDAR Composite, Open Government Licence v3.0. Amsterdam:
 [3DBAG](https://3dbag.nl/) by tudelft3d and 3DGI, CC BY 4.0. Rio de Janeiro: Edificações (2013), Prefeitura do Rio de Janeiro,
-CC BY 4.0. Shanghai, Chicago,
+CC BY 4.0. Shanghai, Shenzhen, Taipei, Auckland, Chicago,
 Istanbul, Rio de Janeiro and (as one of the hints for the guesses) Sydney: World Settlement
 Footprint 3D © DLR, CC BY 4.0. In Shanghai also [3D-GloBFP](https://doi.org/10.5281/zenodo.12674244), Che et al. 2024,
 CC BY 4.0; in Chicago, Seattle and San Francisco the US Geological Survey's lidar and Microsoft's building footprints, via Overture Maps,

@@ -90,6 +90,24 @@ export const CITIES: City[] = [
     data: [{ name: 'Overture Maps', url: 'https://overturemaps.org/' }]
   },
   {
+    id: 'shenzhen', name: 'Shenzhen', country: 'China', lat: 22.53664, lon: 114.050355, osm: true,
+    text: 'Follow the bay from the bamboo-shaped China Resources Tower to the silver ribs of Ping An in Futian.',
+    credit: { name: 'skyh24', url: 'https://github.com/skyh24/slop-shenzhen' },
+    data: [{ name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
+  },
+  {
+    id: 'taipei', name: 'Taipei', country: 'Taiwan', lat: 25.041, lon: 121.536, osm: true,
+    text: 'Take a yellow taxi or an e-scooter from the neon signs of Ximending to the stacked glass tiers of Taipei 101.',
+    credit: { name: 'shwang1979', url: 'https://github.com/shwang1979/slop-taipei' },
+    data: [{ name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
+  },
+  {
+    id: 'auckland', name: 'Auckland', country: 'New Zealand', lat: -36.84846, lon: 174.76218, osm: true,
+    text: 'From the Sky Tower down the hills to the ferries and yachts of Waitematā Harbour.',
+    credit: { name: 'pengqianhan', url: 'https://github.com/pengqianhan/slop-auckland' },
+    data: [{ name: 'Mapzen terrain tiles', url: 'https://registry.opendata.aws/terrain-tiles/' }, { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
+  },
+  {
     id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6595, lon: 139.7005, osm: true, blossom: 0.4,
     text: 'Shibuya’s crossing to the towers of Shinjuku, under neon and power lines, with green trains running through.',
     data: [{ name: 'Project PLATEAU, MLIT Japan (CC BY 4.0)', url: 'https://www.mlit.go.jp/plateau/' }]

@@ -26,6 +26,7 @@ const TARIFFS = {
   'new-york': ['$', 3, 2.2, 0.1], 'hong-kong': ['HK$', 29, 10.5, 0.1], london: ['£', 4.2, 2.8, 0.2], paris: ['€', 3, 1.3, 0.1],
   amsterdam: ['€', 4.2, 2.8, 0.1], barcelona: ['€', 2.6, 1.3, 0.05], sydney: ['A$', 5, 2.6, 0.1], singapore: ['S$', 4.6, 0.9, 0.05],
   shanghai: ['¥', 14, 2.7, 1], chicago: ['$', 3.25, 1.4, 0.25], istanbul: ['₺', 55, 37, 1], rio: ['R$', 6.2, 3.1, 0.1],
+  shenzhen: ['¥', 10, 2.6, 1], taipei: ['NT$', 85, 25, 5], auckland: ['NZ$', 4, 3.2, 0.1],
   seattle: ['$', 5, 1.9, 0.1], 'san-francisco': ['$', 4.2, 2, 0.05], tokyo: ['¥', 500, 390, 10]
 };
 const tariffOf = (id) => {

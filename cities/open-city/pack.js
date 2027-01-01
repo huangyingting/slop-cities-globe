@@ -22,8 +22,8 @@ import { drapeGroup } from '../../engine/shared/terrain.js';
  * `trains`: those on its railways (railways.js); `crowds`: where people gather, [[latitude, longitude, reach (m), how many times as many], ...];
  * `lanes(config)`: lanes of traffic on modelled bridges, [{ pts (y over the ground), speed }].
  */
-export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, looks, boats = [], tracks, trains, crowds, lanes, buildLandmarks, flight }) {
-  const config = createOpenCityConfig(geodata, { vehicles, shops, cameras, tracks, crowds });
+export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, looks, boats = [], tracks, trains, crowds, lanes, buildLandmarks, flight, scooters = false }) {
+  const config = createOpenCityConfig(geodata, { vehicles, shops, cameras, tracks, crowds, scooters });
   const { CITY, places } = config;
   const [first] = places;
   const spawn = { x: first.arrival.x, z: first.arrival.z, heading: first.arrival.heading, curb: CITY.driveSide === 'left' ? -1 : 1 };
@@ -69,6 +69,7 @@ export function createOpenCity({ geodata, vehicles, shops, cameras, lighting, lo
       { id: 'person', label: 'Walk' },
       { id: 'car', label: 'Drive' },
       { id: 'cyclist', label: 'Cycle' },
+      ...(scooters ? [{ id: 'scooter', label: 'Scoot' }] : []),
       { id: 'helicopter', label: 'Fly' }
     ],
     cameras: config.CAMERA_PRESETS,

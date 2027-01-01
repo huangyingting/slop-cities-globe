@@ -365,6 +365,8 @@ export async function buildCity(cityOrId, { out, data } = {}) {
     const items = [];
     for (const e of els) {
       const t = e.tags || {};
+      // Don't assign a guessed above-ground height to underground stations and car parks.
+      if (t.location === 'underground' || (t['building:levels'] === '0' && num(t['building:levels:underground']) > 0)) continue;
       if (e.type === 'way' && hidden.has(e.id)) {
         // (no trees where the modelled landmark stands either)
         if (!(num(t.min_height) > 0)) for (const { outer } of areaPolygons(e, toWorld, 8)) groundFootprints.push(outer);
