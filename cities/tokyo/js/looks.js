@@ -35,7 +35,7 @@ export const street = {
   sign: { background: '#1f4fa3', ink: '#ffffff' },
   parking: { from: 9.5, share: 0.06 },
   minTreeHeight: 4,
-  streetTrees: { share: { offices: 0.55, 'glass-towers': 0.6, neon: 0.14, jutaku: 0.06, generic: 0.2 }, species: ['locust', 'elm', 'locust', 'evergreen'] },
+  streetTrees: { share: { offices: 0.55, 'glass-towers': 0.6, neon: 0.2, jutaku: 0.1, generic: 0.28 }, species: ['locust', 'elm', 'locust', 'evergreen'] },
   parkTrees: { density: 0.86, species: ['evergreen', 'evergreen', 'elm', 'evergreen', 'conifer', 'locust'] },
   wires: { styles: ['jutaku', 'neon', 'generic'], widest: 8 },
   furniture: [

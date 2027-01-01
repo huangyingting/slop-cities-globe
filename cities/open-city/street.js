@@ -213,12 +213,12 @@ function buildStreet(scene, renderer, config, colliders, options) {
       }
     }
   }
-  const treeField = createTreeField(renderer, sites, colliders);
+  const treeField = createTreeField(renderer, sites, colliders, SIDEWALK_Y);
   group.add(treeField.group);
   const pits = [];
   for (const t of treeField.sites) {
     const half = 0.16 + t.scale * 0.14;
-    ownColliders.push({ minX: t.x - half, maxX: t.x + half, minZ: t.z - half, maxZ: t.z + half, minY: 0, maxY: 3 + t.scale * 2 });
+    ownColliders.push({ minX: t.x - half, maxX: t.x + half, minZ: t.z - half, maxZ: t.z + half, minY: 0, maxY: 3 + t.scale * 2, tree: true });
     if (t.street && !config.blockAt(t.x, t.z).style.startsWith('hous')) pits.push(place(t.x, SIDEWALK_Y + 0.006, t.z));
   }
   instances(new THREE.RingGeometry(0.24, 0.86, 16, 1).rotateX(-Math.PI / 2), createTreeGrateMaterial(), pits, { cull: 260, tilt: true });

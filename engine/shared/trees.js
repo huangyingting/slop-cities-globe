@@ -911,15 +911,19 @@ function createTreeClearance(colliders) {
       }
     }
   }
-  return (bounds) => {
+  return (bounds, tree, object) => {
     const { min, max } = bounds;
     for (let x = Math.floor(min.x / cellSize); x <= Math.floor(max.x / cellSize); x++) {
       for (let z = Math.floor(min.z / cellSize); z <= Math.floor(max.z / cellSize); z++) {
         for (const c of cells.get(`${x},${z}`) || []) {
           if (min.y >= c.maxY || max.y <= (c.minY ?? 0)
             || min.x >= c.maxX || max.x <= c.minX || min.z >= c.maxZ || max.z <= c.minZ) continue;
-          if (c.polygon && !polygonBoxOverlaps(c.polygon, (min.x + max.x) / 2, (min.z + max.z) / 2,
-            (max.x - min.x) / 2, (max.z - min.z) / 2)) continue;
+          if (c.polygon) {
+            // Test the rotated crown, not the empty corners of its world bounding box.
+            const { x, z } = object.scale, yaw = object.rotation.y;
+            if (!polygonBoxOverlaps(c.polygon, (min.x + max.x) / 2, (min.z + max.z) / 2,
+              tree.hx * x + tree.margin, tree.hz * z + tree.margin, Math.cos(yaw), Math.sin(yaw))) continue;
+          }
           if (c.obb) {
             const o = c.obb;
             const dx = (min.x + max.x) * 0.5 - o.cx, dz = (min.z + max.z) * 0.5 - o.cz;
@@ -941,7 +945,7 @@ function createTreeClearance(colliders) {
  * `update(cameraPosition)` from the frame loop to keep each tree's level of detail up to date. Returns
  * { group, material, atlas, sites (accepted placements), update(cameraPosition) }.
  */
-function createTreeField(renderer, sites, colliders = []) {
+function createTreeField(renderer, sites, colliders = [], baseHeight = null) {
   const group = new THREE.Group();
   group.name = 'Trees';
   const atlas = createLeafAtlas();
@@ -965,7 +969,7 @@ function createTreeField(renderer, sites, colliders = []) {
     const height = Math.max(Math.abs(bounds.min.y), Math.abs(bounds.max.y));
     // Maximum wind sway, with clearance for flutter and facade trim.
     const margin = Math.hypot(0.2, 0.06) * Math.hypot(0.86, 0.51) * (height / 11) ** 2 + 0.5;
-    return { bounds, margin };
+    return { bounds, margin, hx: (bounds.max.x - bounds.min.x) / 2, hz: (bounds.max.z - bounds.min.z) / 2 };
   }));
   const worldBounds = new THREE.Box3();
   const plantedSites = new Set();
@@ -1005,6 +1009,17 @@ function createTreeField(renderer, sites, colliders = []) {
 
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
+  const fits = (tree) => {
+    dummy.updateMatrix();
+    worldBounds.copy(tree.bounds).applyMatrix4(dummy.matrix).expandByScalar(tree.margin);
+    // Colliders use heights above ground, not the terrain-draped render position.
+    if (baseHeight !== null) {
+      const lift = dummy.position.y - baseHeight;
+      worldBounds.min.y -= lift;
+      worldBounds.max.y -= lift;
+    }
+    return clearOfBuildings(worldBounds, tree, dummy);
+  };
   sites.forEach((t) => {
     const sp = Math.min(SPECIES.length - 1, Math.max(0, t.species || 0));
     const r1 = hashPos(t.x, 1.3, t.z);
@@ -1015,10 +1030,14 @@ function createTreeField(renderer, sites, colliders = []) {
     dummy.position.set(t.x, t.y || 0, t.z);
     dummy.rotation.set(0, t.yaw ?? r2 * Math.PI * 2, 0);
     dummy.scale.set(s * (0.9 + r3 * 0.2) * (t.sx || 1), s * (0.88 + r1 * 0.24), s * (0.9 + r2 * 0.2) * (t.sz || 1));
-    dummy.updateMatrix();
     const tree = treeBounds[sp][variant];
-    worldBounds.copy(tree.bounds).applyMatrix4(dummy.matrix).expandByScalar(tree.margin);
-    if (!clearOfBuildings(worldBounds)) return;
+    if (!fits(tree)) {
+      if (!t.street) return;
+      // A pruned street tree can fit a narrow pavement without lowering the canopy.
+      dummy.scale.x *= 0.68;
+      dummy.scale.z *= 0.68;
+      if (!fits(tree)) return;
+    }
     const i = N++;
     plantedSites.add(t);
     dummy.matrix.toArray(mats, i * 16);

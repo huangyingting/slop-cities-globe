@@ -23,8 +23,9 @@ export const street = {
   sign: { background: '#f2f2ee', ink: '#15181b' },
   parking: { from: 8.4, share: 0.3 },
   minTreeHeight: 5,
-  streetTrees: { share: { 'glass-towers': 0.14, offices: 0.2, housing: 0.3, tenements: 0.05, generic: 0.15 }, species: ['evergreen', 'raintree', 'evergreen'] },
-  parkTrees: { density: 0.5, species: ['evergreen', 'raintree', 'evergreen', 'palm'] },
+  streetTrees: { share: { 'glass-towers': 0.38, offices: 0.42, housing: 0.48, tenements: 0.19, generic: 0.32 }, species: ['evergreen', 'raintree', 'evergreen'] },
+  parkTrees: { density: 0.68, species: ['evergreen', 'raintree', 'evergreen', 'palm'] },
+  hillTrees: { density: 0.62, step: 18, species: ['evergreen', 'raintree', 'evergreen'] },
   furniture: [
     { geometry: curbRailing, share: 0.34, half: 0.2, height: 1.05, styles: { housing: 0.18 } },
     { geometry: bin(0xd9682a, 0x3a3f42), share: 0.07, half: 0.3, height: 1 },

@@ -56,7 +56,7 @@ import {
   specularColorBlended,
   specularF90
 } from 'three/tsl';
-import { cityUniforms as sharedUniforms, roadWetMasks } from '../../../engine/city/tsl-materials.js';
+import { cityUniforms as sharedUniforms, paneFinish, roadWetMasks, wallDamp } from '../../../engine/city/tsl-materials.js';
 import { CENTRAL_PARK_BOUNDS, ISLAND_BOUNDS, getIslandBoundsAtZ } from './city-config.js';
 
 // Procedural city materials: facades and interiors, vegetation, roads, water and lighting effects.
@@ -602,7 +602,7 @@ function createCurtainWallMaterial(opts = {}) {
       filteredPulse(cellUV.x, mullionThickness, 1.0 - mullionThickness, fw.x).mul(filteredPulse(cellUV.y, spandrelRatio, 1.0, fw.y))
     );
     const sillDirt = float(1.0).sub(smoothstep(spandrelRatio, spandrelRatio + 0.18, cellUV.y)).mul(0.18);
-    const glassOrFrame = mix(float(0.05).add(sillDirt), float(0.54), max(max(isFrame, isRoof), partial));
+    const glassOrFrame = mix(paneFinish(cellId, uSeed, fw).add(sillDirt), float(0.54), max(max(isFrame, isRoof), partial));
     return mix(mix(glassOrFrame, float(0.36), coping), float(0.88), blank);
   })();
 
@@ -889,6 +889,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     const balconyShade = filteredPulse(cellUV.y, effLow.sub(0.12), effLow, fw.y)
       .mul(surroundX).mul(open).mul(front).mul(floor0.oneMinus());
     const masonryWeathered = mix(masonryWithMortar, cSoot, sootDirt)
+      .mul(wallDamp(vCoord).oneMinus())
       .mul(balconyShade.mul(-0.34).add(1))
       .mul(float(1.0).sub(max(lintelLine.mul(0.4), ashlarJoint.mul(0.42))))
       .mul(float(1.0).sub(acUnderShadow));
@@ -965,10 +966,10 @@ function createPreWarBuildingMaterial(opts = {}) {
 
     const winY = clamp(cellUV.y.sub(winLow).div(winHigh - winLow), 0.0, 1.0);
     const pooledRough = float(1.0).sub(smoothstep(0.0, 0.32, winY)).mul(0.38);
-    const glassRough = float(0.14).add(pooledRough);
+    const glassRough = paneFinish(cellId, uSeed, fw).add(0.035).add(pooledRough);
 
     const stoneGrain = noise2D(vec2(uCoord.mul(8.0), vCoord.mul(8.0))).mul(0.12);
-    return mix(float(0.78).add(stoneGrain), glassRough, isWindow);
+    return mix(float(0.78).add(stoneGrain).sub(wallDamp(vCoord).mul(0.6)), glassRough, isWindow);
   })();
 
   // Hardware derivative bumpNormal for domed brickwork, stone courses, recessed windows & AC louvers. Edges ramp over
@@ -1564,7 +1565,8 @@ function createRoadSurfaceMaterial(street) {
 
     // Water filling the pores darkens the surface: damp stains & pools most, the overall wet film a little
     const wetDarkening = mix(mix(float(1.0), float(0.72), damp), float(0.6), puddle).mul(mix(float(1.0), float(0.8), film));
-    return mix(baseAsphalt.mul(street.r.mul(-0.085).add(1)), cManhole.mul(mhRings), isManhole).mul(wetDarkening);
+    return mix(baseAsphalt.mul(street.r.mul(-0.085).add(1)), cManhole.mul(mhRings), isManhole)
+      .mul(wetDarkening).mul(street.g.mul(-0.36).add(1));
   })();
 
   mat.roughnessNode = Fn(() => {

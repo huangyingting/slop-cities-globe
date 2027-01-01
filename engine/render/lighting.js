@@ -178,6 +178,9 @@ class LightingSystem {
       const down = float(1.0).sub(max(view.y, 0.0));
       const glow = mix(this.uGlowZenith, this.uGlowHorizon, down.mul(down).mul(down).mul(down));
       const finalSky = dayCol.mul(float(1.0).sub(this.uNightFactor)).add(glow).toVar();
+      // Roll off the brightest sky before it also lights the haze and reflections.
+      const excess = max(luminance(finalSky).sub(1.2), 0);
+      finalSky.divAssign(excess.mul(0.12).add(1));
       // Dust takes the blue out of the light, most along the ground. The fog, which has the sky's colours, takes it from here
       const veil = this.uDust.mul(down.mul(down).mul(0.75).add(0.25));
       finalSky.assign(mix(finalSky, luminance(finalSky).mul(vec3(1.12, 0.8, 0.5)), veil));
@@ -272,7 +275,8 @@ class LightingSystem {
     const k = float(1 + g * g).sub(dot(dir, this.uHazeSunDir).mul(2 * g));
     const phase = inverseSqrt(k.mul(k).mul(k)).mul((1 - g * g) / (4 * Math.PI));
     // Further out the sky-coloured fog takes over, which carries the sun's glow already
-    const inscatter = this.uHazeSunColor.mul(phase).mul(float(1.0).sub(exp(tau.negate()))).mul(float(1.0).sub(factor));
+    const inscatter = this.uHazeSunColor.mul(phase.div(phase.mul(0.65).add(1)))
+      .mul(float(1.0).sub(exp(tau.negate()))).mul(float(1.0).sub(factor));
     return Fn(({ material }) => vec4(mix(snowOver(output.rgb, diffuseColor.rgb, material), skyColor, factor).add(inscatter), output.a))();
   }
 
@@ -341,7 +345,7 @@ class LightingSystem {
     this.hemiLight.intensity = this.skyLight + this.flash * 2.6;
 
     this.scene.fog.color.copy(s.fogColor);
-    this.scene.fog.density = s.fogDensity * (1 + 5 * rain) + FOG_DENSITY * fog;
+    this.scene.fog.density = s.fogDensity * (0.86 + 0.14 * Math.max(cover, dust, fog) + 5 * rain) + FOG_DENSITY * fog;
     if (this.uFogDensity) {
       this.uFogDensity.value = this.scene.fog.density;
       this.uFogHeight.value = HAZE_HEIGHT * (FOG_HEIGHT / HAZE_HEIGHT) ** Math.min(1, fog * 2);

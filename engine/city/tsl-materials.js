@@ -1101,6 +1101,17 @@ const roofColor = (isRoof, look) => Fn(() => {
   return fadedDetail(isRoof.greaterThan(0.5), vec3(0.0), () => flatRoof(look, positionWorld.xz, gx, gy));
 })();
 
+// Blurred reflections on dusty panes converge to a common finish at a distance.
+export function paneFinish(cellId, seed, fw) {
+  const variation = roomCell(cellId.add(vec2(seed, 3.7))).z.sub(0.5);
+  return variation.mul(0.1).mul(smoothstep(0.6, 0.12, max(fw.x, fw.y))).add(0.105);
+}
+
+// Rain darkens porous masonry, especially within splashing distance of the sidewalk.
+export function wallDamp(height) {
+  return smoothstep(0.15, 0.9, cityUniforms.uRoadWetness).mul(smoothstep(1.6, 0.12, height).mul(0.16).add(0.08));
+}
+
 /**
  * Curtain-Wall Glass Skyscraper TSL Material
  * Features:
@@ -1173,6 +1184,7 @@ function createCurtainWallMaterial(opts = {}) {
   const look = buildingLook(boxLocal || footprintLocal ? facade.boxSeed : floor(uSeed));
   const frameTone = cFrame.mul(look.x.mul(0.5).add(0.72));
   const glassTone = mix(cGlass, mix(color(0x21332f), color(0x2b2620), step(0.5, look.z)), look.y.mul(0.6));
+  const grazing = float(1).sub(abs(dot(normalize(cameraPosition.sub(positionWorld)), normalWorldGeometry))).clamp(0, 1).pow(2);
 
   const roof = roofColor(isRoof, look);
 
@@ -1186,7 +1198,7 @@ function createCurtainWallMaterial(opts = {}) {
     const glazedBase = mix(room.element(0).mul(color(0xb6c6bf)), glassTone, grime);
 
     // The metallic coating of solar control glass, which mirrors more than bare glass does
-    const glassColor = glazedBase.add(color(0xb4c4cc).mul(uReflectivity).mul(0.3));
+    const glassColor = glazedBase.add(color(0xb4c4cc).mul(uReflectivity).mul(grazing.mul(0.23).add(0.22)));
 
     const spandrelDark = frameTone.mul(0.52);
     const frameBase = mix(frameTone, spandrelDark, filteredPulse(cellUV.y, 0.0, spandrelRatio, fw.y));
@@ -1207,7 +1219,7 @@ function createCurtainWallMaterial(opts = {}) {
       filteredPulse(cellUV.x, mullionThickness, 1.0 - mullionThickness, fw.x).mul(filteredPulse(cellUV.y, spandrelRatio, 1.0, fw.y))
     );
     const sillDirt = float(1.0).sub(smoothstep(spandrelRatio, spandrelRatio + 0.18, cellUV.y)).mul(0.18);
-    const glassOrFrame = mix(float(0.05).add(sillDirt), float(0.54), max(max(max(isFrame, isRoof), solid), paneOpening.sub(isGlassPane)));
+    const glassOrFrame = mix(paneFinish(cellId, uSeed, fw).add(sillDirt), float(0.54), max(max(max(isFrame, isRoof), solid), paneOpening.sub(isGlassPane)));
     return mix(mix(mix(glassOrFrame, float(0.36), coping), entrance.roughness, entrance.mask), float(0.88), isRoof);
   })();
   mat.metalnessNode = float(0.72).mul(float(1.0).sub(isRoof));
@@ -1241,9 +1253,7 @@ function createCurtainWallMaterial(opts = {}) {
     const paneMask = inPane.mul(recess.inside).mul(float(1.0).sub(isRoof)).mul(float(1.0).sub(isMechFloor))
       .mul(float(1.0).sub(solid)).mul(float(1.0).sub(coping));
 
-    const viewDir = normalize(cameraPosition.sub(positionWorld));
-    const fresnel = pow(clamp(float(1.0).sub(abs(dot(viewDir, normalWorldGeometry))), 0.0, 1.0), 2.0);
-    const transmission = float(1.0).sub(fresnel.mul(0.75));
+    const transmission = float(1.0).sub(grazing.mul(0.75));
 
     const emission = room.element(1)
       .mul(transmission)
@@ -1591,6 +1601,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     const dressed = (tones.dressed ?? tones.stone).mul(0.94);
     const trimMix = max(max(max(stringCourse, lintel), max(isSillTop, fascia)), coping);
     const masonryWeathered = mix(mix(wallTint, dressed, trimMix), cSoot, sootDirt)
+      .mul(wallDamp(vCoord).oneMinus())
       .mul(float(1.0).sub(ledgeShade))
       .mul(sillShade.oneMinus())
       .mul(float(1.0).sub(acUnderShadow));
@@ -1632,8 +1643,8 @@ function createPreWarBuildingMaterial(opts = {}) {
   mat.roughnessNode = Fn(() => {
     const winY = clamp(cellUV.y.sub(effHalfY).div(max(0.01, float(1.0).sub(effHalfY.mul(2.0)))), 0.0, 1.0);
     const pooledRough = float(1.0).sub(smoothstep(0.0, 0.32, winY)).mul(0.3);
-    const glassRough = float(0.1).add(pooledRough);
-    const wall = mix(masonry.element(1).x, float(0.45), framed);
+    const glassRough = paneFinish(cellId, uSeed, fw).add(0.035).add(pooledRough);
+    const wall = mix(masonry.element(1).x.sub(wallDamp(vCoord).mul(0.6)), float(0.45), framed);
     return mix(mix(mix(wall, glassRough, glazing), entrance.roughness, entrance.mask), float(0.88), isRoof);
   })();
   // Masonry is no metal: only the glass gets the pipeline's reflections, which it traces for whatever has metalness
@@ -2775,7 +2786,8 @@ function createRoadSurfaceMaterial(street) {
     // Water filling the pores darkens the surface: damp stains & pools most, the overall wet film a little
     const wetDarkening = mix(mix(float(1.0), float(0.72), damp), float(0.6), puddle).mul(mix(float(1.0), float(0.8), film));
     const rubber = polished.mul(0.085).add(street.b.mul(0.06));
-    return mix(sealedCracked.mul(rubber.oneMinus()), mix(cGrime, cIron, mhPolish), isManhole).mul(wetDarkening);
+    return mix(sealedCracked.mul(rubber.oneMinus()), mix(cGrime, cIron, mhPolish), isManhole)
+      .mul(wetDarkening).mul(street.g.mul(-0.36).add(1));
   })();
 
   mat.roughnessNode = Fn(() => {
@@ -3993,8 +4005,8 @@ function createContactShadowMaterial(person = false) {
     const chassisAO = smoothstep(0.30, -0.14, d);
     const coreAO = smoothstep(0.76, 0.12, p.x).mul(smoothstep(0.82, 0.16, p.y));
     // Extra contact darkening directly under the 4 tires
-    const wheelPatch = smoothstep(0.2, 0.035, length(p.sub(vec2(0.73, 0.56)).mul(vec2(1.0, 1.4))));
-    return clamp(chassisAO.mul(0.66).add(coreAO.mul(0.18)).add(wheelPatch.mul(0.5)), 0.0, 0.94);
+    const wheelPatch = smoothstep(0.22, 0.055, length(p.sub(vec2(0.73, 0.56)).mul(vec2(1.15, 1.0))));
+    return clamp(chassisAO.mul(0.61).add(coreAO.mul(0.26)).add(wheelPatch.mul(0.62)), 0.0, 0.94);
   })();
 
   mat.colorNode = Fn(() => color(0x020305))();

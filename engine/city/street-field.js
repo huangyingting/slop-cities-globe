@@ -26,7 +26,7 @@ export function createStreetField() {
       ctx.clearRect(x - SIZE / 2, z - SIZE / 2, SIZE, SIZE);
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineJoin = ctx.lineCap = 'round';
-      const tracks = new Path2D(), gutters = new Path2D(), contacts = new Path2D();
+      const tracks = new Path2D(), gutters = new Path2D(), contacts = new Path2D(), roots = new Path2D();
       for (const e of network.paintEdges || network.edges) {
         const reach = SIZE / 2 + e.half + e.len / 2;
         if (Math.abs(e.sx + e.dx * e.len / 2 - x) > reach || Math.abs(e.sz + e.dz * e.len / 2 - z) > reach) continue;
@@ -56,6 +56,10 @@ export function createStreetField() {
           const box = new Path2D();
           box.rect(-hx, -hz, 2 * hx, 2 * hz);
           contacts.addPath(box, { a: cs, b: -sn, c: sn, d: cs, e: cx, f: cz });
+        } else if (c.tree) {
+          const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
+          roots.moveTo(c.maxX, cz);
+          roots.arc(cx, cz, c.maxX - cx, 0, Math.PI * 2);
         } else {
           contacts.rect(c.minX, c.minZ, c.maxX - c.minX, c.maxZ - c.minZ);
         }
@@ -69,9 +73,13 @@ export function createStreetField() {
       stroke(tracks, 0.32, '#b70000');
       stroke(gutters, 0.85, '#0000a0');
       stroke(gutters, 0.42, '#00005f');
-      stroke(contacts, 1.2, '#002500');
-      stroke(contacts, 0.62, '#004900');
-      stroke(contacts, 0.26, '#009100');
+      stroke(contacts, 2.4, '#000e00');
+      stroke(contacts, 1.2, '#002300');
+      stroke(contacts, 0.62, '#004400');
+      stroke(contacts, 0.26, '#008a00');
+      stroke(roots, 2.8, '#001600');
+      stroke(roots, 1.5, '#003400');
+      stroke(roots, 0.6, '#009000');
       tile.needsUpdate = true;
     },
     dispose() {

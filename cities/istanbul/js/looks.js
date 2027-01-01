@@ -22,7 +22,7 @@ export const street = {
   housing: 0x202324,
   sign: { background: '#1f4f9c', ink: '#ffffff' },
   parking: { from: 7.4, share: 0.55 },
-  streetTrees: { share: { ottoman: 0.22, beyoglu: 0.16, offices: 0.4, generic: 0.3 }, species: ['plane', 'plane', 'locust', 'evergreen'] },
+  streetTrees: { share: { ottoman: 0.3, beyoglu: 0.24, offices: 0.46, generic: 0.38 }, species: ['plane', 'plane', 'locust', 'evergreen'] },
   parkTrees: { density: 0.5, species: ['plane', 'conifer', 'plane', 'locust', 'conifer'] },
   furniture: [
     { geometry: simitCart, share: 0.03, half: 0.9, height: 2.3 },
