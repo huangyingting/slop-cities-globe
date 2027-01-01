@@ -17,6 +17,9 @@ export type City = {
   soon?: boolean;
 };
 
+const wsf = { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' };
+const terrain = { name: 'Mapzen terrain tiles', url: 'https://registry.opendata.aws/terrain-tiles/' };
+
 export const CITIES: City[] = [
   {
     id: 'new-york', name: 'New York', country: 'United States', lat: 40.758, lon: -73.9855,
@@ -106,6 +109,26 @@ export const CITIES: City[] = [
     text: 'From the Sky Tower down the hills to the ferries and yachts of Waitematā Harbour.',
     credit: { name: 'pengqianhan', url: 'https://github.com/pengqianhan/slop-auckland' },
     data: [{ name: 'Mapzen terrain tiles', url: 'https://registry.opendata.aws/terrain-tiles/' }, { name: 'WSF 3D © DLR (CC BY 4.0)', url: 'https://geoservice.dlr.de/web/maps/eoc:wsf3d' }]
+  },
+  {
+    id: 'dubai', name: 'Dubai', country: 'United Arab Emirates', lat: 25.1972, lon: 55.2744, osm: true,
+    text: 'Fly past the stepped spire of Burj Khalifa and follow Sheikh Zayed Road to the Museum of the Future and Dubai Frame.',
+    credit: { name: 'kayf2010', url: 'https://slop-dubai-kfmedia.netlify.app/' }, data: [wsf]
+  },
+  {
+    id: 'nairobi', name: 'Nairobi', country: 'Kenya', lat: -1.2887, lon: 36.8233, osm: true,
+    text: 'Drive on the left through the green hills of Nairobi, from Uhuru Park to the circular rooftop of the KICC.',
+    credit: { name: 'briankariuki', url: 'https://github.com/briankariuki/slop-nairobi' }, data: [terrain, wsf]
+  },
+  {
+    id: 'toronto', name: 'Toronto', country: 'Canada', lat: 43.64257, lon: -79.38714, osm: true,
+    text: 'Follow the streetcar tracks downtown, then look back from Lake Ontario at the CN Tower and the dome of Rogers Centre.',
+    credit: { name: 'johnfewell', url: 'https://github.com/johnfewell/slop-toronto' }, data: [terrain, wsf]
+  },
+  {
+    id: 'buenos-aires', name: 'Buenos Aires', country: 'Argentina', lat: -34.60374, lon: -58.38157, osm: true,
+    text: 'Drive a black-and-yellow taxi past the Obelisco, the green dome of Congress and the pink façade of Casa Rosada.',
+    credit: { name: 'mesantelli', url: 'https://msantelli.github.io/slop-buenosaires/' }, data: [wsf]
   },
   {
     id: 'tokyo', name: 'Tokyo', country: 'Japan', lat: 35.6595, lon: 139.7005, osm: true, blossom: 0.4,

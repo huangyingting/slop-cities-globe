@@ -57,6 +57,10 @@ const FLEETS = {
   shenzhen: fleet('SZX-09', 'Tour', 0xecffff, 0x006777, 0x21cbb1, 0x163864),
   taipei: fleet('TPE-11', 'Rescue', 0xf1f2ed, 0xd7462b, 0xffcc25, 0x193d58),
   auckland: fleet('AKL-04', 'Rescue', 0xe63132, 0x272f38, 0xffeb28, 0xf4f4ee),
+  dubai: fleet('DXB-12', 'Tour', 0xf9f6ee, 0x273447, 0xd7aa50, 0x9d773a),
+  nairobi: fleet('NBO-05', 'Medical', 0xfffdf4, 0xb5272b, 0x127755, 0x252728),
+  toronto: fleet('YYZ-07', 'Medical', 0xff661d, 0x222d3b, 0xffffff, 0xf8ce50),
+  'buenos-aires': fleet('BUE-09', 'Tour', 0xeef5ff, 0x238ac0, 0xf1c64a, 0x213758),
   seattle: fleet('SEA-12', 'Tour', 0xe3ebed, 0x153e49, 0x4ab68c, 0xe7ae46)
 };
 

@@ -63,6 +63,26 @@ declare module '@/cities/taipei/city-pack.js' {
   export const CITY_PACK: CityPack;
 }
 
+declare module '@/cities/dubai/city-pack.js' {
+  import type { CityPack } from '@/engine/core/types';
+  export const CITY_PACK: CityPack;
+}
+
+declare module '@/cities/nairobi/city-pack.js' {
+  import type { CityPack } from '@/engine/core/types';
+  export const CITY_PACK: CityPack;
+}
+
+declare module '@/cities/toronto/city-pack.js' {
+  import type { CityPack } from '@/engine/core/types';
+  export const CITY_PACK: CityPack;
+}
+
+declare module '@/cities/buenos-aires/city-pack.js' {
+  import type { CityPack } from '@/engine/core/types';
+  export const CITY_PACK: CityPack;
+}
+
 declare module '@/cities/auckland/city-pack.js' {
   import type { CityPack } from '@/engine/core/types';
   export const CITY_PACK: CityPack;

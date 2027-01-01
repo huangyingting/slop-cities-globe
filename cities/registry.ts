@@ -20,6 +20,10 @@ const LOADERS: Record<string, () => Promise<{ CITY_PACK: CityPack }>> = {
   shenzhen: () => import('@/cities/shenzhen/city-pack.js'),
   taipei: () => import('@/cities/taipei/city-pack.js'),
   auckland: () => import('@/cities/auckland/city-pack.js'),
+  dubai: () => import('@/cities/dubai/city-pack.js'),
+  nairobi: () => import('@/cities/nairobi/city-pack.js'),
+  toronto: () => import('@/cities/toronto/city-pack.js'),
+  'buenos-aires': () => import('@/cities/buenos-aires/city-pack.js'),
 };
 
 export async function loadCityPack(cityId: string): Promise<CityPack> {

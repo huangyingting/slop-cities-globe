@@ -78,8 +78,8 @@ function createCableCarMaterial() {
 
 // A tram 15 m long in white and blue, glazed all along, under its pantograph
 const TRAM = { speed: 8, half: 7.6, halfL: 7.4, halfWidth: 1.2, axle: 3.6, headlight: [0.8, 0.85], zFront: 7.4, zRear: -7.4, mass: 22000 };
-function buildTramGeometry() {
-  const parts = [], WHITE = 0xe9ecee, TRIM = 0x1f5fa8, DARK = 0x22272b, LAMP = 0xfff4d8;
+function buildTramGeometry(trim = 0x1f5fa8) {
+  const parts = [], WHITE = 0xe9ecee, TRIM = trim, DARK = 0x22272b, LAMP = 0xfff4d8;
   const box = (w, h, d, x, y, z, hex) => parts.push(painted(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex));
   box(2.2, 0.4, 13.6, 0, 0.42, 0, DARK);
   box(2.4, 0.85, 14.2, 0, 1.0, 0, WHITE);
@@ -104,5 +104,6 @@ function buildTramGeometry() {
 
 export const RAILCARS = {
   cableCar: { name: 'Cable car', spec: CABLE_CAR, build: buildCableCarGeometry, material: createCableCarMaterial },
-  tram: { name: 'Tram', spec: TRAM, build: buildTramGeometry, material: createCableCarMaterial }
+  tram: { name: 'Tram', spec: TRAM, build: () => buildTramGeometry(), material: createCableCarMaterial },
+  streetcar: { name: 'Streetcar', spec: TRAM, build: () => buildTramGeometry(0xda292a), material: createCableCarMaterial }
 };
