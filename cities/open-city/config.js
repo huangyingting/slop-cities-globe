@@ -2,6 +2,7 @@ import { cityVehicles } from '../../engine/city/liveries.js';
 import { signalPhase, walkSignal } from '../../engine/city/signals.js';
 import { findTracks } from './tracks.js';
 import { unpackTerrain } from '../../engine/shared/terrain.js';
+import { createGroundAccess } from '../../engine/shared/ground-access.js';
 
 // The configuration of a city built from OpenStreetMap (tools/city/build.mjs writes its geodata), as engine/city/ reads
 // it (active-city.js): its land, blocks and roads, the bounds the player and the traffic keep to and where to start.
@@ -164,6 +165,19 @@ export function createOpenCityConfig(GEO, { vehicles, shops, cameras, tracks, cr
     pts: linkPoints(l), name: graph.names[l[2]], w: l[3], lanes: l[4], dir: l[5], class: graph.classes[l[7]], level: l[8],
     bridge: l[9] === 1, from: l[0], to: l[1], highway: HIGHWAYS.has(graph.classes[l[7]])
   }));
+  const bridgeDecks = [];
+  for (const link of links) {
+    if (!link.bridge) continue;
+    for (let i = 1; i < link.pts.length; i++) {
+      const a = link.pts[i - 1], b = link.pts[i];
+      const span = Math.hypot(b.x - a.x, b.z - a.z);
+      if (span < 0.5) continue;
+      bridgeDecks.push({
+        x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, angle: Math.atan2(b.z - a.z, b.x - a.x),
+        span, length: span + link.w * 0.5, width: link.w + 4
+      });
+    }
+  }
   const roads = chainRoads(graph, linkPoints);
   const roadGrid = createGrid(64);
   for (const road of roads) {
@@ -255,6 +269,7 @@ export function createOpenCityConfig(GEO, { vehicles, shops, cameras, tracks, cr
     CITY: { id: GEO.city, open: true, driveSide: GEO.frame.driveSide, whiteCentreLines: GEO.frame.driveSide === 'left', vehicles: cityVehicles(vehicles), shops, tracks: railways, crowds: gatherings, scooters },
     ISLAND_BOUNDS: bounds,
     getIslandBoundsAtZ,
+    bridgeDecks, onGround: createGroundAccess(land, bridgeDecks),
     BLOCKS: blocks,
     blockAt,
     ALL_AVENUES: [],

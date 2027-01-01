@@ -8,6 +8,7 @@ export let GEO; // roadGraph: { nodes, links, names, classes }
 export let CITY; // { id, open: built from OpenStreetMap, driveSide, vehicles }
 export let ISLAND_BOUNDS;
 export let getIslandBoundsAtZ;
+export let onGround; // (x, z) => land or a playable bridge deck
 export let BLOCKS;
 export let blockAt;
 export let ALL_AVENUES;
@@ -29,6 +30,7 @@ export function activateCity(config) {
   CITY = config.CITY;
   ISLAND_BOUNDS = config.ISLAND_BOUNDS;
   getIslandBoundsAtZ = config.getIslandBoundsAtZ;
+  onGround = config.onGround;
   BLOCKS = config.BLOCKS;
   blockAt = config.blockAt;
   ALL_AVENUES = config.ALL_AVENUES;

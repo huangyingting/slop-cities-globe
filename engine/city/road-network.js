@@ -3,6 +3,7 @@ import {
   ALL_STREETS,
   ISLAND_BOUNDS,
   getIslandBoundsAtZ,
+  onGround,
   BLOCKS,
   blockAt,
   CITY,
@@ -73,6 +74,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
 
   function onLand(minX, maxX, minZ, maxZ) {
     for (const z of [minZ, maxZ]) {
+      if (!onGround(minX, z) || !onGround(maxX, z)) return false;
       const shore = getIslandBoundsAtZ(z);
       if (minX < shore.westX + SHORE_MARGIN || maxX > shore.eastX - SHORE_MARGIN) return false;
     }
@@ -495,7 +497,16 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
   }
   // Centreline streets: any direction, so their lanes are checked for obstacles every 2.5 m (clear of the junctions,
   // where neighbouring corners would get in the way of the test) instead of over one bounding box
+  // The curb test skips junctions, but a short canal crossing can lie entirely inside one.
+  const dryLane = (x0, z0, dx, dz, span, o) => {
+    for (let t = 0; t <= span; t++) {
+      const x = x0 + dx * t - dz * o, z = z0 + dz * t + dx * o;
+      if (!onGround(x, z) || !onGround(x + dz * 0.8, z - dx * 0.8) || !onGround(x - dz * 0.8, z + dx * 0.8)) return false;
+    }
+    return true;
+  };
   const laneOpen = (x0, z0, dx, dz, span, o) => {
+    if (openCity && !dryLane(x0, z0, dx, dz, span, o)) return false;
     const clear = Math.min(12, span / 2);
     let samples = 0, onCurb = 0;
     for (let t = clear; t <= span - clear + 1e-6; t += 2.5) {
@@ -519,7 +530,7 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     // way, and else stays where it is
     if (!open.length && openCity) {
       const over = [1, -1, 2, -2, 3, -3].find((d) => lanes.every((o) => laneOpen(x0, z0, dx, dz, span, o + d)));
-      if (over !== undefined) open = lanes.map((o) => (shared ? o : o + over));
+      if (over !== undefined) open = shared ? lanes.filter((o) => dryLane(x0, z0, dx, dz, span, o)) : lanes.map((o) => o + over);
     }
     if (!open.length) return;
     edges.push({ from, to, axis, x0, z0, dx, dz, rx: -dz, rz: dx, span, half, lanes: open.sort((p, q) => p - q), moves: [], general: true, cand: lanes, divided: !!divided });
@@ -838,9 +849,12 @@ function buildRoadNetwork(sidewalks, obstacles, signalIntersections = []) {
     const c = makeCurve(e, i, f, j);
     const p = { x: 0, z: 0, dx: 0, dz: 0 };
     const street = e.general || f.general; // through a centreline junction: tested like its lanes
-    if (openCity) return true; // corners are as precise as the curbs, and a missing turn cuts whole neighbourhoods off
     for (let k = 1; k < 10; k++) {
       curvePoint(c, c.len * k / 10, p);
+      if (openCity) {
+        if (!onGround(p.x, p.z)) return false;
+        continue;
+      }
       if (street ? blockedOnStreet(p.x, p.z, 0.8) : blocked(p.x - 1, p.x + 1, p.z - 1, p.z + 1)) return false;
     }
     return true;

@@ -165,14 +165,14 @@ function updateScooter(manager, sc, dt, driveSpeed) {
   if (keys.right) turnInput = -keys.right;
 
   // Small wheels and a short wheelbase turn tighter than the bike
+  const previousHeading = sc.heading;
   if (Math.abs(sc.speed) > 0.1) {
     const dirSign = sc.speed >= 0 ? 1 : -1;
     sc.heading += turnInput * 2.4 * dirSign * dt;
   }
 
-  sc.position.x += Math.sin(sc.heading) * sc.speed * dt;
-  sc.position.z += Math.cos(sc.heading) * sc.speed * dt;
-  manager.resolveHorizontalCollision(sc.position, 0.5, null, sc);
+  manager.moveOnGround(sc, 0.5, sc.position.x + Math.sin(sc.heading) * sc.speed * dt,
+    sc.position.z + Math.cos(sc.heading) * sc.speed * dt, previousHeading);
   // Hop up and down the curb in a few frames instead of snapping
   const groundY = manager.getGroundHeight(sc.position.x, sc.position.z, 'scooter');
   sc.position.y += (groundY - sc.position.y) * Math.min(1, dt * 20);

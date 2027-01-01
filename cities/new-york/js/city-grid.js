@@ -29,6 +29,7 @@ import {
   ISLAND_BOUNDS,
   getIslandBoundsAtZ,
   MANHATTAN_COASTLINE,
+  parkBridges,
   WATERFRONT_PIERS,
   BLOCKS,
   streetZ,
@@ -1813,10 +1814,9 @@ function buildCityGrid(scene, street) {
   }
 
   // Stone arch bridges: Gapstow Bridge over the Pond, Bow Bridge across the Lake (spanning their real headings)
-  const gapstow = cpSite('Gapstow Bridge');
-  if (gapstow) addStoneArchBridge(group, gapstow.x, gapstow.z, -gapstow.ang, 24.0, 5.2, 2.25, cpWallMat, cpPathMat);
-  const bow = cpSite('Bow Bridge');
-  if (bow) addStoneArchBridge(group, bow.x, bow.z, -bow.ang, 30.0, 4.8, 2.1, marbleArchMat, cpPathMat);
+  for (const { name, x, z, angle, length, width, rise } of parkBridges) {
+    addStoneArchBridge(group, x, z, -angle, length, width, rise, name === 'Bow Bridge' ? marbleArchMat : cpWallMat, cpPathMat);
+  }
 
   // The Mall / Literary Walk (66th to 72nd St) up to Bethesda Terrace & the Angel of the Waters fountain: hex asphalt
   // pavers (the park paving's style 0) under the elm allée, not the pale gravel of the walks, which read as a white strip

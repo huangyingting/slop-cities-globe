@@ -3,7 +3,8 @@ import { buildRoadNetwork } from './road-network.js';
 import { createPedestrianSystem } from './pedestrian-system.js';
 import { vehicleContact, resolveVehicleContact, sweptVehicleContact } from '../shared/vehicle-physics.js';
 import { createMover, vehicleShape } from './ragdoll.js';
-import { signalPhase, walkSignal, CITY } from './active-city.js';
+import { signalPhase, walkSignal, CITY, onGround } from './active-city.js';
+import { canMove } from '../shared/ground-access.js';
 import { cityUniforms, createContactShadowMaterial, createCarFlareMaterial } from './tsl-materials.js';
 import {
   HEADLIGHTS,
@@ -2063,13 +2064,15 @@ function createTrafficSystem(scene, sidewalks, obstacles, signalIntersections) {
     const speed = touch(a, b);
     if (speed < 0) return;
     const pShare = b.mass / (a.mass + b.mass);
-    pe.position.x = hit.ax + hit.nx * hit.depth * pShare;
-    pe.position.z = hit.az + hit.nz * hit.depth * pShare;
     shove(v, hit.bx - v.x - hit.nx * hit.depth * (1 - pShare), hit.bz - v.z - hit.nz * hit.depth * (1 - pShare));
     // what v's path or the curb kept it from taking
     const remainder = Math.max(0, hit.depth * (1 - pShare) + (v.x - hit.bx) * hit.nx + (v.z - hit.bz) * hit.nz);
-    pe.position.x += hit.nx * remainder;
-    pe.position.z += hit.nz * remainder;
+    const push = hit.depth * pShare + remainder;
+    const x = hit.ax + hit.nx * push, z = hit.az + hit.nz * push;
+    if (canMove(onGround, pe, x, z)) {
+      pe.position.x = x;
+      pe.position.z = z;
+    }
     if (pe.mesh) standOnGround(pe);
     if (speed <= 0) return;
 

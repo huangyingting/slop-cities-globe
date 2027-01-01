@@ -533,19 +533,11 @@ function buildGround(scene, config, { hillside = false } = {}, street) {
 
   // Streets across the water at grade
   const bridges = [], parapets = [];
-  for (const l of config.links) {
-    if (!l.bridge) continue;
-    const half = l.w / 2 + 2;
-    for (let i = 0; i + 1 < l.pts.length; i++) {
-      const a = l.pts[i], b = l.pts[i + 1];
-      const length = Math.hypot(b.x - a.x, b.z - a.z);
-      if (length < 0.5) continue;
-      const angle = -Math.atan2(b.z - a.z, b.x - a.x);
-      const place = (g, side) => g.translate(0, 0, side).rotateY(angle).translate((a.x + b.x) / 2, 0, (a.z + b.z) / 2);
-      bridges.push(place(new THREE.BoxGeometry(length + l.w * 0.5, 0.1, half * 2).translate(0, -0.06, 0), 0));
-      parapets.push(place(new THREE.BoxGeometry(length + l.w * 0.5, 1.1, half * 2 + 0.6).translate(0, -0.68, 0), 0));
-      for (const side of [-1, 1]) parapets.push(place(new THREE.BoxGeometry(length + 0.4, 1.15, 0.32).translate(0, 0.45, 0), side * (half + 0.16)));
-    }
+  for (const { x, z, angle, span, length, width } of config.bridgeDecks) {
+    const place = (g, side) => g.translate(0, 0, side).rotateY(-angle).translate(x, 0, z);
+    bridges.push(place(new THREE.BoxGeometry(length, 0.1, width).translate(0, -0.06, 0), 0));
+    parapets.push(place(new THREE.BoxGeometry(length, 1.1, width + 0.6).translate(0, -0.68, 0), 0));
+    for (const side of [-1, 1]) parapets.push(place(new THREE.BoxGeometry(span + 0.4, 1.15, 0.32).translate(0, 0.45, 0), side * (width / 2 + 0.16)));
   }
   addChunks(group, bridges.map(drapeSurface), roadMat);
   addChunks(group, parapets.map(drapeSurface), concreteMat, { castShadow: true });

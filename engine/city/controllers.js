@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu';
 import {
   ISLAND_BOUNDS,
-  getIslandBoundsAtZ,
+  onGround,
   isTypingInField,
   blockAt,
   raisedGroundAt,
@@ -39,6 +39,7 @@ import {
 import { PersonCrowd, PersonRig } from './pedestrians.js';
 import { HEADLIGHTS, createVehicleHeadlight, placeVehicleHeadlight, headlightBeamScale } from './vehicle-lights.js';
 import { polygonContact } from '../shared/building-collision.js';
+import { canMove, supported } from '../shared/ground-access.js';
 import { createScooter, updateScooter, poseScooterRider } from './scooter.js';
 import { resolveVehicleContact } from '../shared/vehicle-physics.js';
 import { standOnGround } from '../shared/terrain.js';
@@ -389,7 +390,10 @@ class ThirdPersonControllerManager {
     if (!Number.isFinite(heading)) heading = ent.heading;
     const heli = this.activeMode === 'helicopter';
     const altitude = heli ? Math.max(0.25, Math.min(CEILING, savedAltitude ?? Math.max(92, ent.position.y))) : 0;
-    const destination = this.findTeleportPosition(x, z, heading, altitude);
+    let destination = this.findTeleportPosition(x, z, heading, altitude);
+    if (!destination && !supported(onGround, ent.type, ent.position.x, ent.position.z, ent.heading)) {
+      destination = this.findTeleportPosition(PLAYER_START.x, PLAYER_START.z, heading, altitude);
+    }
     if (destination) {
       ent.position.x = destination.x;
       ent.position.z = destination.z;
@@ -463,16 +467,10 @@ class ThirdPersonControllerManager {
     const clampPoint = (px, pz) => {
       pz = Math.max(ISLAND_BOUNDS.minZ + (heli ? -6000 : 30), Math.min(ISLAND_BOUNDS.maxZ + margin, pz));
       px = Math.max(ISLAND_BOUNDS.minX - margin, Math.min(ISLAND_BOUNDS.maxX + margin, px));
-      if (!heli && getIslandBoundsAtZ) {
-        const shore = getIslandBoundsAtZ(pz);
-        const west = shore.westX + 8, east = shore.eastX - 8;
-        if (west > east) return null;
-        px = Math.max(west, Math.min(east, px));
-      }
       return { x: px, z: pz };
     };
     const clear = (p) => {
-      if (!p) return false;
+      if (!supported(onGround, entity.type, p.x, p.z, heading)) return false;
       const baseY = heli ? altitude : this.getGroundHeight(p.x, p.z, this.activeMode);
       // Keep other player models out of both the arrival and its default chase view. A corridor also prevents a
       // parked car between camera and character from hiding the character even when the camera itself is outside it.
@@ -491,8 +489,7 @@ class ThirdPersonControllerManager {
     const origin = clampPoint(x, z);
     if (clear(origin)) return origin;
     // Four-metre rings cover nearby streets and courtyards, with bounded work even for a click inside a large block.
-    const cx = origin ? origin.x : Math.max(ISLAND_BOUNDS.minX, Math.min(ISLAND_BOUNDS.maxX, x));
-    const cz = origin ? origin.z : Math.max(ISLAND_BOUNDS.minZ + 30, Math.min(ISLAND_BOUNDS.maxZ, z));
+    const { x: cx, z: cz } = origin;
     for (let distance = 4; distance <= 256; distance += 4) {
       for (let i = 0; i < 32; i++) {
         const angle = i * Math.PI / 16;
@@ -915,6 +912,21 @@ class ThirdPersonControllerManager {
     return buildingContact(c, x, y, z, body, out);
   }
 
+  moveOnGround(entity, radius, x, z, previousHeading = entity.heading) {
+    const pos = entity.position, prevX = pos.x, prevZ = pos.z;
+    const car = entity.type === 'car';
+    pos.x = x;
+    pos.z = z;
+    this.resolveHorizontalCollision(pos, radius, car ? entity : null, entity);
+    // Include displacement from buildings. Never snap across a channel to the opposite bank.
+    if (canMove(onGround, entity, pos.x, pos.z, prevX, prevZ)) return;
+    pos.x = prevX;
+    pos.z = prevZ;
+    if (!supported(onGround, entity.type, prevX, prevZ, entity.heading)) entity.heading = previousHeading;
+    entity.speed = 0;
+    if (car) entity.vx = entity.vz = entity.angularVel = 0;
+  }
+
   resolveHorizontalCollision(pos, radius, carEntity = null, entity = carEntity) {
     // The detailed island (the helicopter may roam out over the harbour & the boroughs)
     const mode = entity?.type || this.activeMode;
@@ -922,18 +934,6 @@ class ThirdPersonControllerManager {
     const m = heli ? 6000 : 0;
     pos.x = Math.max(ISLAND_BOUNDS.minX - m, Math.min(ISLAND_BOUNDS.maxX + m, pos.x));
     pos.z = Math.max(ISLAND_BOUNDS.minZ + (heli ? -6000 : 30), Math.min(ISLAND_BOUNDS.maxZ + m, pos.z));
-    if (!heli && getIslandBoundsAtZ) {
-      const shore = getIslandBoundsAtZ(pos.z);
-      const minShoreX = shore.westX + 8.0;
-      const maxShoreX = shore.eastX - 8.0;
-      if (pos.x < minShoreX) {
-        pos.x = minShoreX;
-        if (carEntity) this.hitWall(carEntity, pos, 1, 0);
-      } else if (pos.x > maxShoreX) {
-        pos.x = maxShoreX;
-        if (carEntity) this.hitWall(carEntity, pos, -1, 0);
-      }
-    }
 
     const body = collisionBody(mode, radius, carEntity ? carEntity.heading : 0);
     const { sin: sinH, cos: cosH, extX, extZ } = body;
@@ -1116,9 +1116,7 @@ class ThirdPersonControllerManager {
       p.jumping = false;
       p.jumpPrep = 0;
       p.verticalVel = 0;
-      p.position.x += Math.sin(p.heading) * walkSpeed * dt;
-      p.position.z += Math.cos(p.heading) * walkSpeed * dt;
-      this.resolveHorizontalCollision(p.position, 0.48, null, p);
+      this.moveOnGround(p, 0.48, p.prevX + Math.sin(p.heading) * walkSpeed * dt, p.prevZ + Math.cos(p.heading) * walkSpeed * dt);
       p.position.y = this.getGroundHeight(p.position.x, p.position.z, 'person');
       if (p.position.z < -340) p.heading = 0;
       else if (p.position.z > 340) p.heading = Math.PI;
@@ -1186,9 +1184,7 @@ class ThirdPersonControllerManager {
     const cosH = Math.cos(p.heading);
     const nextX = prevX + sinH * p.speed * dt;
     const nextZ = prevZ + cosH * p.speed * dt;
-    p.position.x = nextX;
-    p.position.z = nextZ;
-    this.resolveHorizontalCollision(p.position, 0.48, null, p);
+    this.moveOnGround(p, 0.48, nextX, nextZ);
 
     // Prevent phantom speed buildup when blocked head-on by a building or shoreline boundary
     if (Math.abs(p.position.x - nextX) > 1e-6 || Math.abs(p.position.z - nextZ) > 1e-6) {
@@ -1322,6 +1318,7 @@ class ThirdPersonControllerManager {
       sideways += (front * steerCos + rear) * step;
       yaw += ((front * steerCos - rear) / half) * step;
       c.angularVel = yaw;
+      const previousHeading = c.heading;
       c.heading += yaw * step;
 
       // Turning the chassis does not turn its momentum: only the tires do.
@@ -1331,9 +1328,7 @@ class ThirdPersonControllerManager {
       const slip = worldX * nextCos - worldZ * nextSin;
       c.vx = nextCos * slip;
       c.vz = -nextSin * slip;
-      c.position.x += worldX * step;
-      c.position.z += worldZ * step;
-      this.resolveHorizontalCollision(c.position, 1.35, c);
+      this.moveOnGround(c, 1.35, c.position.x + worldX * step, c.position.z + worldZ * step, previousHeading);
       const lift = this.rideGround(c, step);
 
       const targetPitch = -Math.max(-1, Math.min(1, acceleration / CAR_DRIVE.acceleration)) * 0.026 - lift.pitch;
@@ -1423,6 +1418,7 @@ class ThirdPersonControllerManager {
     if (this.keys.left) turnInput = this.keys.left;
     if (this.keys.right) turnInput = -this.keys.right;
 
+    const previousHeading = b.heading;
     if (Math.abs(b.speed) > 0.15) {
       const dirSign = b.speed >= 0 ? 1 : -1;
       b.heading += turnInput * 2.15 * dirSign * dt;
@@ -1434,9 +1430,7 @@ class ThirdPersonControllerManager {
     const cosH = Math.cos(b.heading);
     const nextX = prevX + sinH * b.speed * dt;
     const nextZ = prevZ + cosH * b.speed * dt;
-    b.position.x = nextX;
-    b.position.z = nextZ;
-    this.resolveHorizontalCollision(b.position, 0.65, null, b);
+    this.moveOnGround(b, 0.65, nextX, nextZ, previousHeading);
 
     // Prevent phantom speed buildup when blocked head-on by a building or shoreline boundary
     if (Math.abs(b.position.x - nextX) > 1e-6 || Math.abs(b.position.z - nextZ) > 1e-6) {
