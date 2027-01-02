@@ -235,7 +235,7 @@ function setupSceneCulling(scene, roots, shadow = null) {
       largeMeshes.push(mesh);
       continue;
     }
-    const cell = Math.min(600, Math.max(250, cullDist * 0.5));
+    const cell = Math.min(700, Math.max(400, cullDist * 0.85));
     for (const chunk of replaceWithChunks(mesh, cell)) {
       const sphere = chunk.boundingSphere.clone().applyMatrix4(chunk.matrixWorld);
       pushCulled(chunk, sphere, cullDist);

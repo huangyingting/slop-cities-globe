@@ -8,6 +8,7 @@ import { setupSceneCulling, updateSceneCulling } from '../render/scene-culling.j
 import { setupOcclusionCulling, updateOcclusionCulling, hideOccludedFromGBuffer } from '../render/occlusion-culling.js';
 import { createRendering } from '../render/rendering.js';
 import { precompileShaders, renderWarmUpFrame } from '../render/shader-warmup.js';
+import { CityDrawingPipeline } from '../render/drawing-pipeline.js';
 import { applyGraphics, loadGraphicsSettings, setShadowTile } from './graphics-settings.js';
 import { WEATHER, WEATHER_KEYS, blendWeather, liveConditions } from './weather.js';
 import { Leaves, Lightning, Rain, Snow } from '../render/precipitation.js';
@@ -186,6 +187,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
     rendering.dispose();
     return null;
   }
+  const drawingPipeline = new CityDrawingPipeline(renderer, scene, cullingRoots, { stillShadows: LIMITS.shadows });
 
   // The time of day, the weather and the season: as chosen, or all three as they are there now ('live')
   const sky = { weather: 'clear', season: 'summer', live: null, nextLive: 0 };
@@ -328,10 +330,12 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
     // Collisions with traffic can move the player after the controllers' update
     for (const root of dynamicRoots) root.updateMatrixWorld();
 
+    drawingPipeline.beginFrame();
     if (!warmedUp) renderWarmUpFrame(scene, rendering.renderPipeline);
     rendering.renderPipeline.render();
     if (!warmedUp) {
       warmedUp = true;
+      drawingPipeline.enabled = true;
       rendering.compose(); // leaves out the effects that are off
     }
   }
@@ -339,6 +343,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
   frame(0);
   await renderer.backend.device?.queue.onSubmittedWorkDone();
   if (isCancelled()) {
+    drawingPipeline.dispose();
     rendering.dispose();
     audioSystem.dispose();
     streetField.dispose();
@@ -363,6 +368,7 @@ export async function createCityWorld({ city, place, renderer, scene, onProgress
     dispose() {
       liveRequest++;
       savePlayer(storageKey, controllerManager);
+      drawingPipeline.dispose();
       audioSystem.dispose();
       streetField.dispose();
       rendering.dispose();

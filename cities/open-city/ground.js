@@ -155,8 +155,8 @@ function drainMaterial() {
   return mat;
 }
 
-// Merged by 500 m cells, so that only those in view are drawn
-function addChunks(group, geometries, material, { cell = 500, castShadow = false, keep = [], cull = 0 } = {}) {
+// Merged by 1 km cells, so that only those in view are drawn without multiplying draw calls
+function addChunks(group, geometries, material, { cell = 1000, castShadow = false, keep = [], cull = 0 } = {}) {
   const cells = new Map();
   for (const g of geometries) {
     for (const key of Object.keys(g.attributes)) if (key !== 'position' && key !== 'normal' && !keep.includes(key)) g.deleteAttribute(key);
@@ -510,7 +510,7 @@ function buildGround(scene, config, { hillside = false } = {}, street) {
     sidewalks.push({ minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, polygon: { outer: b.poly, holes: [] } });
   }
   addChunks(group, curbs, createCurbMaterial());
-  addChunks(group, drains, drainMaterial(), { keep: ['uv'], cell: 180, cull: 90 });
+  addChunks(group, drains, drainMaterial(), { keep: ['uv'], cell: 360, cull: 90 });
   addChunks(group, walks, createSidewalkMaterial(street));
 
   // Lawns inside the property lines, but not where the city is paved from wall to wall
