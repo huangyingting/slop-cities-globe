@@ -6,10 +6,11 @@ const ROOF_NAMES = {
   'half-hipped': 'hipped', side_hipped: 'hipped', equal_hipped: 'pyramidal', 'hipped-and-gabled': 'hipped', 'round hipped': 'hipped',
   mansard: 'hipped', gambrel: 'gabled', saltbox: 'gabled', quadruple_saltbox: 'gabled', cone: 'pyramidal', round: 'gabled'
 };
-// Finishes: 0 unknown, 1 stone, 2 brick, 3 render or paint, 4 glass, 5 metal
-const FINISHES = {
+// Finishes: 0 unknown, 1 stone, 2 brick, 3 render or paint, 4 glass, 5 metal, 6 ceramic tile, 7 colonnaded arcade
+export const FINISHES = {
   stone: 1, sandstone: 1, marble: 1, limestone: 1, granite: 1, brick: 2, plaster: 3, concrete: 3, cement_block: 3, wood: 3,
-  timber_framing: 3, pebbledash: 3, glass: 4, mirror: 4, metal: 5, steel: 5
+  timber_framing: 3, pebbledash: 3, render: 3, glass: 4, mirror: 4, metal: 5, steel: 5,
+  tile: 6, tiles: 6, ceramic: 6, ceramic_tiles: 6, mosaic: 6, arcade: 7
 };
 const NAMED = {
   white: '#f2f0ea', silver: '#c0c4c8', grey: '#8c8c8a', gray: '#8c8c8a', lightgrey: '#c4c4c0', lightgray: '#c4c4c0', darkgrey: '#5e6062',

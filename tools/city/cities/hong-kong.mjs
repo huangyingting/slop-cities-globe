@@ -50,7 +50,50 @@ export default {
     { id: 'boc', at: [22.2793, 114.1615], r: 34 },
     { id: 'ifc', at: [22.285296, 114.159276], r: 31, hide: [25589595] },
     { id: 'icc', at: [22.3034, 114.1602], r: 48 },
-    { id: 'clocktower', at: [22.2936, 114.1695], r: 9 }
+    { id: 'clocktower', at: [22.2936, 114.1695], r: 9 },
+    { id: 'mosque', at: [22.29873, 114.17172], r: 28, hide: [149352980, 184759923, 184759925, 1190004932, 1190004933, 1190004934, 1190004935, 1190004936, 1214381506, 1214381507, 1201734146, 1214023421, 1214023422, 1214023423, 1214592047, 1215826049, 1215819534] }
+  ],
+  // Calibrated street-front facades along Nathan Road (Tsim Sha Tsui: Salisbury Road to Jordan Road), keyed by OSM element id.
+  // Sources: architectural records & public reference photography of each named building along Nathan Road TST.
+  facades: [
+    // South end (Salisbury Rd to Peking Rd): Peninsula, Sheraton, Kowloon Hotel, Prestige Tower, Alpha House, Imperial Hotel
+    { ids: ['w120833435', 'w710488207'], colour: '#e6dec8', finish: 'stone', year: 1928, shop: false }, // The Peninsula Hong Kong (1928 neoclassical main block)
+    { ids: ['w152073879'], colour: '#e4dcc6', finish: 'stone', year: 1994, shop: false }, // The Peninsula Tower
+    { ids: ['w124697432'], colour: '#dfd4be', finish: 'stone', year: 1974, shop: true }, // Sheraton Hong Kong Hotel & Towers
+    { ids: ['w184759391', 'w1170462812'], colour: '#5c4d3e', finish: 'glass', shop: true }, // The Kowloon Hotel (bronze reflective curtain wall)
+    { ids: ['w693488261'], colour: '#4d687d', finish: 'glass', shop: true }, // Prestige Tower
+    { ids: ['w693488260'], colour: '#dbd0bc', finish: 'tile', shop: true }, // Alpha House
+    { ids: ['w254652609', 'w254652852'], colour: '#dcd7cb', finish: 'tile', shop: true }, // Imperial Hotel
+    // Golden Mile core (Peking Rd to Haiphong Rd): Chungking Mansions, Holiday Inn, iSQUARE, Mirador, Harilela, TST Mansion
+    { ids: ['w39315991'], colour: '#c8c4ba', finish: 'tile', shop: true }, // Chungking Mansions podium
+    { ids: ['w223292956', 'w223292961', 'w223292965', 'w223292968', 'w223292970'], colour: '#d3cfc5', finish: 'tile', year: 1961 }, // Chungking Mansions Blocks A-E
+    { ids: ['w254652838', 'w239949284'], colour: '#c8b69b', finish: 'stone', year: 1975, shop: true }, // Holiday Inn Golden Mile
+    { ids: ['r15829461', 'w777727202', 'w777727203', 'w777727204'], colour: '#4a7392', finish: 'glass', shop: true }, // iSQUARE
+    { ids: ['r15622416', 'r3411932', 'r15622415'], colour: '#e3d7b9', finish: 'tile', year: 1959, shop: true }, // Mirador Mansion
+    { ids: ['w403223209'], colour: '#ced6d1', finish: 'tile', shop: true }, // Harilela Mansion
+    { ids: ['w693480856', 'w1170462818'], colour: '#ddd0ba', finish: 'tile', shop: true }, // Tsim Sha Tsui Mansion
+    { ids: ['w1170462817'], colour: '#c9d2ce', finish: 'tile', shop: true }, // Manson House
+    // Kowloon Mosque & Park Lane corridor (Haiphong Rd to Kimberley Rd): Majestic, HSBC TST, Comfort, Burlington, Milton, Park Lane, The ONE, The Mira & Mira Place
+    { ids: ['w254652882'], colour: '#c8d2c6', finish: 'tile', shop: true }, // Majestic House
+    { ids: ['w693073871', 'w693073872'], colour: '#82939e', finish: 'glass', shop: true }, // HSBC Building Tsim Sha Tsui
+    { ids: ['w693073873'], colour: '#dfd4bf', finish: 'tile', shop: true }, // Comfort Building
+    { ids: ['w693073874'], colour: '#d5b9ac', finish: 'tile', shop: true }, // Burlington Arcade / House
+    { ids: ['w693073875'], colour: '#bcc8d0', finish: 'tile', shop: true }, // Milton Mansion
+    { ids: ['w205701348', 'w205701383', 'w205701353'], colour: '#f2f0e9', finish: 'arcade', height: 9.2, shop: true }, // Park Lane Shopper's Boulevard (white 2-storey colonnaded arcade)
+    { ids: ['r21003835', 'w693077265', 'w1530819049', 'w693077266'], colour: '#243544', finish: 'glass', shop: true }, // The ONE
+    { ids: ['w693077264', 'w335583391'], colour: '#463d33', finish: 'glass', shop: true }, // The Mira Hong Kong & Mira Place 2
+    { ids: ['w51256967', 'w1593905321', 'w184943296'], colour: '#72899b', finish: 'glass', shop: true }, // Mira Place 1 & Tower A
+    // Heritage & North TST to Jordan Rd: Former Kowloon British School (AMO), St. Andrew's Church, Pacific Mansion, Chuang's London Plaza, Prudential
+    { ids: ['w692802859'], colour: '#9a4332', finish: 'brick', year: 1902, roof: 'hipped', roofColour: '#6a4638', shop: false }, // Former Kowloon British School (AMO)
+    { ids: ['w692802846'], colour: '#984738', finish: 'brick', year: 1906, roof: 'gabled', roofColour: '#544a44', shop: false }, // St. Andrew's Church
+    { ids: ['w692802842', 'w692802851'], colour: '#e4ded1', finish: 'stone', shop: false }, // St. Andrew's Life & Christian Centres
+    { ids: ['w492823978'], colour: '#cfd8d2', finish: 'tile', shop: true }, // Pacific Mansion
+    { ids: ['w684424430'], colour: '#e2d6bc', finish: 'tile', shop: true }, // Good Results Building
+    { ids: ['w685207071'], colour: '#c8ccd2', finish: 'tile', shop: true }, // A. Kun Lock Building
+    { ids: ['w692603093'], colour: '#27494b', finish: 'glass', shop: true }, // Chuang's London Plaza
+    { ids: ['w692806440', 'w692806433'], colour: '#557082', finish: 'glass', shop: true }, // HSH Kowloon Centre
+    { ids: ['w692806437'], colour: '#d5cfc3', finish: 'stone', shop: true }, // Far East Consortium Building
+    { ids: ['w692810727', 'w1273577855'], colour: '#ded4be', finish: 'stone', shop: true } // Prudential Centre & Hotel
   ],
   labels: [
     { name: 'VICTORIA HARBOUR', at: [22.2890, 114.1665], kind: 1 },

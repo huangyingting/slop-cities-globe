@@ -16,22 +16,26 @@ import { buildGables } from './gables.js';
 // OpenStreetMap's buildings in the shared facades: walls take the colour and finish they are mapped with, or those of
 // their neighbourhood, storeys and windows follow what each is used for, shops open where the map has shops
 
-const STONE = 0, BRICK = 1, RENDER = 2; // wallPaint's finishes
+const STONE = 0, BRICK = 1, RENDER = 2, TILE = 3; // wallPaint's finishes
 const FACADES = {
   glassBlue: [createCurtainWallMaterial, { glassTint: 0x1d3f57, frameTint: 0x4d5b67, windowWidth: 2.7, floorHeight: 3.9, litProbability: 0.6, warmth: 0.5, reflectivity: 0.92, seed: 13.1 }],
   glassSilver: [createCurtainWallMaterial, { glassTint: 0x2b4f6c, frameTint: 0xb4c0cb, windowWidth: 2.9, floorHeight: 4.1, litProbability: 0.58, warmth: 0.46, reflectivity: 0.95, seed: 31.7 }],
   glassDark: [createCurtainWallMaterial, { glassTint: 0x1c2327, frameTint: 0x363d42, windowWidth: 2.5, floorHeight: 3.8, litProbability: 0.62, warmth: 0.6, reflectivity: 0.88, seed: 52.3 }],
   glassGreen: [createCurtainWallMaterial, { glassTint: 0x27453f, frameTint: 0x8a9691, windowWidth: 3.0, floorHeight: 3.9, litProbability: 0.6, warmth: 0.55, reflectivity: 0.9, seed: 71.9 }],
+  glassBronze: [createCurtainWallMaterial, { glassTint: 0x3b3126, frameTint: 0x8a7d6c, windowWidth: 2.6, floorHeight: 3.7, litProbability: 0.62, warmth: 0.72, reflectivity: 0.9, seed: 89.3 }],
   // House fronts and shophouses, flats, offices and hotels, older commercial blocks
   house: [createPreWarBuildingMaterial, { windowWidth: 1.8, floorHeight: 3.3, windowRatioX: 0.5, windowRatioY: 0.6, litProbability: 0.52, warmth: 0.88, seed: 19.3, cornerPier: 0.5 }],
   shophouse: [createPreWarBuildingMaterial, { windowWidth: 1.9, floorHeight: 3.6, windowRatioX: 0.44, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.88, seed: 23.9, cornerPier: 0.35, shutters: true }],
   flat: [createPreWarBuildingMaterial, { windowWidth: 2.7, floorHeight: 3.0, windowRatioX: 0.62, windowRatioY: 0.52, litProbability: 0.6, warmth: 0.82, seed: 7.9, cornerPier: 0.7 }],
   office: [createPreWarBuildingMaterial, { windowWidth: 3.1, floorHeight: 3.7, windowRatioX: 0.78, windowRatioY: 0.56, litProbability: 0.56, warmth: 0.62, seed: 43.3, cornerPier: 0.8 }],
   block: [createPreWarBuildingMaterial, { windowWidth: 2.5, floorHeight: 3.9, windowRatioX: 0.54, windowRatioY: 0.62, litProbability: 0.5, warmth: 0.84, seed: 61.1 }],
-  // Of one city or another: Hong Kong's tenements, Paris before and after Haussmann, San Francisco's row houses, Tokyo's stacks of
+  // Colonnaded retail arcades (Park Lane Shopper's Boulevard and similar glazed low-rise galleries)
+  arcade: [createPreWarBuildingMaterial, { windowWidth: 3.6, floorHeight: 4.1, windowRatioX: 0.74, windowRatioY: 0.68, litProbability: 0.72, warmth: 0.74, seed: 79.3, cornerPier: 0.65, airConditioners: 0 }],
+  // Of one city or another: Hong Kong's tenements and residential estates, Paris before and after Haussmann, San Francisco's row houses, Tokyo's stacks of
   // bars and shops, Sydney's iron lace and sandstone, Amsterdam's
   // canal houses and brick blocks, London's terraces
-  tenement: [createPreWarBuildingMaterial, { windowWidth: 2.1, floorHeight: 3.0, windowRatioX: 0.68, windowRatioY: 0.5, litProbability: 0.64, warmth: 0.6, seed: 37.7, cornerPier: 0.3 }],
+  tenement: [createPreWarBuildingMaterial, { windowWidth: 2.1, floorHeight: 3.0, windowRatioX: 0.68, windowRatioY: 0.5, litProbability: 0.64, warmth: 0.6, seed: 37.7, cornerPier: 0.3, ledges: true }],
+  hkEstate: [createPreWarBuildingMaterial, { windowWidth: 2.25, floorHeight: 2.95, windowRatioX: 0.64, windowRatioY: 0.48, litProbability: 0.62, warmth: 0.76, seed: 59.7, cornerPier: 0.45, ledges: true, airConditioners: 0.22 }],
   haussmann: [createPreWarBuildingMaterial, { windowWidth: 2.3, floorHeight: 3.3, windowRatioX: 0.46, windowRatioY: 0.74, litProbability: 0.5, warmth: 0.9, seed: 83.1, cornerPier: 0.5, balconies: [2, 5] }],
   oldtown: [createPreWarBuildingMaterial, { windowWidth: 2.0, floorHeight: 3.1, windowRatioX: 0.44, windowRatioY: 0.66, litProbability: 0.5, warmth: 0.9, seed: 29.3, cornerPier: 0.4, shutters: [0xe6e4dc, 0xb9c0c0, 0xd5d8d4, 0x8f9da3, 0xf0eee6, 0xa9b4ae] }],
   victorian: [createPreWarBuildingMaterial, { windowWidth: 1.45, floorHeight: 3.4, windowRatioX: 0.56, windowRatioY: 0.66, litProbability: 0.5, warmth: 0.88, seed: 57.3, cornerPier: 0.25 }],
@@ -85,14 +89,32 @@ function decodeBuildings({ types, colours, roofs, data }) {
   return out;
 }
 
+// Pick a curtain-wall tint from a mapped/calibrated glass colour when present, otherwise vary by seed.
+function glassOf(b, r) {
+  if (b.colour) {
+    const hsl = {};
+    linear(b.colour).getHSL(hsl, THREE.SRGBColorSpace);
+    if (hsl.l < 0.27 && (hsl.h < 0.05 || hsl.h > 0.16)) return 'glassDark';
+    if ((hsl.h < 0.16 || hsl.h > 0.88) && hsl.s > 0.07) return 'glassBronze';
+    if (hsl.h >= 0.26 && hsl.h <= 0.52 && hsl.s > 0.1) return 'glassGreen';
+    if (hsl.l > 0.45 || hsl.s < 0.13) return 'glassSilver';
+    return 'glassBlue';
+  }
+  return ['glassBlue', 'glassSilver', 'glassDark', 'glassGreen'][Math.floor(r * 4)];
+}
+
 // Which facade a building gets, before terraces of `house` fronts become shophouses: glass for the towers of the last fifty years, masonry for the rest
-function facadeOf(b, style, r) {
+function facadeOf(b, style, r, palettes) {
   const height = b.top;
-  const glass = () => ['glassBlue', 'glassSilver', 'glassDark', 'glassGreen'][Math.floor(r * 4)];
+  const glass = () => glassOf(b, r);
   if (b.type === 'city_wall') return 'rampart';
+  if (b.finish === 7) return 'arcade';
+  if (b.finish === 4) return glass();
+  if ((b.finish === 1 || b.finish === 2) && b.year && b.year < 1945) return 'block';
+  if (b.finish === 1 && (b.type === 'hotel' || b.type === 'commercial') && height >= 16) return 'block';
+  if (style === 'housing' && palettes.hkEstate && height >= 16) return 'hkEstate';
   const local = LOCAL[style];
   if (local && height < local[1] && height > 6.5 && b.finish !== 4 && !CIVIC.has(b.type) && !SHEDS.has(b.type) && b.type !== 'roof') return local[0];
-  if (b.finish === 4) return glass();
   if (HOMES.has(b.type) && height < 16) return 'house';
   if (b.year && b.year < 1950) return height < 13 && style !== 'brick' ? 'house' : 'block';
   if (FLATS.has(b.type) || b.type === 'residential') return height > 90 && r < 0.45 ? glass() : height < 11 ? 'house' : 'flat';
@@ -116,11 +138,13 @@ function wallColour(hex) {
 
 function paintOf(b, facade, style, palettes, r) {
   const brick = b.finish === 2 || (!b.finish && !b.colour && (BRICKWORK.has(facade) || (b.year && b.year < 1935 && !MANSARD[facade] && facade !== 'victorian')) && r < palettes.brickShare);
-  const finish = b.finish === 1 ? STONE : brick ? BRICK : (facade === 'block' || facade === 'haussmann' || facade === 'sandstone' || facade === 'bund' || facade === 'rampart') && b.finish !== 3 ? STONE : RENDER;
+  const tile = b.finish === 6 || (!b.finish && (facade === 'tenement' || facade === 'hkEstate'));
+  const finish = b.finish === 1 || b.finish === 7 ? STONE : brick ? BRICK : tile ? TILE
+    : (facade === 'block' || facade === 'haussmann' || facade === 'sandstone' || facade === 'bund' || facade === 'rampart') && b.finish !== 3 ? STONE : RENDER;
   let colour;
   if (b.colour) colour = wallColour(b.colour);
   else {
-    const palette = brick ? palettes.brick : palettes[facade] ?? (facade === 'rampart' ? palettes.block : null) ?? palettes.office;
+    const palette = brick ? palettes.brick : palettes[facade] ?? (facade === 'hkEstate' ? palettes.flat : facade === 'rampart' ? palettes.block : null) ?? palettes.office;
     colour = linear(palette[Math.floor(((r * 7.31) % 1) * palette.length)]);
     colour.multiplyScalar(0.92 + ((r * 13.7) % 1) * 0.16);
   }
@@ -173,7 +197,7 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
     const seed = Math.round(b.cx * 31 + b.cz * 17);
     const rand = mulberry32(seed), tone = rand(), pick = rand();
     const style = config.districtAt(b.cx, b.cz)?.style ?? 'generic';
-    const kind = facadeOf(b, style, pick);
+    const kind = facadeOf(b, style, pick, palettes);
     const facade = kind === 'house' && style === 'shophouses' ? 'shophouse' : kind;
     const masonry = !facade.startsWith('glass');
     const base = b.base > 0.5 ? b.base : 0;
@@ -201,14 +225,22 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
     }
 
     const paint = paintOf(b, facade, style, palettes, tone);
-    const storefronts = !base && height >= 4.4 && (b.shop || b.type === 'retail' || b.type === 'commercial'
-      || facade === 'shophouse' || (facade === 'tenement' && tone < 0.88) || (style === 'neon' && height < 60 && tone < 0.92) || (MANSARD[facade] && tone < 0.6) || (facade === 'georgian' && tone < 0.45) || (facade === 'canalhouse' && tone < 0.3) || (facade === 'bund' && tone < 0.4) || (facade === 'chicagoschool' && tone < 0.85) || (facade === 'beyoglu' && tone < 0.7) || (facade === 'ottoman' && tone < 0.45) || (facade === 'carioca' && tone < 0.35) || (facade === 'lilong' && tone < 0.35) || (style === 'glass-towers' && masonry && tone < 0.6) || (style === 'brick' && tone < 0.7));
-    const { lift, low } = footings.get(b);
+    const heritage = b.year && b.year < 1945 && (b.finish === 1 || b.finish === 2);
+    const storefronts = !base && height >= 4.4 && !CIVIC.has(b.type) && (!heritage || b.shop) && (b.shop || b.type === 'retail' || b.type === 'commercial'
+      || facade === 'arcade' || facade === 'shophouse' || (facade === 'tenement' && tone < 0.88) || (style === 'neon' && height < 60 && tone < 0.92) || (MANSARD[facade] && tone < 0.6) || (facade === 'georgian' && tone < 0.45) || (facade === 'canalhouse' && tone < 0.3) || (facade === 'bund' && tone < 0.4) || (facade === 'chicagoschool' && tone < 0.85) || (facade === 'beyoglu' && tone < 0.7) || (facade === 'ottoman' && tone < 0.45) || (facade === 'carioca' && tone < 0.35) || (facade === 'lilong' && tone < 0.35) || (style === 'glass-towers' && masonry && tone < 0.6) || (style === 'brick' && tone < 0.7));
+    const footing = footings.get(b);
+    let { lift, low } = footing;
+    // Ground low colonnaded arcades built into park retaining slopes (such as Park Lane along Kowloon Park) to the street edge.
+    if (facade === 'arcade' && !base && lift - low > 1.2 && height < 15) {
+      const drop = lift - (low + 0.4);
+      lift = low + 0.4;
+      height = Math.max(height, drop + 7.2);
+    }
     const record = { ...b, height, base, tone, seed, storefronts, paint, lift, low: base ? Infinity : low };
     records[facade].push(record);
     if (roofs.length && roofs[roofs.length - 1].box === box) Object.assign(roofs[roofs.length - 1], { paint, lift });
     if (mansard) mansards.push({ ring: outer, holes: b.polygons[0].holes, eaves: height + lift, rise: MANSARD[facade], tone, seed, paint });
-    if (palettes.neon && storefronts && (palettes.neon.styles?.includes(style) ?? true)) signWalls.push(record);
+    if (palettes.neon && storefronts && masonry && facade !== 'arcade' && !heritage && (palettes.neon.styles?.includes(style) ?? true)) signWalls.push(record);
 
     const top = height + 0.22;
     if (b.type !== 'roof') colliders.push({ minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, minY: base, maxY: top, polygon: b.polygons[0] });
@@ -258,7 +290,7 @@ function buildBuildings(scene, config, landmarkColliders, { palettes }) {
   const buckets = Object.entries(records).filter(([, list]) => list.length).map(([name, list]) => {
     const [create, options] = FACADES[name];
     const masonry = create === createPreWarBuildingMaterial;
-    const airConditioners = name === 'tenement' ? 0.42 : palettes.airConditioners;
+    const airConditioners = options.airConditioners ?? (name === 'tenement' ? 0.46 : name === 'block' ? palettes.airConditioners * 0.2 : palettes.airConditioners);
     return {
       material: create({ ...options, footprintLocal: true, ...(masonry && { painted: true, airConditioners }) }),
       records: list,

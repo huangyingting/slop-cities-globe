@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCity, dataDir } from './config.mjs';
-import { appearance, ROOFS } from './appearance.mjs';
+import { appearance, FINISHES, ROOFS } from './appearance.mjs';
 import { makeFrame, gridBearing } from './frame.mjs';
 import { bbox, centroid, pointInRing, rdp, rdpRing, ringArea } from './geom.mjs';
 import { openFootprints } from './footprints.mjs';
@@ -358,6 +358,14 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       return colours.indexOf(hex);
     };
     const els = JSON.parse(fs.readFileSync(path.join(dir, 'osm_buildings.json'), 'utf8')).elements;
+    // Per-city calibrated facades keyed by OSM element id (`w123`, `r456`): { ids, colour, finish, type, roof, roofColour, year, shop, height }
+    const calibrated = new Map();
+    for (const entry of city.facades || []) {
+      const look = { ...entry };
+      if (typeof look.finish === 'string') look.finish = FINISHES[look.finish] || 0;
+      for (const id of entry.ids || []) calibrated.set(id, look);
+    }
+    let calibratedCount = 0;
     // the outlines of the landmarks the city models by hand (config.landmarks: way ids)
     const hidden = new Set((city.landmarks || []).flatMap((l) => l.hide || []));
     let hiddenCount = 0;
@@ -386,17 +394,19 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         if (ringArea(o) > 0) o.reverse();
         const hs = holes.map((h) => rdpRing(h, 0.3)).filter((h) => h.length >= 3).map((h) => (ringArea(h) < 0 ? h.reverse() : h));
         const type = t.building && t.building !== 'yes' ? t.building : t['building:part'] && t['building:part'] !== 'yes' ? t['building:part'] : 'yes';
+        const cal = calibrated.get(`${e.type[0]}${e.id}`);
+        if (cal) calibratedCount++;
         const area = Math.abs(ringArea(o));
         const found = measured[`${e.type[0]}${e.id}`] ?? (city.surveyed && !part ? prints.heightOf(o, cx, cz, true) : 0);
         const own = found < levelsOf(t) * LEVEL * 0.6 || num(t.min_height) > 0 ? 0 : found; // (much lower: it was measured before this one was built)
-        let top = num(t.height) > 0 ? num(t.height) : own > 2 ? own : levelsOf(t) > 0 ? levelsOf(t) * LEVEL : 0;
+        let top = cal?.height > 0 ? cal.height : num(t.height) > 0 ? num(t.height) : own > 2 ? own : levelsOf(t) > 0 ? levelsOf(t) * LEVEL : 0;
         const tagged = top > 0;
         if (tagged) from[num(t.height) > 0 || own <= 2 ? 'mapped' : 'measured']++;
         else if (learned[`${e.type[0]}${e.id}`] && !part) {
           top = Math.max(1, Math.round(learned[`${e.type[0]}${e.id}`] / LEVEL)) * LEVEL;
           from.learned++;
         } else top = estimate(type, districtStyle(cx, cz), area, cx, cz, o) * LEVEL;
-        let bottom = num(t.min_height) > 0 ? num(t.min_height) : num(t['building:min_level']) > 0 ? num(t['building:min_level']) * LEVEL : 0;
+        let bottom = cal?.minHeight >= 0 ? cal.minHeight : num(t.min_height) > 0 ? num(t.min_height) : num(t['building:min_level']) > 0 ? num(t['building:min_level']) * LEVEL : 0;
         if (type === 'roof' && !(part && t['roof:shape'])) { bottom = Math.max(bottom, top - 0.6, 2.6); top = Math.max(top, bottom + 0.4); } // canopies & covered walkways
         if (top - bottom < 0.3) continue;
         if (t.building === 'city_wall' || t.historic === 'citywalls') { // follows the ground, piece by piece
@@ -411,7 +421,19 @@ export async function buildCity(cityOrId, { out, data } = {}) {
         }
         // Minarets, too thin for walls with windows
         if (city.minarets && tagged && area < 45 && top - bottom > 14) { minarets.push(q(cx), q(cz), Math.round(top)); continue; }
-        items.push({ part, type: part && type === 'roof' && t['roof:shape'] ? 'yes' : type, outer: o, holes: hs, cx, cz, top, bottom, area, shop: !!t.shops, ...appearance(t), ...(city.minarets && !t['roof:colour'] && (t['roof:shape'] === 'dome' || (type === 'mosque' && !t['roof:shape'])) && { roof: 'dome', roofColour: '#7f898f' }) });
+        const look = appearance(t);
+        if (cal) {
+          if (cal.colour) look.colour = cal.colour;
+          if (cal.finish) look.finish = cal.finish;
+          if (cal.roof) look.roof = cal.roof;
+          if (cal.roofColour) look.roofColour = cal.roofColour;
+          if (cal.year) look.year = cal.year;
+        }
+        items.push({
+          part, type: cal?.type || (part && type === 'roof' && t['roof:shape'] ? 'yes' : type), outer: o, holes: hs, cx, cz, top, bottom, area,
+          shop: cal?.shop !== undefined ? cal.shop : !!t.shops, noShop: cal?.shop === false, ...look,
+          ...(city.minarets && !t['roof:colour'] && (t['roof:shape'] === 'dome' || (type === 'mosque' && !t['roof:shape'])) && { roof: 'dome', roofColour: '#7f898f' })
+        });
       }
     }
     // Buildings that nobody has mapped yet, as seen from space: only whole ones on a block, clear of all that is mapped
@@ -475,6 +497,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       shopCells.get(k).push([x, z]);
     }
     for (const b of items) {
+      if (b.noShop) continue;
       const bb = bbox(b.outer);
       for (let i = Math.floor(bb.x0 / 32); !b.shop && i <= Math.floor(bb.x1 / 32); i++) {
         for (let j = Math.floor(bb.z0 / 32); !b.shop && j <= Math.floor(bb.z1 / 32); j++) {
@@ -534,7 +557,7 @@ export async function buildCity(cityOrId, { out, data } = {}) {
       if (b.bottom < 3) groundFootprints.push(b.outer);
     }
     buildings = { types, colours, roofs: ROOFS, data };
-    log(`${kept.length} buildings & parts (${items.length - kept.length} outlines drawn by their parts; ${kept.filter((b) => b.top > 60).length} over 60 m; ${hiddenCount} left to the modelled landmarks)`);
+    log(`${kept.length} buildings & parts (${items.length - kept.length} outlines drawn by their parts; ${kept.filter((b) => b.top > 60).length} over 60 m; ${hiddenCount} left to the modelled landmarks${calibratedCount ? `; ${calibratedCount} calibrated` : ''})`);
   }
 
   // --- Traffic signals (osm_points.json) ---------------------------------------------------------------------------------

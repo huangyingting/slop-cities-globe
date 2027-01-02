@@ -4,11 +4,14 @@ import { bin, bench, busShelter, planter, curbRailing, marketStall, minibusStop 
 // hills and islands around the harbour
 
 export const palettes = {
-  neon: true,
+  neon: { styles: ['tenements', 'offices'] },
   brickShare: 0.03,
   airConditioners: 0.3,
   pitchedShare: 0.1,
-  tenement: [0xd9cdb8, 0xc9b8a0, 0xb9c4bd, 0xdcc3b4, 0xa9b6bf, 0xe3dccb, 0xc4a58c, 0x9fae9d, 0xd6b9a9, 0xb8ab9a, 0xe2d2a8, 0x9aa3a8],
+  // Authentic Hong Kong exterior mosaic/finger tile colours for composite tenements vs high-rise residential estates
+  tenement: [0xdad1be, 0xc7d2c7, 0xd8c2b2, 0xbcc8d0, 0xe3dccb, 0xcab9a0, 0xb4c2b5, 0xd5bab0, 0xe0d3af, 0xaab5be, 0xcfc7b8, 0xb7c5c1],
+  hkEstate: [0xe8e2d5, 0xddd0bd, 0xcbd5d1, 0xe4cec0, 0xc6cfd6, 0xded9ce, 0xd5c9b8],
+  arcade: [0xf2f0e8, 0xece9df],
   house: [0xe6dfd0, 0xd5ccba, 0xc9c5b8],
   flat: [0xe5dccf, 0xd8b9a6, 0xc7d1cd, 0xe9e2d2, 0xd3c2a6, 0xb9c8d2, 0xe0c7b8, 0xcfcac0],
   office: [0xc9c7c0, 0xb5b8b8, 0xd9d4c8, 0xa7a9a8],

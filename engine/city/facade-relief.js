@@ -209,7 +209,9 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
         const opening = bay * style.windowRatioX, wide = opening + bay * 0.09;
         if (style.balconies && front && j > 0 && distance < reach * 0.62 && !style.balconies.includes(j)) rail(s, (j + y0) * floorHeight, opening + 0.1, 0.85, 0.12);
         put(s, (j + y0 - 0.016) * floorHeight, wide, 0.034 * floorHeight, front ? 0.13 : 0.08, stone);
-        if (hoods) {
+        if (style.ledges && front && j > 0 && distance < reach * 0.75) {
+          put(s, (j + 1 - y0 + 0.025) * floorHeight, wide + 0.14, 0.09, 0.28, stone);
+        } else if (hoods) {
           put(s, (j + 1 - y0 + 0.02) * floorHeight, wide, 0.04 * floorHeight, 0.08, stone);
           put(s, (j + 1 - y0 + 0.05) * floorHeight, wide + 0.12, 0.025 * floorHeight, 0.19, stone);
         } else if (front && brick && distance < reach * 0.7) put(s, (j + 1 - y0 + 0.029) * floorHeight, wide, 0.058 * floorHeight, 0.035, stone);
@@ -217,6 +219,10 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
           const { r, g, b } = wall;
           [wall.r, wall.g, wall.b] = [0.72, 0.7, 0.66];
           put(s, (j + y0 + AC_UNIT.height / 2) * floorHeight + 0.01, bay * (AC_UNIT.x1 - AC_UNIT.x0) + 0.02, AC_UNIT.height * floorHeight, 0.3, PLASTIC);
+          if (style.ledges && distance < reach * 0.65) {
+            [wall.r, wall.g, wall.b] = [0.32, 0.34, 0.36];
+            put(s, (j + y0) * floorHeight - 0.02, bay * (AC_UNIT.x1 - AC_UNIT.x0) + 0.08, 0.05, 0.34, METAL);
+          }
           Object.assign(wall, { r, g, b });
         }
       }
@@ -228,15 +234,16 @@ function createFacadeRelief(group, chunks, capacity = 9000) {
       put(middle, y, length - 0.1, 0.16, 0.62, stone);
       if (away < reach * 0.8) rail(middle, y + 0.08, length - 0.1, 0.95, 0.56);
     }
-    for (let k = 1; k * 6 <= storeys; k++) {
-      const high = (1 - STRING_COURSE) * 6 * floorHeight, y = k * 6 * floorHeight - high / 2;
+    const bandEvery = style.ledges ? 3 : 6;
+    for (let k = 1; k * bandEvery <= storeys; k++) {
+      const high = (1 - STRING_COURSE) * 6 * floorHeight, y = k * bandEvery * floorHeight - high / 2;
       if (Math.abs(y - cy) > up || y + high > top - 0.6) continue;
-      put(middle, y - high * 0.12, length, high * 0.7, 0.14, stone);
-      put(middle, y + high * 0.36, length, high * 0.24, 0.24, stone);
+      put(middle, y - high * 0.12, length, high * 0.7, style.ledges ? 0.2 : 0.14, stone);
+      put(middle, y + high * 0.36, length, high * 0.24, style.ledges ? 0.3 : 0.24, stone);
     }
     if (cy > up) return;
     if (shop) {
-      put(middle, bottom + 0.1, length, 0.2, 0.26, stone); // over the shop signs
+      put(middle, bottom + 0.1, length, style.ledges ? 0.24 : 0.2, style.ledges ? 0.56 : 0.26, stone); // over the shop signs
       return;
     }
     if (bottom > 1) return;

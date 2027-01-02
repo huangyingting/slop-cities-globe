@@ -7,6 +7,10 @@ import { surface, placeLandmarks } from '../../open-city/landmarks.js';
 
 const createPalette = () => ({
   granite: surface(0xc9c2b4),
+  marble: surface(0xf0eee8, 0.05, { roughness: 0.42, grain: 0.08, floodlit: 0.55, glow: 0xf7f8ff }),
+  mosaic: surface(0xe9ecee, 0.12, { roughness: 0.3, grain: 0.1, floodlit: 0.65, glow: 0xffffff }),
+  gold: surface(0xd4a63a, 0.72, { roughness: 0.32, floodlit: 0.45, glow: 0xffcf60 }),
+  shade: surface(0x283238, 0.15, { roughness: 0.35 }),
   brick: surface(0x9a4a38, 0, { grain: 0.24, floodlit: 0.2, glow: 0xffc890 }),
   steel: surface(0xc3cace, 0.5, { roughness: 0.35 }),
   edge: surface(0xe6ebee, 0.3, { roughness: 0.35, floodlit: 0.9, glow: 0xf4f8ff }),
@@ -135,10 +139,75 @@ function clockTower(g, p) {
   cylinder(g, p.steel, 0, 40.2, 0, 0.08, 0.14, 4, 6);
 }
 
+// Kowloon Mosque and Islamic Centre (105 Nathan Road): white marble hall, arched arcade, white mosaic domes & four 11 m corner minarets
+function kowloonMosque(g, p) {
+  const W = 34, D = 34.4, H = 14.2;
+  // White marble plinth down to the Nathan Road sidewalk on the east side
+  box(g, p.marble, 0, -4.5, 0, W + 1.2, 5.1, D + 1.2);
+  box(g, p.marble, 0, 0.6, 0, W, H, D);
+  for (const y of [4.8, 9.6, H + 0.4]) box(g, p.marble, 0, y, 0, W + 0.7, 0.55, D + 0.7);
+  // Crenellated marble parapet along the roof rim
+  for (let i = -7; i <= 7; i++) {
+    const u = i * 2.25;
+    for (const s of [-1, 1]) {
+      box(g, p.marble, u, H + 0.95, s * (D / 2 + 0.05), 1.0, 0.85, 0.45);
+      box(g, p.marble, s * (W / 2 + 0.05), H + 0.95, u, 0.45, 0.85, 1.0);
+    }
+  }
+  // Arched marble colonnade and recessed Islamic windows on all four elevations
+  for (const s of [-1, 1]) {
+    for (let i = -3; i <= 3; i++) {
+      const u = i * 4.2;
+      // East (+x faces Nathan Road) and west facades
+      box(g, p.shade, s * (W / 2 + 0.06), 1.2, u, 0.25, 2.8, 2.4);
+      mesh(g, new THREE.CircleGeometry(1.2, 14, 0, Math.PI).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2).scale(1, 1.35, 1), p.shade, s * (W / 2 + 0.2), 4.0, u);
+      box(g, p.shade, s * (W / 2 + 0.06), 6.2, u, 0.25, 2.5, 2.0);
+      mesh(g, new THREE.CircleGeometry(1.0, 12, 0, Math.PI).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2).scale(1, 1.2, 1), p.shade, s * (W / 2 + 0.2), 8.7, u);
+      box(g, p.shade, s * (W / 2 + 0.06), 10.6, u, 0.25, 2.3, 2.0);
+      mesh(g, new THREE.CircleGeometry(1.0, 12, 0, Math.PI).rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2).scale(1, 1.2, 1), p.shade, s * (W / 2 + 0.2), 12.9, u);
+      // North and south facades
+      box(g, p.shade, u, 1.2, s * (D / 2 + 0.06), 2.4, 2.8, 0.25);
+      mesh(g, new THREE.CircleGeometry(1.2, 14, 0, Math.PI).rotateY(s > 0 ? 0 : Math.PI).scale(1, 1.35, 1), p.shade, u, 4.0, s * (D / 2 + 0.2));
+      box(g, p.shade, u, 6.2, s * (D / 2 + 0.06), 2.0, 2.5, 0.25);
+      box(g, p.shade, u, 10.6, s * (D / 2 + 0.06), 2.0, 2.3, 0.25);
+    }
+  }
+  // Projecting marble arcade piers along Nathan Road (+x), symmetrically framing the 7 bays
+  for (let i = -3; i <= 4; i++) box(g, p.marble, W / 2 + 0.4, 0.6, i * 4.2 - 2.1, 0.9, H, 0.75);
+  // Upper prayer-hall terrace
+  box(g, p.marble, 0, H + 0.6, 0, 20.4, 3.6, 19.6);
+  box(g, p.marble, 0, H + 4.2, 0, 21.0, 0.45, 20.2);
+  // Central white mosaic dome (9 m diameter, rising ~9 m above the upper terrace) on an octagonal marble drum
+  cylinder(g, p.marble, 0, H + 4.4, 0, 5.2, 5.4, 3.2, 8);
+  const mainDome = mesh(g, new THREE.SphereGeometry(5.1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.62), p.mosaic, 0, H + 7.2, 0);
+  mainDome.scale.set(1, 1.22, 1);
+  cylinder(g, p.gold, 0, H + 13.3, 0, 0.08, 0.14, 2.4, 8);
+  mesh(g, new THREE.SphereGeometry(0.32, 10, 8), p.gold, 0, H + 14.7, 0);
+  // Three flanking white domes
+  for (const [dx, dz] of [[0, -11.2], [0, 11.2], [-11.2, 0]]) {
+    cylinder(g, p.marble, dx, H + 0.6, dz, 2.7, 2.9, 1.8, 12);
+    const sub = mesh(g, new THREE.SphereGeometry(2.65, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6), p.mosaic, dx, H + 2.2, dz);
+    sub.scale.set(1, 1.15, 1);
+    cylinder(g, p.gold, dx, H + 5.2, dz, 0.06, 0.1, 1.3, 6);
+  }
+  // Four slender 11 m corner minarets on the upper corners
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const mx = sx * 15.2, mz = sz * 15.4;
+    box(g, p.marble, mx, H + 0.6, mz, 2.4, 1.8, 2.4);
+    cylinder(g, p.marble, mx, H + 2.4, mz, 0.85, 1.0, 7.6, 8);
+    cylinder(g, p.marble, mx, H + 9.8, mz, 1.35, 1.15, 0.55, 8);
+    cylinder(g, p.marble, mx, H + 10.35, mz, 0.72, 0.72, 1.8, 8);
+    const cap = mesh(g, new THREE.SphereGeometry(0.82, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), p.mosaic, mx, H + 12.0, mz);
+    cap.scale.set(1, 1.35, 1);
+    cylinder(g, p.gold, mx, H + 13.0, mz, 0.05, 0.08, 1.3, 6);
+  }
+}
+
 const SITES = [
   [bankOfChina, 22.279268, 114.161569, -0.277, [[0, 0, 27, 27, 160], [13, 0, 14, 27, 210, 160], [0, 13, 27, 14, 310, 160], [0, 4, 4, 1, 367.4, 305]]],
   [ifc, 22.285296, 114.159276, -0.516, [[0, 0, 28, 28, 150], [0, 0, 25.6, 25.6, 330, 150], [0, 0, 22, 22, 416, 330]]],
   [icc, 22.303379, 114.160226, -0.738, [[0, 0, 31, 31, 484]]],
-  [clockTower, 22.293593, 114.169538, -0.714, [[0, 0, 4.2, 4.2, 44]]]
+  [clockTower, 22.293593, 114.169538, -0.714, [[0, 0, 4.2, 4.2, 44]]],
+  [kowloonMosque, 22.29873, 114.17172, 0.068, [[0, 0, 17.4, 17.6, 15.5], [0, 0, 10.5, 10.2, 20, 15.5], [0, 0, 5.4, 5.4, 29, 20]]]
 ];
 export const buildLandmarks = (scene, config) => placeLandmarks(scene, config, SITES, createPalette());

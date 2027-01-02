@@ -1295,12 +1295,13 @@ function createPreWarBuildingMaterial(opts = {}) {
     brickShare = 0.0, // share of the buildings built of brick instead of limestone; a style of brick alone (1) takes its reds from stoneColor
     airConditioners = 0.12, // share of the windows with a unit in them
     shutters = false, // louvred shutters folded back beside the windows, painted per building (true, or a list of colours)
-    painted = false, // each building's own wall colour & finish, from the attribute `wallPaint`: rgb, and 0 dressed stone, 1 brick or 2 smooth render
+    painted = false, // each building's own wall colour & finish, from the attribute `wallPaint`: rgb, and 0 dressed stone, 1 brick, 2 smooth render or 3 ceramic mosaic tile
     balconies = null, // storeys with a balcony all along the front (facade-relief.js); the windows above the ground then have railings
+    ledges = false, // projecting concrete sun-hoods and frequent floor bands (Hong Kong tenements & estates)
     cornerPier = 1.2 // solid masonry at both ends of every wall above the shopfronts (box-local mode)
   } = opts;
 
-  const cacheKey = `${stoneColor}_${trimColor}_${windowWidth}_${floorHeight}_${litProbability}_${warmth}_${seed}_${boxLocal}_${footprintLocal}_${cornerPier}_${brickShare}_${windowRatioX}_${windowRatioY}_${painted}_${shutters}_${airConditioners}`;
+  const cacheKey = `${stoneColor}_${trimColor}_${windowWidth}_${floorHeight}_${litProbability}_${warmth}_${seed}_${boxLocal}_${footprintLocal}_${cornerPier}_${brickShare}_${windowRatioX}_${windowRatioY}_${painted}_${shutters}_${airConditioners}_${ledges}`;
   if (_preWarCache.has(cacheKey)) {
     return _preWarCache.get(cacheKey);
   }
@@ -1311,7 +1312,7 @@ function createPreWarBuildingMaterial(opts = {}) {
   });
   mat.userData.painted = painted;
   // For the parts that stand out of the wall near the camera (facade-relief.js)
-  mat.userData.facade = { masonry: true, windowWidth, floorHeight, windowRatioX, windowRatioY, cornerPier, seed, brickShare, airConditioners, stoneColor, trimColor, balconies };
+  mat.userData.facade = { masonry: true, windowWidth, floorHeight, windowRatioX, windowRatioY, cornerPier, seed, brickShare, airConditioners, stoneColor, trimColor, balconies, ledges };
 
   // The style's parameters are uniforms (not baked-in constants), so every masonry style compiles to one shader
   const cStone = uniform(new THREE.Color(stoneColor));
@@ -1329,7 +1330,8 @@ function createPreWarBuildingMaterial(opts = {}) {
   const effHalfX = uniform((1.0 - windowRatioX) * 0.5);
   const effHalfY = uniform((1.0 - windowRatioY) * 0.5);
   const paint = painted ? varying(attribute('wallPaint', 'vec4')) : null;
-  const isRender = painted ? step(1.5, paint.w) : float(0.0);
+  const isTile = painted ? step(2.5, paint.w) : float(0.0);
+  const isRender = painted ? step(1.5, paint.w).mul(isTile.oneMinus()) : float(0.0);
 
   // The facade cell, the window opening and the apartment behind it are built once and shared by every output below,
   // so the shader carries a single copy of them (and evaluates the interior mapping once per pixel)
@@ -1409,7 +1411,7 @@ function createPreWarBuildingMaterial(opts = {}) {
     };
   })();
   const baked = surfaces();
-  const isBrick = painted ? step(0.5, paint.w).mul(float(1.0).sub(isRender)) : max(step(look.x, uBrickShare).mul(float(1.0).sub(step(gridV, 1.0).mul(step(0.4, look.z)))), back);
+  const isBrick = painted ? step(0.5, paint.w).mul(step(paint.w, 1.5)) : max(step(look.x, uBrickShare).mul(float(1.0).sub(step(gridV, 1.0).mul(step(0.4, look.z)))), back);
   // x..z: colour, then x: roughness, y: relief (m)
   const masonry = Fn(() => {
     const colour = vec3(0.0).toVar();
@@ -1469,6 +1471,22 @@ function createPreWarBuildingMaterial(opts = {}) {
           const relief = joints(col, row, brickL, 0.0677, 0.01, foot.mul(2.0)).mul(-0.005).add(cell.w.mul(0.0012)).add(grain.y.mul(0.001));
           finish.assign(vec3(0.86, relief.mul(fine).mul(parged.oneMinus()), 0.0));
         }
+      }).ElseIf(isTile.greaterThan(0.5), () => {
+        // Glazed exterior ceramic mosaic / finger tiles (Hong Kong tenements & estates): fine tile grid + panel seams
+        const tileW = 0.14, tileH = 0.07;
+        const row = v.div(tileH).toVar(), course = floor(row).toVar();
+        const col = u.div(tileW).add(mod(course, 2.0).mul(0.5).mul(step(0.5, look.y))).toVar();
+        const each = float(1.0).sub(smoothstep(0.35, 0.85, max(foot.x.div(tileW), foot.y.div(tileH)))).toVar();
+        const cell = tableCell(vec2(floor(col), course.add(211.0))).toVar();
+        const grout = joints(col, row, tileW, tileH, 0.009, foot).toVar();
+        const panelSeam = joints(u.div(2.8), v.div(uFloorHeight), 2.8, uFloorHeight, 0.018, foot);
+        const shade = cell.x.sub(0.5).mul(0.14).mul(each).add(weather.mul(0.95)).add(1.0);
+        const tileCol = tones.stone.mul(shade);
+        const mortarCol = mix(tones.stone.mul(0.56), color(0x7c7b76), 0.45).mul(weather.add(1.0));
+        colour.assign(mix(tileCol, mortarCol, max(grout.mul(0.72), panelSeam.mul(0.55))));
+        const relief = joints(col, row, tileW, tileH, 0.009, foot.mul(2.0)).mul(-0.0035).mul(fine)
+          .add(joints(u.div(2.8), v.div(uFloorHeight), 2.8, uFloorHeight, 0.018, foot.mul(2.0)).mul(-0.004));
+        finish.assign(vec3(mix(float(0.38), float(0.84), max(grout, panelSeam)), relief, 0.0));
       }).Else(() => {
         const blockH = uFloorHeight.div(6.0);
         const row = v.div(blockH).toVar();
